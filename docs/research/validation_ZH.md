@@ -81,3 +81,7 @@ S00 初审和 2026-12-29 UTC 的独立复查对原来十个链接得出了相同
 - [OpenAI 对 SWE-bench Verified 的分析](https://openai.com/index/why-we-no-longer-evaluate-swe-bench-verified/)、[METR 的会话研究](https://metr.org/notes/2026-02-17-exploratory-transcript-analysis-for-estimating-time-savings-from-coding-agents/)与 [METR 的维护者审查研究](https://metr.org/notes/2026-03-10-many-swe-bench-passing-prs-would-not-be-merged-into-main/)尚待直接核验。本项目另行要求对照书面范围核实判据、追踪跨会话返工，分开记录功能、可维护性与合入意愿。
 
 外部项目作为对照和方法参考。样例中不纳入外部项目的代码、原始会话或模型权重。原研究工作论文和需求草案保留 2026-12-25 的原名与版本。
+
+### R01 v1.1 补记
+
+再查原始仓库和出版方元数据，仍未解决上述四项缺口。另增两项同时具备作者文档与出版方摘要的引用。[Handoff Debt，15](https://github.com/acl-org/acl-anthology/blob/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2026.emnlp.xml#L11609-L11617) 研究接手者看到的上下文和恢复成本，作者指出发布数据与复跑结果存在差异。[CodeThread，16](https://github.com/acl-org/acl-anthology/blob/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2026.emnlp.xml#L40099-L40112) 研究下游任务完成情况。两者均未衡量维护者的合入意愿。未通读原论文全文，未复现实验。本项目的[留出结果](results_ZH.md)和[裁决试点](adjudication_ZH.md)独立列示。

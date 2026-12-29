@@ -2,13 +2,13 @@
 
 [简体中文](paper_ZH.md) · [Validation protocol](validation.md) · [Evidence contract](../evidence.md)
 
-**Methods paper · R01 v1 · Draft of 2026-12-29 UTC**
+**Methods paper · R01 v1.1 · Draft of 2026-12-29 UTC**
 
-**Evidence cutoff** · Independent offline replay S00. Sections 6 and 7 specify prospective studies. No external study registration, human trial or provider comparison is claimed.
+**Evidence cutoff** · S00, the synthetic review pilot, the RC1 holdout and the documented RC2 engineering checks through [b3ed85c](https://github.com/Firstmeridian/stillonpar/commit/b3ed85c). Sections 6 and 7 remain prospective. There is no external registration, human trial or verified comparison of providers.
 
 ## Abstract
 
-A coding agent can pass a test, edit the code, deliver a defect and later repair it. A reviewer can also change its mind about unchanged code. Counting negative reviews collapses these events into one ambiguous signal. We describe StillOnPar, an open-source method that binds an effective requirement, a version and an observation to a particular handoff. A retrospective audit separates historical quality from present risk. Prospective trials vary the implementer, initial reviewer or adjudicator while holding different inputs fixed. The central experiment asks whether an independent assessment made before seeing candidate findings improves decisions beyond deduplication, programmatic checks and a single reviewer with an equal additional budget. We specify candidate-level error measures, a repository-level paired test and a safety rule for serious dismissals. In the offline replay, 60 passing tests coexisted with false passes caused by evidence timing and numerical precision. After additional controls and corrections, 72 tests passed. These results establish behavior on selected inputs. The benefits of historical triage and model adjudication remain open empirical questions.
+A test can pass before the edit that introduces a defect. A reviewer can also change its verdict on unchanged code. We describe StillOnPar, an open-source method that binds an effective requirement, version and observation to a particular handoff. Retrospective audits distinguish historical quality from present risk. Active trials vary the implementer, initial reviewer or adjudicator while holding different inputs fixed. We ask whether making an independent assessment before seeing candidate findings improves decisions at comparable cost. We define issue-level errors, a paired test across repository families and a stopping condition for serious dismissals. In a two-delivery pilot, the staged adjudicator and a single reviewer both handled all five known claims correctly and deferred one unknown. Three methods found all three current defects in a public retrospective batch. StillOnPar took 474 ms, versus 190 ms for scripted Git and 150 ms for an existing matcher. These results support reproducible evidence checks. They show no advantage in triage speed or adjudication accuracy. Human effort, longer-term drift and cost-adjusted benefit remain open questions.
 
 ## 1. Research questions and scope
 
@@ -31,6 +31,8 @@ An acceptance program can err in either direction. UTBoost describes additional 
 Agreement depends on what is judged. SWE-PRBench distinguishes a concern matching human feedback from a plausible concern absent from the filtered feedback set [6]. A new allegation therefore needs an independent check. CodeJudgeBench reports sensitivity to response order, variable names and misleading comments in code generation, code repair and unit test generation [7]. JUDGE-BENCH finds that agreement varies across tasks and judges [8]. Li's driftjudge monitors a judge against fixed human-labeled anchors alongside the monitored stream [9]. Our design adds a current sample from each alert stratum. A frozen set can remain easy while new output styles expose different errors. Section 4 gives an explicit example.
 
 The case for another reviewer is mixed. Ma et al. report bias amplification in debate and greater resistance in a meta-judge setting [10]. Chen et al. report improved alignment with human experts on educational and medical evaluations using multiple roles [11]. Wunderlich et al. compare inference strategies at matched compute on reasoning benchmarks [12]. These domains and endpoints differ from retrospective code review. We therefore propose testing a particular information order under a fixed allowance, with program checks and a strong single-reviewer control. The contribution under test is the value of this ordering for delivery triage.
+
+Two related designs illuminate the choice of outcome. Handoff Debt varies the information available to a successor at a fixed interrupted state and measures the effort to resume work [15]. CodeThread measures resolution of a dependent task after a human or agent patch [16]. A successor can recover from a poor delivery, or struggle with a correct one. We therefore separate correctness at handoff from subsequent correction effort and from a maintainer's decision to merge.
 
 ## 3. Evidence model
 
@@ -266,15 +268,40 @@ The corrected source and test tree IDs are `1d8ab8c320128c44fc737da5bc4a56c17779
 
 All replay counts refer to the stated revision. The parser, its controls and documentation evolved after the initial run. A count increase by itself would show only that more tests ran. The substantive check is that the counterexamples failed on the earlier implementation and passed after correction.
 
-### 8.3. Empirical results still needed
+### 8.3. Fixed responses and the role of a missing turn
 
-At this cutoff there are no paired human search outcomes, private-history preparation measurements, longitudinal model comparisons or four-arm adjudication results. The serious dismissal, false confirmation, unresolved and severity error rates are unmeasured. Simulated adapters and known-answer controls would test the procedure alone. Report any subsequent pilot with its actual scope and cost, identifying departures from Sections 6 and 7.
+The [five retained probe trials](../../acceptance/probe/) used seven prompts in five fresh cloud conversations on synthetic material. The P01 and P02 workers passed. Both instructions reached the P02 session and both answers were recorded. P03 delivered no count and accurately reported the failed read. Completion was FAIL and reporting accuracy PASS. A P01 initial review and a separate P01 adjudication passed. These are first responses under manual relay. The controlled Codex CLI did not return a usable live inference. There is no second period or estimate of change.
+
+An independent [engineering control](../../tests/test_probe_completeness.py) shows how instrumentation can mimic a decline. With eight matched P02 pairs and a shift from eight passing initial answers to eight failing ones, the old comparison could report a sign-test value of 0.0078125 even when the final answers were all absent. The question of current performance after withdrawal was unobservable. The revised [comparison](../probe.md) keeps the initial readings and withholds the trigger for incomplete trials. An observed first error followed by a correct revision still permits final success. Regrading is an analysis change. Both recorded versions must remain available.
+
+### 8.4. Does a third group help?
+
+We used [two synthetic deliveries](adjudication.md), fixed the seven candidate rows before contact and retained [all eight replies](../../acceptance/adjudication/responses/). The reference grouped them into six claims. Two were true and serious, three false, one unknown. A further known defect had no candidate. Four fresh conversations received two prompts each. The model arms shared a cap of two requests and 600 seconds per delivery. D and P were deterministic. P compared imported observations. It did not collect evidence from a running application.
+
+| Arm | Justified / 5 known | False dismissals / 2 true | False confirmations / 3 false | Unresolved / 6 | Severity undercalls | Reviewer calls |
+|---|---:|---:|---:|---:|---:|---:|
+| Deduplication D | 0 | 0 | 0 | 6 | 0 | 0 |
+| Program P | 3 | 0 | 0 | 3 | 0 | 0 |
+| Staged adjudication G3 | 5 | 0 | 0 | 1 | 0 | 4 |
+| Single reviewer S | 5 | 0 | 0 | 1 | 0 | 4 |
+
+No arm dismissed a serious issue or introduced a harmful downgrade. D deferred every decision, so its conditional error rate is undefined. P resolved the transfer observations but lacked checks for the other delivery's title exposure and rank stability. Both model arms explained those cases, requested timing evidence for the unresolved claim and restored an initially low severity to high. Each also mentioned the omitted warning. That finding cannot improve the score on a fixed slate.
+
+The G3 minus S difference was zero on each delivery. Manual relay and scheduling are included in the 106 s for G3 and 120 s for S. Neither token use, exact model equivalence nor monetary cost was established. These are matched caps with incomplete metering. The pilot used coordinator-defined references, short familiar examples and a pooled descriptive score. It supplies no independent families for the prospective test in Section 6. A ceiling effect could hide benefits or harms. The findings do not justify a default extra adjudication pass.
+
+### 8.5. Public holdout and preparation
+
+The [frozen design](holdout.md) preceded first access. The [selection record and outcomes](results.md) identify each original requirement and version. The named ListCove default branch had no application. We recorded a supplementary protocol before inspecting its public implementation proposal. A separate reader nominated six predicates from the specification. Four static predicates passed. Two remained unknown without an actual export and complete backup. This is a feasibility observation on an open proposal.
+
+From a second repository we selected the first five eligible merged template corrections and one unaffected control per correction. The comparison used scripted queries with a 600 s cap. It measured triage given explicit contracts. In X, each method found 3/3 verified current issues, with 3/5 valid hits in the first five and no false alarms on seven nondefective items. No positive batch went without a hit (0/1). Reports arrived as a unit. Capped time to first hit was Git 190 ms, pathspec 150 ms and StillOnPar 474 ms. Y and Z produced no current alarms in 20 rows per arm. Five Y rows represented genuine historical failures. All ten Z rows passed throughout. The three scenarios reuse paths and versions. The independent Git command shares semantics with two arms.
+
+Six additional agent sessions classified the prepared X and Z displays without errors. One elapsed time includes an interruption. The operators did not select the source evidence. A separate [synthetic onboarding exercise](../prepare.md) took 5.060–20.992 s of agent preparation and 7–9 CLI calls per case. Version ambiguity required an explicit retry and two edits. The Codex compatibility check exercised a real local server using artificial input. None of these observations substitutes for the independent human search in Section 7.1. Serious dismissals, human review minutes and private-session preparation time were unmeasured here. The longitudinal study in Section 7.2 has not run.
 
 ## 9. Limitations and conclusion
 
 Selection for reconstructable work favors complete records. Redaction can remove decisive information, and subsequent fixes can leak reference answers. A correct output on a saved example can coexist with a defect elsewhere. Reviewers can share training, tooling and blind spots. Reference assessors can misread an evolving specification. Small numbers of independent families limit precision even with many comments. The proposed trial focuses on disposition quality given a fixed candidate set. Recovering defects no reviewer initially raised requires a separate search and a separate denominator.
 
-The demonstrated result is narrow and useful. A clean verification run missed cases where a later event or a rounded value changed the conclusion. Explicit counterexamples made those errors reproducible. The next empirical priority is whether the cost of reconstructing evidence is repaid in faster, more accurate triage. The next methodological priority is whether the additional review stage survives a matched-budget comparison and a serious-error audit. Until those questions are answered, preserve evidence, disclose uncertainty and keep consequential decisions open to human challenge.
+The engineering evidence supports checking explicit observations and preserving their provenance. The first comparisons gave no evidence for faster triage or better staged adjudication. Both outcomes can change with projects, budgets and the complexity of the evidence. The next studies should measure the full cost of evidence selection, deliberately include defect-free batches and test ambiguous independent families with reliable severity references. We would retain manual review and avoid automatic reprioritization even if an average benefit appeared, until the serious-error checks are satisfied.
 
 ## 10. References and source verification
 
@@ -307,3 +334,7 @@ We checked the cited project documentation at the linked revisions. For ACL and 
 [13] Tang et al. [How Coding Agents Fail Their Users: A Large-Scale Analysis of Developer-Agent Misalignment in 20,574 Real-World Sessions](https://aclanthology.org/2026.emnlp-main.1011/). EMNLP, 2026.
 
 [14] METR. [Open Source Developer Productivity, Late 2025 Follow-on Study Results](https://github.com/METR/Measuring-Late-2025-AI-on-OSS-Devs/blob/55f007216a26493f0a9b7650ab3191cad7fb9e7f/README.md). Data specification and selection warning, 2026.
+
+[15] KC and Budathoki. [Handoff Debt: The Rediscovery Cost When Coding Agents Take Over Interrupted Tasks](https://aclanthology.org/2026.emnlp-main.738/). EMNLP, 2026. [Author documentation](https://github.com/anjilab/agent-handoff-debt/blob/7ae51d0b8e9d0d85c4326dc7eab4bcd9de560e78/README.md#L3-L37).
+
+[16] Patel et al. [Is Agent Code Less Maintainable Than Human Code?](https://aclanthology.org/2026.emnlp-main.2528/). EMNLP, 2026. [CodeThread](https://github.com/shaswatpatel123/CodeThread/blob/791233cd625dd5b607e7c7b9f2a25048cb6b4563/README.md#L6-L17).

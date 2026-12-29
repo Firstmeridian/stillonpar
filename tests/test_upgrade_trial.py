@@ -49,13 +49,15 @@ class UpgradeTests(unittest.TestCase):
                               turns=[{"status": outcome}, {"status": "PASS"}])
                          for a, outcome in zip(current["baseline"]["attempts"], ("UNKNOWN", "PASS"))]}
         check(old, current)
-        for key, change in (("baseline", {"receipt": "replaced"}),
-                            ("checks-1", {"attempts": []}),
-                            ("checks-2", {"attempts": list(reversed(attempts))}),
-                            ("checks-3", {"attempts": [dict(a, outcome="FAIL") for a in attempts]}),
-                            ("checks-4", {"first": {"PASS": 1}})):
+        damaged = deepcopy(current)
+        damaged["baseline"]["receipt"] = "replaced"
+        damaged["checks-1"]["attempts"].pop()
+        damaged["checks-2"]["attempts"].reverse()
+        damaged["checks-3"]["attempts"][0]["outcome"] = "FAIL"
+        damaged["checks-4"]["first"] = {"PASS": 1}
+        for key, report in damaged.items():
             with self.subTest(key=key), self.assertRaises(RuntimeError):
-                check(old, {**current, key: {**current[key], **change}})
+                check(old, {**current, key: report})
         current["checks-4"]["attempts"][0]["turns"].pop()
         with self.assertRaises(RuntimeError):
             check(old, current)

@@ -1,0 +1,30 @@
+# Document map
+
+[简体中文](index_ZH.md) · [StillOnPar](../README.md)
+
+For the implemented T01–T04 audit on `dev/audit-t01-t04`, start with the [usage guide](usage.md) and [sample report](../acceptance/example.txt). To reproduce the offline tests, read the [latest handoff](records.md) and follow the [WSL guide](implementation/wsl.md). The [local Codex goal](implementation/goal.md) is optional. T05 and later tasks remain outside this verification.
+
+## What to read and update
+
+| Question | Primary reference | When to update it |
+|---|---|---|
+| How do I run an audit and read the results? | [Usage](usage.md) · [Sample report](../acceptance/example.txt) | Inputs, command options, output or limitations change. |
+| What is the project called? | [Naming decision](decisions/0001-name.md) | Record a change in a successor decision and link both decisions. |
+| What should the product do? | [Product requirements](spec.md) | Scope, constraints or acceptance criteria change. |
+| How do we interpret evidence? | [Evidence and architecture](evidence.md) | Formats, states, rules, permissions or adapter behavior change. |
+| What comes next and how much work is involved? | [Implementation plan](implementation/plan.md) | Dependencies, tradeoffs, estimates or milestones change. |
+| How do I prepare the local checkout? | [WSL Ubuntu setup](implementation/wsl.md) | Prerequisites, setup commands or local checks change. |
+| How do I independently verify T01–T04? | [Codex CLI goal](implementation/goal.md) | The goal, task order, required checks or stopping conditions change. |
+| What does T01 require? | [First task](implementation/first-task.md) | The first task changes or passes acceptance. Preserve the original objective. |
+| How do I develop and hand off work? | [Workflow](workflow.md) · [Contributor instructions](../AGENTS.md) | Working practices or mandatory constraints change. |
+| What has actually been verified? | [Development log](records.md) | Record every handoff, defect, dispute and verification result. |
+| How do we measure the value of the approach? | [Research and validation](research/validation.md) · [Examples](../acceptance/README.md) | Hypotheses, controls, tasks or measurement methods change. |
+| What can users do today? | [README](../README.md) · [Changelog](../CHANGELOG.md) | Available behavior changes or a release ships. |
+
+## Keep the two languages aligned
+
+Maintain one primary record per topic in two languages. Pair each English `*.md` file with a Simplified Chinese `*_ZH.md` file. Link each pair in both directions and use same-language links to related documents. Update both versions together, including examples, status, commands and evidence. The root [AGENTS.md](../AGENTS.md) is the only active instruction file. Its [Chinese translation](../AGENTS_ZH.md) is for reference.
+
+The project Page supports bilingual browsing, examples and discussion. Keep the details that can be verified against a specific code version in this repository.
+
+The package lives in [src/stillonpar](../src/stillonpar/) with [packaging metadata](../pyproject.toml), [tests](../tests/) and a [wheel verifier](../tools/verify.py). The planned user-facing Skill is a separate deliverable.

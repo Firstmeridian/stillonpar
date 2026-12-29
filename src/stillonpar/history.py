@@ -1,0 +1,292 @@
+"""Read selected, offline thread/turns/list exports. Never evaluate their contents."""
+
+import hashlib
+import json
+import re
+from collections.abc import Iterable
+from pathlib import Path
+
+from .evaluate import loads
+
+_SOURCE = "codex-cli 0.172.0-alpha.2"
+_STATUSES = {"completed", "failed", "interrupted", "cancelled", "canceled", "inProgress"}
+
+
+def _identifier(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[\w.:-]{1,256}", value):
+        raise ValueError("expected a history identifier")
+    return value
+
+
+def _number(value):
+    if value is not None and type(value) is not int:
+        raise ValueError("expected an integer history field or null")
+    return value
+
+
+def _read(path):
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("expected a regular history file")
+    data = loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("expected a history object")
+    return data
+
+
+def _digest(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _display(text):
+    """Extra safeguards for opted-in, already sanitized synthetic inputs."""
+    text = " ".join(text.split())
+    text = re.sub(r"[^\w\s]*(?:/|~[/\\]|[A-Za-z]:\\)\S+", "[path]", text)
+    text = re.sub(r"(?i)\b(token|password|secret|api[_-]?key|bearer)[= :]+\S+", "[hidden]", text)
+    return "".join(c for c in text if c.isprintable())
+
+
+def _incomplete(data):
+    return data.get("truncated") or any(data.get(k) for k in (
+        "nextItemsCursor", "itemsNextCursor", "itemsCursor", "nextCursor"
+    ))
+
+
+def _item(raw, position, where, gaps, include_text):
+    if not isinstance(raw, dict):
+        raise ValueError("expected an item object")
+    before = len(gaps)
+    kind = _identifier(raw.get("type") or "unknown")
+    identifier = raw.get("id")
+    if identifier is None:
+        gaps.append(f"{where} missing item ID")
+    item = {"type": kind, "id": "" if identifier is None else _identifier(identifier),
+            "position": position}
+    if _incomplete(raw):
+        gaps.append(f"{where} truncated item")
+    if (call := raw.get("callId", raw.get("call_id"))) is not None:
+        item["call_id"] = _identifier(call)
+    for field, name in (("startedAt", "started_at"), ("completedAt", "completed_at")):
+        if field in raw:
+            item[name] = _number(raw[field])
+    if kind in {"fileChange", "commandExecution"}:
+        item["status"] = _identifier(raw.get("status") or "unknown")
+        if item["status"] not in _STATUSES:
+            gaps.append(f"{where} missing or unknown item status")
+    if kind == "commandExecution":
+        item["exitCode"] = _number(raw.get("exitCode"))
+        if item["exitCode"] is None:
+            gaps.append(f"{where} missing command exit code")
+        command = raw.get("command")
+        if isinstance(command, str) and command:
+            item["command_sha256"] = _digest(command)
+            if include_text:
+                item["command"] = _display(command)
+        else:
+            gaps.append(f"{where} missing command")
+    elif kind == "fileChange":
+        if not raw.get("changes"):
+            gaps.append(f"{where} missing changes")
+    elif kind in {"userMessage", "agentMessage"}:
+        if kind == "agentMessage":
+            text = raw.get("text")
+            if raw.get("phase"):
+                item["phase"] = _identifier(raw["phase"])
+        else:
+            content = raw.get("content", [])
+            if not isinstance(content, list):
+                raise ValueError("expected a user content list")
+            parts = [p["text"] for p in content if isinstance(p, dict)
+                     and p.get("type") == "text" and isinstance(p.get("text"), str)]
+            if len(parts) != len(content):
+                gaps.append(f"{where} unknown user content")
+            if any(_incomplete(p) for p in content if isinstance(p, dict)):
+                gaps.append(f"{where} truncated user content")
+            text = " ".join(parts)
+        if not isinstance(text, str) or not text.strip():
+            gaps.append(f"{where} missing message text")
+        elif include_text:
+            item["text"] = _display(text)
+    else:
+        gaps.append(f"{where} unknown item {kind}")
+    item["complete"] = len(gaps) == before
+    return item
+
+
+def _turn(raw, location, metadata, where, gaps, include_text):
+    if not isinstance(raw, dict):
+        raise ValueError("expected a turn object")
+    status = _identifier(raw.get("status") or "unknown")
+    started, ended = _number(raw.get("startedAt")), _number(raw.get("completedAt"))
+    if status not in _STATUSES:
+        gaps.append(f"{where} missing or unknown turn status")
+    if started is None or ended is None or ended < started:
+        gaps.append(f"{where} incomplete or inconsistent times")
+    view = _identifier(raw.get("itemsView") or "unknown")
+    if view != "full" or _incomplete(raw):
+        gaps.append(f"{where} incomplete items")
+    events = raw.get("items")
+    if events is None or events == []:
+        gaps.append(f"{where} missing items")
+        events = []
+    if not isinstance(events, list):
+        raise ValueError("expected an item list")
+    items, identifiers = [], set()
+    unambiguous = True
+    edit_after_command = seen_command = False
+    for pos, event in enumerate(events, 1):
+        item = _item(event, pos, f"{where} item {pos}", gaps, include_text)
+        if item["id"] and item["id"] in identifiers:
+            unambiguous = False
+            gaps.append(f"{where} item {pos} duplicate item ID")
+        identifiers.add(item["id"])
+        items.append(item)
+        if item["type"] == "commandExecution":
+            seen_command = True
+        if seen_command and item["type"] == "fileChange" and item["status"] == "completed":
+            edit_after_command = True
+    return {
+        **metadata, "id": _identifier(raw.get("id")), "status": status,
+        "revision": _digest(json.dumps(raw, sort_keys=True, separators=(",", ":"))),
+        "items_view": view,
+        "complete": bool(items) and view == "full" and not _incomplete(raw) and unambiguous,
+        "locations": [dict(location, source=metadata["source"], archived=metadata["archived"],
+                           full_request=metadata["full_request"])],
+        "started_at": started, "completed_at": ended, "items": items,
+        "edit_after_command": edit_after_command,
+    }
+
+
+def _cursor(value):
+    if value is not None and (not isinstance(value, str) or not value):
+        raise ValueError("invalid history cursor")
+    return value
+
+
+def _read_index(index, ordinal, gaps, include_text):
+    manifest = _read(index)
+    if (manifest.get("fixture") != "stillonpar-synthetic-pages-1"
+            or manifest.get("method") != "thread/turns/list"):
+        raise ValueError("unsupported Codex index format or method")
+    pages = manifest.get("pages")
+    if not isinstance(pages, list):
+        raise ValueError("expected a list of Codex pages")
+    source = manifest.get("source")
+    if not isinstance(source, str) or not re.fullmatch(r"[\w. -]{1,128}", source):
+        raise ValueError("invalid Codex source")
+    if source != _SOURCE:
+        gaps.append(f"index {ordinal} unverified source version")
+    archived, branch = manifest.get("archived", False), manifest.get("branch")
+    if type(archived) is not bool:
+        raise ValueError("expected a boolean archive flag")
+    if branch is not None:
+        _identifier(branch)
+    cursors, by_cursor = {}, {}
+    thread = direction = None
+    for page_number, entry in enumerate(pages, 1):
+        where = f"index {ordinal} page {page_number}"
+        if not isinstance(entry, dict) or not isinstance(entry.get("params"), dict):
+            raise ValueError("expected a page with request parameters")
+        file, params = entry.get("file"), entry["params"]
+        if not isinstance(file, str) or not file or Path(file).name != file or file == "..":
+            raise ValueError("pages must be siblings of the selected index")
+        page_thread = _identifier(params.get("threadId"))
+        order = params.get("sortDirection")
+        if order not in ("asc", "desc"):
+            raise ValueError("expected a page sort direction")
+        if thread is not None and (page_thread, order) != (thread, direction):
+            raise ValueError("provide a separate index per thread and order")
+        thread, direction = page_thread, order
+        cursor = _cursor(params.get("cursor"))
+        if params.get("itemsView") != "full":
+            gaps.append(f"{where} partial items requested")
+        path = index.parent / file
+        if not path.exists():
+            gaps.append(f"{where} missing page")
+            continue
+        try:
+            page = _read(path)
+        except (json.JSONDecodeError, UnicodeError, OSError):
+            gaps.append(f"{where} unreadable or truncated page")
+            continue
+        data = page.get("data")
+        if not isinstance(data, list):
+            raise ValueError("expected a turn list")
+        following = _cursor(page.get("nextCursor"))
+        if page.get("truncated") or "nextCursor" not in page:
+            gaps.append(f"{where} truncated or missing cursor")
+        turns = []
+        for turn_number, raw in enumerate(data, 1):
+            location = {"index": ordinal, "page": page_number, "turn": turn_number,
+                        "page_truncated": bool(page.get("truncated"))}
+            metadata = {"full_request": params.get("itemsView") == "full", "source": source, "thread": thread, "archived": archived, "branch": branch}
+            turns.append(_turn(raw, location, metadata, f"{where} turn {turn_number}",
+                               gaps, include_text))
+        if direction == "desc":
+            turns.reverse()
+        response = following, tuple(turn["revision"] for turn in turns)
+        if cursors.setdefault(cursor, response) != response:
+            gaps.append(f"{where} inconsistent pagination")
+        by_cursor.setdefault(cursor, []).extend(turns)
+
+    # Use the forward chain, independent of the order of files in the index.
+    chain, seen, cursor = [], set(), None
+    while cursor in cursors and cursor not in seen:
+        seen.add(cursor)
+        chain.append(cursor)
+        cursor, _ = cursors[cursor]
+        if cursor is None:
+            break
+    if cursor is not None or len(seen) != len(cursors) or not seen:
+        gaps.append(f"index {ordinal} missing, disconnected or cyclic pages")
+        chain.extend(c for c in cursors if c not in seen)
+    if direction == "desc":
+        chain.reverse()
+    return [turn for c in chain for turn in by_cursor[c]]
+
+
+def _sort_keys(turns):
+    # Walk back from the next dated turn. A negative position keeps its undated
+    # predecessors ahead of every copy of that turn, even across partial imports.
+    # These keys order the display only and never supply an event timestamp.
+    anchor, position = None, 0
+    for turn in reversed(turns):
+        when = turn["started_at"] if turn["started_at"] is not None else turn["completed_at"]
+        if when is not None and when != anchor:
+            anchor, position = when, 0
+        yield (anchor is None, anchor, position), turn
+        position -= 1
+
+
+def load_histories(indexes: Iterable[Path], *, include_text=False) -> dict:
+    """Merge explicitly selected exports. A completed turn makes no delivery claim."""
+    gaps, revisions, turns, occurrences = [], {}, [], []
+    for ordinal, index in enumerate(indexes, 1):
+        occurrences.extend(_sort_keys(_read_index(index, ordinal, gaps, include_text)))
+    occurrences.sort(key=lambda pair: pair[0])
+    for _, turn in occurrences:
+        key = turn["thread"], turn["branch"], turn["id"]
+        previous = revisions.setdefault(key, {})
+        revision = turn["revision"]
+        if revision in previous:
+            previous[revision]["locations"].extend(turn["locations"])
+            continue
+        if previous:
+            gaps.append(f"multiple revisions for thread {key[0]} turn {key[2]}")
+        previous[revision] = turn
+        turns.append(turn)
+
+    for turn in turns:
+        locations = turn["locations"]
+        locations.sort(key=lambda loc: (loc["index"], loc["page"], loc["turn"]))
+        turn["location"] = {key: locations[0][key] for key in ("index", "page", "turn")}
+        turn["full_request"] = any(loc["full_request"] for loc in locations)
+        turn["complete"] &= any(loc["full_request"] and not loc["page_truncated"]
+                                for loc in locations)
+        turn["archived"] = all(loc["archived"] for loc in locations)
+        turn["sources"] = sorted({loc["source"] for loc in locations})
+        turn["source"] = _SOURCE if _SOURCE in turn["sources"] else turn["sources"][0]
+    return {"turns": turns, "gaps": gaps}
+
+
+def load_history(index: Path, *, include_text=False) -> dict:
+    return load_histories([index], include_text=include_text)

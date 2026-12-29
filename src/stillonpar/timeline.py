@@ -1,0 +1,181 @@
+"""Join declarations to selected turns. Never infer a delivery from a timestamp."""
+from collections import defaultdict
+from datetime import date, datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from .evaluate import loads
+from .history import load_histories
+from .report import safe
+
+
+def label(value, name):
+    if not isinstance(value, str) or not value.isprintable() or not value.strip():
+        raise ValueError(f"missing or invalid {name}")
+    return value
+
+
+def instant(value):
+    parsed = datetime.fromisoformat(label(value, "timestamp"))
+    if parsed.tzinfo is None:
+        raise ValueError("include a time zone offset in the timestamp")
+    return parsed
+
+
+def records(value, name):
+    if not isinstance(value, list) or not all(isinstance(x, dict) for x in value):
+        raise ValueError(f"{name} must be an array of objects")
+    return value
+
+
+def window(since=None, until=None, timezone="UTC"):
+    try:
+        zone = ZoneInfo(timezone)
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise ValueError("unknown time zone") from exc
+    first = date.fromisoformat(since) if since else date.min
+    end = date.fromisoformat(until) if until else None
+    if end and first >= end:
+        raise ValueError("--until must follow --since")
+
+    def includes(stamp):
+        try:
+            day = instant(stamp).astimezone(zone).date()
+        except OverflowError as exc:
+            raise ValueError("timestamp outside the supported range") from exc
+        return first <= day and (end is None or day < end)
+
+    return includes
+
+
+def _available(turn, item, cutoff):
+    """An undated item is bounded by the end of its turn, never by its start."""
+    start, end = turn["started_at"], turn["completed_at"]
+    began, done = item.get("started_at"), item.get("completed_at")
+    bounds = [v for v in (start, began, done, end) if v is not None]
+    upper = done if done is not None else end
+    return upper is not None and upper <= cutoff and bounds == sorted(bounds)
+
+
+def bind(entry, by_turn):
+    """Resolve ordered, human-assigned aliases without discarding missing links."""
+    aliases, gaps, refs = set(), [], []
+    saw_command = edit_after_command = False
+    previous_start = None
+    cutoff = instant(entry["at"]).timestamp()
+    selected = set()
+    for ref in records(entry.get("turns", []), "turns"):
+        alias = label(ref.get("id"), "turn alias")
+        if alias in aliases:
+            raise ValueError("duplicate turn alias")
+        aliases.add(alias)
+        key = label(ref.get("thread"), "thread"), label(ref.get("turn"), "turn")
+        choices = [turn for turn in by_turn.get(key, ())
+                   if all(k not in ref or ref[k] == turn[k] for k in ("branch", "revision"))]
+        found = choices[0] if len(choices) == 1 else None
+        excluded = []
+        if found and found["started_at"] is not None and found["started_at"] > cutoff:
+            gaps.append(f"{alias} starts after the declaration")
+            found = None
+        if not found:
+            reason = "missing or future" if len(choices) < 2 else "ambiguous"
+            gaps.append(f"{alias} has a {reason} turn reference")
+        else:
+            # One logical turn cannot serve as both an instruction and its
+            # subsequent withdrawal merely by selecting two revisions.
+            identity = (*key, found["branch"])
+            if identity in selected:
+                raise ValueError("duplicate resolved turn in one declaration")
+            selected.add(identity)
+            when = found["started_at"]
+            if when is not None and previous_start is not None and when < previous_start:
+                raise ValueError("list bound turns in chronological order")
+            if when is not None:
+                previous_start = when
+            for item in found["items"]:
+                if not _available(found, item, cutoff):
+                    excluded.append(item["position"])
+                    continue
+                if item["type"] == "commandExecution":
+                    saw_command = True
+                if saw_command and item["type"] == "fileChange" and item["status"] == "completed":
+                    edit_after_command = True
+            if excluded:
+                gaps.append(f"{alias} items after declaration or without reliable time bounds")
+        refs.append({"id": alias, "thread": key[0], "turn": key[1],
+                     "excluded_positions": excluded,
+                     "revision": found["revision"] if found else None,
+                     "branch": found["branch"] if found else None})
+    source = entry.get("source")
+    if source is not None and label(source, "delivery source") not in aliases:
+        raise ValueError("unknown delivery source alias")
+    if source is not None and source != refs[-1]["id"]:
+        raise ValueError("end each declaration with its source turn")
+    if source is None:
+        gaps.append("no explicit source for this declaration")
+    return {"id": entry["id"], "task": entry["task"], "kind": entry["kind"],
+            "edit_after_command": edit_after_command,
+            "at": entry["at"], "source": source, "turns": refs, "gaps": gaps}
+
+
+def select(history, data, *, since=None, until=None, timezone="UTC"):
+    if not isinstance(data, dict) or data.get("format") != "review-1":
+        raise ValueError("expected review-1 declarations")
+    includes = window(since, until, timezone)
+    entries, tasks, by_turn = {}, defaultdict(list), defaultdict(list)
+    for turn in history["turns"]:
+        by_turn[turn["thread"], turn["id"]].append(turn)
+    for entry in records(data.get("entries"), "entries"):
+        ident = label(entry.get("id"), "entry ID")
+        if ident in entries:
+            raise ValueError("duplicate entry ID")
+        task = label(entry.get("task"), "task")
+        if entry.get("kind") not in ("delivery", "candidate", "not_delivered", "cancelled", "interrupted"):
+            raise ValueError("invalid or missing declaration kind")
+        entries[ident] = entry
+        tasks[task].append(ident)
+
+    links, candidates = [], []
+    for ident, entry in entries.items():
+        if not includes(entry.get("at")):
+            continue
+        link = bind(entry, by_turn)
+        link["related"] = [other for other in tasks[entry["task"]] if other != ident]
+        (candidates if entry["kind"] == "candidate" else links).append(link)
+    return {**history, "links": links, "candidates": candidates,
+            "window": {"since": since, "until": until, "timezone": timezone},
+            "deliveries": sum(row["kind"] == "delivery" for row in links)}
+
+
+def timeline(args):
+    history = load_histories(args.index, include_text=args.include_text)
+    if not args.links and (args.since or args.until):
+        raise ValueError("date selection requires --links with explicit times")
+    data = loads(args.links.read_text(encoding="utf-8")) if args.links else {
+        "format": "review-1", "entries": []}
+    return select(history, data, since=args.since, until=args.until, timezone=args.timezone)
+
+
+def render_timeline(result):
+    lines = []
+    for turn in result["turns"]:
+        lines.append(f"{turn['thread']} / {turn['id']}  {turn['status']}"
+                     + ("  archived" if turn["archived"] else ""))
+        for item in turn["items"]:
+            line = f"  {item['position']}  {item['type']}  {item['id']}"
+            if "status" in item:
+                line += f"  status={item['status']}"
+            if item["type"] == "commandExecution":
+                line += f"  exit={item['exitCode']}  {item.get('command', '[hidden]')}"
+            elif "text" in item:
+                line += f"  {item['text']}"
+            lines.append(line)
+        if turn["edit_after_command"]:
+            lines.append("  Review edit after command before relying on the result.")
+    for link in [*result["links"], *result["candidates"]]:
+        lines.append(f"{link['at']}  {link['kind']}  {link['task']}  {link['id']}")
+        if link["edit_after_command"]:
+            lines.append("  Review edit after command in the linked turns.")
+        lines.extend("  Gap  " + gap for gap in link["gaps"])
+    lines.extend("Gap  " + gap for gap in result["gaps"])
+    lines.append(f"Declared deliveries in window  {result['deliveries']}")
+    return "\n".join(map(safe, lines))

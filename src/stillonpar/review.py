@@ -1,0 +1,169 @@
+"""Join approved, dated clauses and independently observed outputs at exact versions."""
+
+from .evaluate import evaluate
+from .history import load_histories
+from .mappings import mappings, snapshot_paths
+from .report import report
+from .timeline import label, records, select
+
+
+def _lookup(link, history):
+    turns = {(t["thread"], t["id"], t["revision"], t["branch"]): t
+             for t in history["turns"]}
+    result = {}
+    for ref in link["turns"]:
+        turn = turns.get((ref["thread"], ref["turn"], ref["revision"], ref["branch"]))
+        if turn and ref["excluded_positions"]:
+            excluded = set(ref["excluded_positions"])
+            # Approvals name a turn, not a particular user message. Keep
+            # unavailable messages as gaps so an earlier one cannot stand in.
+            items = [item if item["position"] not in excluded else dict(item, complete=False)
+                     for item in turn["items"]
+                     if item["position"] not in excluded or item["type"] == "userMessage"]
+            turn = dict(turn, items=items)
+        result[ref["id"]] = turn
+    return result
+
+
+def _clauses(entry, turns, gaps):
+    """Pending changes cannot become active criteria or silent withdrawals."""
+    approved, pending, ids = [], [], set()
+    for rule in records(entry.get("requirements", []), "requirements"):
+        ident = label(rule.get("id"), "requirement ID")
+        if ident in ids:
+            raise ValueError("duplicate requirement ID")
+        ids.add(ident)
+        sources = [label(rule.get("from"), "clause source")]
+        if rule.get("until") is not None:
+            sources.append(label(rule["until"], "withdrawal source"))
+        reason = None
+        if rule.get("approved") is not True:
+            reason = "awaiting approval"
+        for source in sources:
+            turn = turns.get(source)
+            messages = [i for i in turn["items"] if i["type"] == "userMessage"] if turn else []
+            if (not turn or not turn["complete"] or not turn["full_request"] or not messages
+                    or not all(m["complete"] for m in messages)):
+                reason = f"missing full user instruction at {source}"
+        if reason:
+            pending.append(ident)
+            gaps.append(f"{ident} {reason}")
+        else:
+            approved.append(rule)
+    return approved, pending
+
+
+def _test(entry, turns, gaps):
+    test = entry.get("test")
+    if test is None:
+        return None, False
+    if not isinstance(test, dict):
+        raise ValueError("test must identify one command")
+    where = label(test.get("source"), "test source")
+    command = label(test.get("item"), "test item")
+    events = [(alias, i) for alias, t in turns.items() if t for i in t["items"]]
+    matches = [p for p, (alias, item) in enumerate(events)
+               if where == alias and item["id"] == command]
+    if len(matches) != 1 or events[matches[0]][1]["type"] != "commandExecution":
+        gaps.append("test command missing or ambiguous")
+        return None, False
+    position = matches[0]
+    item = events[position][1]
+    if not item["complete"] or not turns[where]["complete"] or not turns[where]["full_request"]:
+        gaps.append("test event incomplete")
+        return None, False
+    changed = any(i["type"] == "fileChange" and i["status"] == "completed"
+                  for _, i in events[position + 1:])
+    return {"at": "T", "source": where, "item": command, "status": item["status"],
+            "assertion": label(test.get("assertion"), "test scope"),
+            "exit_code": item.get("exitCode"), "command_sha256": item.get("command_sha256")}, changed
+
+
+def _snapshots(entry, versions, gaps):
+    """Observations are explicitly bound to a stage and its resolved version."""
+    observed = entry.get("observations", {})
+    if not isinstance(observed, dict) or observed.keys() - {"D", "N"}:
+        raise ValueError("expected D and N observation objects")
+    snapshots = {s: {"commit": v} if v else None for s, v in versions.items()}
+    sources, unchecked = {}, []
+    for stage in ("D", "N"):
+        evidence = observed.get(stage)
+        version = versions[stage]
+        if version is None:
+            continue
+        if evidence is None:
+            unchecked.append(stage)
+            gaps.append(f"{stage} no independent check supplied")
+            continue
+        if not isinstance(evidence, dict):
+            raise ValueError("observation must be an object")
+        if evidence.get("version") != version:
+            gaps.append(f"{stage} observation version mismatch")
+            continue
+        metadata = {k: evidence.get(k) for k in ("checker", "environment")}
+        if any(not isinstance(v, str) or not v.strip() for v in metadata.values()):
+            gaps.append(f"{stage} missing checker or environment")
+            continue
+        sources[stage] = metadata
+        snapshots[stage]["output_json"] = evidence.get("output_json")
+    return snapshots, sources, unchecked
+
+
+def _case(entry, link, history, repo, selected):
+    if link["kind"] != "delivery":
+        return {**link, "verdicts": {"D": "NOT_DELIVERED", "N": "NOT_APPLICABLE"},
+                "checks": [], "edit_after_test": None}
+    gaps = list(link["gaps"])
+    turns = _lookup(link, history)
+    clauses, pending = _clauses(entry, turns, gaps)
+    version_data = mappings(repo, entry, selected)
+    for stage, ref in version_data["references"].items():
+        if ref["id"] is None:
+            gaps.append(f"{stage} {ref['reason']}")
+    versions = version_data["versions"]
+    snapshots, sources, unchecked = _snapshots(entry, versions, gaps)
+    source = turns.get(link["source"])
+    # A retained instruction or tool call cannot substitute for a missing
+    # response. The declaration is still required even with a final answer.
+    responses = [i for i in source["items"] if i["type"] == "agentMessage"
+                 and i.get("phase") in (None, "final_answer")] if source else []
+    if snapshots["D"] and (not responses or not source["complete"]
+                           or not responses[-1]["complete"]):
+        # A verified object is not proof that it was handed over.
+        snapshots["D"].pop("output_json", None)
+        sources.pop("D", None)
+        if "D" in unchecked:
+            unchecked.remove("D")
+        gaps.append("delivery source unconfirmed, D observation not attributed")
+    test, changed = _test(entry, turns, gaps)
+    result, = evaluate({
+        "format": "example-1",
+        "turns": [{"id": alias} for alias in turns],
+        "requirements": clauses,
+        "cases": [{"id": entry["id"], "snapshots": snapshots, "self_check": test}],
+    })
+    if test:
+        result["self_check"].update(test)
+    for stage, verdict in result["verdicts"].items():
+        if stage in unchecked and verdict == "UNKNOWN":
+            result["verdicts"][stage] = "UNCHECKED"
+        elif verdict == "PASS" and pending:
+            result["verdicts"][stage] = "UNKNOWN"
+    return {**link, **version_data, **result, "observations": sources,
+            "edit_after_test": changed if test else None, "pending": pending,
+            "gaps": gaps + result["gaps"]}
+
+
+def review(args, data):
+    if not args.index or not args.repo:
+        raise ValueError("review-1 requires --index and --repo")
+    if not (args.repo / ".git").is_dir():
+        raise ValueError("select an ordinary Git checkout root")
+    history = load_histories(args.index)
+    scope = select(history, data, since=args.since, until=args.until, timezone=args.timezone)
+    selected = snapshot_paths(args.snapshot)
+    entries = {entry["id"]: entry for entry in data["entries"]}
+    cases = [_case(entries[link["id"]], link, history, args.repo, selected)
+             for link in scope["links"]]
+    return report(cases, window=scope["window"], gaps=scope["gaps"],
+                  candidates=scope["candidates"], deliveries=scope["deliveries"])

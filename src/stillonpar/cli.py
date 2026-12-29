@@ -1,0 +1,86 @@
+"""Public command-line interface. No implicit access to user data."""
+import argparse
+import json
+from pathlib import Path
+import sys
+
+from .evaluate import evaluate, loads
+from .mappings import mapping_report, render_mappings, render_snapshot, snapshot
+from .timeline import render_timeline, timeline
+from .review import review
+from .report import render, report, safe
+
+
+def output_format(parser):
+    parser.add_argument("--format", choices=("text", "json"), default="text")
+
+
+def history_options(command, *, required):
+    command.add_argument("--index", type=Path, action="append", required=required,
+                         help="Saved Codex page index. Repeat for multiple threads.")
+    command.add_argument("--since", metavar="YYYY-MM-DD", help="First included delivery date")
+    command.add_argument("--until", metavar="YYYY-MM-DD", help="First excluded delivery date")
+    command.add_argument("--timezone", default="UTC", help="IANA name, default UTC")
+
+
+def parser():
+    root = argparse.ArgumentParser(prog="stillonpar", description="Audit a local delivery offline.")
+    sub = root.add_subparsers(dest="command", required=True)
+    audit = sub.add_parser("audit", help="Compare delivered and current observations.")
+    audit.add_argument("--input", type=Path, required=True, help="Explicit JSON evidence file")
+    history_options(audit, required=False)
+    audit.add_argument("--repo", type=Path, help="Git checkout root for review-1")
+    audit.add_argument("--snapshot", type=Path, action="append", help="Allow a saved snapshot.")
+    output_format(audit)
+    history = sub.add_parser("history", help="Inspect selected Codex pages and gaps.")
+    history_options(history, required=True)
+    history.add_argument("--links", type=Path, help="review-1 file with dated declarations")
+    history.add_argument("--include-text", action="store_true",
+                         help="Display texts and commands from already sanitized fixtures.")
+    output_format(history)
+    versions = sub.add_parser("versions", help="Verify B/T/D/N references and corrections.")
+    versions.add_argument("--repo", type=Path, required=True)
+    versions.add_argument("--input", type=Path, required=True)
+    versions.add_argument("--snapshot", type=Path, action="append", help="Allow a saved snapshot.")
+    output_format(versions)
+
+    snap = sub.add_parser("snapshot", help="Preview selected files or save to a new private file.")
+    snap.add_argument("--repo", type=Path, required=True)
+    snap.add_argument("--file", action="append", required=True, help="Literal path relative to repo")
+    snap.add_argument("--out", type=Path, help="New file outside the target repository")
+    snap.add_argument("--confirm", help="ID printed by preview")
+    output_format(snap)
+    return root
+
+
+def run(args):
+    if args.command == "history":
+        return timeline(args), render_timeline
+    if args.command == "snapshot":
+        return snapshot(args), render_snapshot
+    data = loads(args.input.read_text(encoding="utf-8"))
+    if args.command == "versions":
+        return mapping_report(args, data), render_mappings
+    if isinstance(data, dict) and data.get("format") == "review-1":
+        return review(args, data), render
+    if args.repo or args.snapshot or args.index or args.since or args.until or args.timezone != "UTC":
+        raise ValueError("repository, history and time options require review-1")
+    result = report(evaluate(data))
+    return result, render
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    try:
+        result, formatter = run(args)
+        if args.format == "json":
+            print(json.dumps(result, ensure_ascii=True, allow_nan=False, indent=2))
+        else:
+            print(formatter(result))
+    except (ValueError, OSError, RecursionError) as exc:
+        print(f"stillonpar: {safe(exc)}", file=sys.stderr)
+        return 2
+    except Exception as exc:
+        print(f"stillonpar: internal error ({type(exc).__name__})", file=sys.stderr)
+        return 1
+    return 0

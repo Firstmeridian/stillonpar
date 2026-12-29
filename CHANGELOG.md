@@ -17,3 +17,7 @@ Compare D and N independently from supplied JSON evidence.
 ### T02 · 2026-12-30
 
 Inspect saved Codex pages and select declared deliveries by local date.
+
+### T03 · 2026-12-30
+
+Resolve Git versions, retain corrections and save scoped snapshots after preview.

@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 
 from .evaluate import evaluate, loads
+from .mappings import mapping_report, render_mappings, render_snapshot, snapshot
 from .timeline import render_timeline, timeline
 from .report import render, report, safe
 
@@ -33,13 +34,29 @@ def parser():
     history.add_argument("--include-text", action="store_true",
                          help="Display texts and commands from already sanitized fixtures.")
     output_format(history)
+    versions = sub.add_parser("versions", help="Verify B/T/D/N references and corrections.")
+    versions.add_argument("--repo", type=Path, required=True)
+    versions.add_argument("--input", type=Path, required=True)
+    versions.add_argument("--snapshot", type=Path, action="append", help="Allow a saved snapshot.")
+    output_format(versions)
+
+    snap = sub.add_parser("snapshot", help="Preview selected files or save to a new private file.")
+    snap.add_argument("--repo", type=Path, required=True)
+    snap.add_argument("--file", action="append", required=True, help="Literal path relative to repo")
+    snap.add_argument("--out", type=Path, help="New file outside the target repository")
+    snap.add_argument("--confirm", help="ID printed by preview")
+    output_format(snap)
     return root
 
 
 def run(args):
     if args.command == "history":
         return timeline(args), render_timeline
+    if args.command == "snapshot":
+        return snapshot(args), render_snapshot
     data = loads(args.input.read_text(encoding="utf-8"))
+    if args.command == "versions":
+        return mapping_report(args, data), render_mappings
     result = report(evaluate(data))
     return result, render
 

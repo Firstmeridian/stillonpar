@@ -14,7 +14,7 @@ The public repository `Firstmeridian/stillonpar` started on `main` with only the
 | Acceptance data | Checked | Use the [four synthetic Git cases](../acceptance/README.md) as product test inputs. |
 | T01 · Offline audit | Verified offline | Compare D and N independently from supplied JSON evidence. |
 | T02 · Codex import | Verified offline | Inspect saved Codex pages and select declared deliveries by local date. |
-| T03 · Git reconstruction | Pending | After T02 passes, verify version mappings, missing deliveries and read-only access to sources. |
+| T03 · Git reconstruction | Verified offline | Resolve Git versions, retain corrections and save scoped snapshots after preview. |
 | T04 · Historical review | Pending | After T03 passes, exercise the full report on repositories in two programming languages and rerun all offline checks. |
 | T05–T07 | Planned, outside this goal | Leave active probes, external review and release evaluation for later work under the [plan](implementation/plan.md). |
 
@@ -70,3 +70,9 @@ The first four CLI tests failed because the product had no entry point. An empty
 Initial imports lacked the history module and command. A further test caught unknown items without IDs. With the importer and window selection in place all 28 tests passed. Covered repeated and incomplete pages, revisions, interrupted work, later edits and cross-thread time windows. The supported format is the bundled saved page envelope. No live App Server or private sessions were used. Next, verify read-only Git resolution.
 
 `python3 tools/verify.py` · `src` `6f304c8707c1f4c900c2e6d179f5e2d4376b2407` · `tests` `556c2ed55c832e81b6c4f071a7ecfaf74e746229`
+
+### T03 · 2026-12-30
+
+Initial tests failed without the resolver and snapshot commands. A counterexample showed a split index can change timestamps even during a read. Snapshotting now rejects this configuration. All 40 tests passed including change detection, preservation of index and tree, stale preview refusal and correcting a delivery while retaining its original link. Regular checkout only. Two scans cannot ensure an atomic freeze. Next, integrate the review queue.
+
+`python3 tools/verify.py` · `src` `85d3a7d5862feeeaee6def9c66086d754ff13a98` · `tests` `e1d9aeda14f2c5324c48e7a52a8df6254d0d8c49`

@@ -14,6 +14,7 @@ T01 generates offline reports from annotated evidence. Codex is the first target
 python3 -m pip install .
 stillonpar audit --input acceptance/synthetic/evidence.json
 stillonpar history --index acceptance/synthetic/codex/index.json
+stillonpar snapshot --repo . --file README.md
 ```
 
 ## Which work should you revisit?

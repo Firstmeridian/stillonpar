@@ -108,3 +108,7 @@ S00 集成 `python3 tools/verify.py` · 72 项通过、16 对文档、四个隔�
 本地源码安装首试因目标环境缺少 setuptools 失败。改在构建环境从 sdist 生成 wheel，装入空环境。[Actions 运行 52620702339](https://github.com/Firstmeridian/stillonpar/actions/runs/52620702339) 对 `26810c1` 的五个 Linux 任务全部通过，覆盖 Python 3.11 至 3.15。准备阶段下载工具，离线检查设置 `PIP_NO_INDEX=1`，使用合成输入。未声称整机断网。
 
 后续验收覆盖跨会话交付待核准与更正、第二轮指令丢失、各角色固定对照、私有标记不外泄、误判翻案保留原始发现，然后冻结留出试验及最终干净重装。恢复入口为 `git rev-parse HEAD` 和 `python3 tools/verify.py`。
+
+### R01 · 研究设计 · 2026-12-29 UTC
+
+[方法论文初稿](research/paper_ZH.md)区分前瞻研究设计与探索性试验。独立文献核查在原十条链接中找到六条对应的一手材料（含作者或出版机构等价来源），四条原文仍未核实，详见[验证方案](research/validation_ZH.md)。用 `sum(math.comb(30,i) for i in range(21,31))/2**30` 核算二项阈值。两版引用一致。未注册正式研究，未声称有效。

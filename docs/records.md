@@ -108,3 +108,7 @@ Clean clone of `de0cf44` passed all 72 tests. [PR #1](https://github.com/Firstme
 Local source installation initially failed because the target lacked setuptools. Build a wheel from the sdist in the builder and install in a bare environment. [Actions run 52620702339](https://github.com/Firstmeridian/stillonpar/actions/runs/52620702339) at `26810c1` passed all five Linux jobs, Python 3.11 through 3.15. Setup downloads tooling. Offline checks use `PIP_NO_INDEX=1` with synthetic inputs. No platform-wide network isolation is claimed.
 
 Next gates include an unapproved and corrected cross-session delivery, a lost second instruction and a fixed control for each role, a private marker absent from exports, a misjudgment overturned without losing the original, then frozen holdout trials and a final clean reinstall. Use `git rev-parse HEAD` and `python3 tools/verify.py` on resumption.
+
+### R01 · Study design · 2026-12-29 UTC
+
+The [methods draft](research/paper.md) freezes the prospective study design separately from exploratory pilots. The independent reference check found primary material supporting six of ten original links, including author and publisher equivalents. Four direct sources remain unverified. See [validation](research/validation.md) for status. Confirmed the binomial threshold with `sum(math.comb(30,i) for i in range(21,31))/2**30`. The official text and translation contain the same references. No study registration or efficacy claim.

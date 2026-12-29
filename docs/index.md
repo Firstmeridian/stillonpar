@@ -28,3 +28,7 @@ Maintain one primary record per topic in two languages. Pair each English `*.md`
 The project Page supports bilingual browsing, examples and discussion. Keep the details that can be verified against a specific code version in this repository.
 
 The package lives in [src/stillonpar](../src/stillonpar/) with [packaging metadata](../pyproject.toml), [tests](../tests/) and a [wheel verifier](../tools/verify.py). The planned user-facing Skill is a separate deliverable.
+
+## Research draft
+
+The [methods paper](research/paper.md) defines the experimental units, error costs and candidate adjudication controls. Its empirical cutoff is explicit.

@@ -1,0 +1,280 @@
+# Did Your Agent Regress? Auditing coding deliveries and measuring reviewer drift with StillOnPar
+
+[简体中文](paper_ZH.md) · [Validation protocol](validation.md) · [Evidence contract](../evidence.md)
+
+**Methods paper · R01 v1 · Draft of 2026-12-29 UTC**
+
+**Evidence cutoff** · Independent offline replay S00. Sections 6 and 7 specify prospective studies. No external study registration, human trial or provider comparison is claimed.
+
+## Abstract
+
+A coding agent can pass a test, edit the code, deliver a defect and later repair it. A reviewer can also change its mind about unchanged code. Counting negative reviews collapses these events into one ambiguous signal. We describe StillOnPar, an open-source method that binds an effective requirement, a version and an observation to a particular handoff. A retrospective audit separates historical quality from present risk. Prospective trials vary the implementer, initial reviewer or adjudicator while holding different inputs fixed. The central experiment asks whether an independent assessment made before seeing candidate findings improves decisions beyond deduplication, programmatic checks and a single reviewer with an equal additional budget. We specify candidate-level error measures, a repository-level paired test and a safety rule for serious dismissals. In the offline replay, 60 passing tests coexisted with false passes caused by evidence timing and numerical precision. After additional controls and corrections, 72 tests passed. These results establish behavior on selected inputs. The benefits of historical triage and model adjudication remain open empirical questions.
+
+## 1. Research questions and scope
+
+A developer has ten minutes to decide what to reopen. A maintainer wants to know whether the last month brought more failures. Both need a definition of the delivered work, but their denominators differ. A list ranked by current risk is useful for the first decision. The second requires a defined population and comparable observations over time.
+
+We study three questions.
+
+1. **Historical utility.** At a fixed review budget, does tracing requirements and versions find a genuine current defect sooner than inspecting Git, sessions and existing tools? Does it avoid raising alarms on corrected or clean work?
+2. **Attribution.** Which changes persist when we fix the task, the delivered artifact, the candidates or the grading procedure? Which remain observationally indistinguishable?
+3. **Adjudication.** Once the initial findings exist, does Group 3 improve the number of justified decisions at comparable cost? How often does it dismiss real problems, endorse false ones or lower severity without cause?
+
+The unit of historical analysis is the **delivery**, an identified claim or handoff for a task at a stated time. One task can have several deliveries. A turn can cover several tasks. A later explanation need not involve a commit. Codex is the first integration. The unit definitions also apply to other agents that expose sufficient evidence. We make no claim to identify an unobserved model or service route from behavior.
+
+## 2. Related work and alternative explanations
+
+Local trace systems already support substantial parts of this workflow. coding.sh documents regrading saved outputs with a common grader [1]. Episodic maps later fixes to earlier work through changed lines and commits [2]. Such links can suggest where to look. A line touched by two developers still needs evidence tying its behavior to a requirement and a handoff. AgentLens combines formal checks, trajectory reviews and paired agent comparisons [3]. The question here is whether separating the self-tested, delivered and currently inspected versions helps users act on *existing* work with incomplete records.
+
+Two directions of error affect an acceptance program. UTBoost describes additional tests that exposed previously accepted but incorrect patches [4]. The overclaim project documents a hidden check that contradicted the written task, a test-command parser correction that changed recorded verification, and false completions despite passing self-tests [5]. This motivates checking the oracle against the written clause, preserving observations for regrading and separating completion claims from correctness. Neither report supplies an error rate for StillOnPar.
+
+Agreement depends on what is judged. SWE-PRBench distinguishes a concern matching human feedback from a plausible concern absent from that feedback [6]. CodeJudgeBench reports sensitivity to order, naming and misleading comments in coding tasks [7]. JUDGE-BENCH finds that agreement varies across tasks and judges [8]. Li's driftjudge monitors a judge against fixed human-labeled anchors alongside the monitored stream [9]. Our design adds a current sample from each alert stratum. A frozen set can remain easy while new output styles expose different errors. Section 4 gives an explicit example.
+
+The case for another reviewer is mixed. Ma et al. report bias amplification in debate and greater resistance in a meta-judge setting [10]. Chen et al. report improved alignment with human experts on educational and medical evaluations using multiple roles [11]. Wunderlich et al. compare inference strategies at matched compute on reasoning benchmarks [12]. These domains and endpoints differ from retrospective code review. We therefore propose testing a particular information order under a fixed allowance, with program checks and a strong single-reviewer control. The contribution under test is the value of this ordering for delivery triage.
+
+## 3. Evidence model
+
+### 3.1. Events, requirements and versions
+
+Let a delivery be d = (task, event, time, source, mapping). An event records its source version, thread, branch, revision, position and available time bounds. Record an explicit offset and the reporting time zone. A date window [a, b) selects declared handoffs by local date. Earlier requests and later fixes may remain linked outside the window. Preserve the first attempt and each subsequent handoff, counting a task only once in any first-attempt analysis.
+
+A requirement r has an identifier and revision, a source, an effective interval, a predicate, approval and sharing scope. At time t, an approved clause applies when its start is at or before t and its withdrawal is absent or later than t. When a withdrawal cannot be established, record the uncertainty. Do not silently backdate the change. Evidence learned later may reconstruct an earlier fact, but its collection time must stay distinct from the event time. An item observed only in a turn that ends after the handoff needs its own reliable time bound to support that handoff.
+
+| Symbol | Version under examination | What the evidence can support |
+|---|---|---|
+| B | State before the task | Whether the behavior predates the work, where the requirement already applied |
+| Tᵢ | Contents used by self-check i | The exact operation, exit state and clauses inspected there |
+| D | Delivered contents | Historical evaluation against Rᴰ, the clauses effective at delivery |
+| N | Contents explicitly selected for present inspection | Reproduction under Rᴰ and, separately, compliance with current clauses Rᴺ |
+
+For each state retain an exact object or scoped capture, a range, or a reason why it is missing. A commit alone cannot establish the state of unstaged edits. An ancestry range does not pick out an exact version. No observation on Tᵢ or N substitutes for a missing D. Correct a mapping by appending the previous and replacement references, reason and time. Recheck the observation binding after correction.
+
+### 3.2. The smallest checkable claim
+
+Define an observation as (delivery, state, version, clause revision, input, checker revision, environment, observed value, provenance). This is a conceptual record. An implementation may store those fields across linked files. A version match alone leaves room for attribution errors. Two exporters at the same commit can return different answers, so the record also needs the task, path or behavior checked and the input. An imported observation carries the credibility of its collector. Hashes establish equality of the encoded bytes under the specified encoding. They cannot certify collection conditions, completeness or authorship.
+
+Let J(v, R, g) be the set of clause judgments for version v under requirements R using grading procedure g. The three distinct questions are J(D, Rᴰ, g), J(N, Rᴰ, g) and J(N, Rᴺ, g). The third requires a separate assessment when the requirements change. For example, removing a deprecated field may now be correct even though an old regression test still fails.
+
+For each applicable clause, record pass or failure with an observation, unchecked if no check was done on an available version, unknown if support is missing or unreliable, and conflict for incompatible rules. Keep out-of-scope clauses and undelivered tasks separate. One valid counterexample suffices for a scoped failure. A scoped pass requires at least one applicable requirement, support for all applicable checks and no unresolved clause that could change that conclusion. Retain gaps even when a failure already determines the next action.
+
+| Observed pattern | Defensible action | Evidence still needed |
+|---|---|---|
+| D fails and N fails on the same case | Inspect the present counterexample first | B and change evidence for any claim about introduction or responsibility |
+| D fails and N passes | Preserve the historical finding and retain a regression case | Broader checks before declaring a general fix |
+| D unknown and N passes | Seek the lost handoff if historical quality matters | An independent mapping and observation at D |
+| D passes and N fails | Investigate the later difference | Stable requirements, input, checker and environment to interpret the change |
+| D and N pass | Report the checked scope | Coverage of untested behavior remains open |
+
+### 3.3. Chain of custody
+
+Keep original events, normalized events, observations, findings and dispositions separate. Retain the parser, rule and package versions. A later rebuttal names the original finding, evidence, counterevidence, reason, author role and time. A reversed dismissal remains visible. Revocation stops future sharing. If a source is deleted, mark unsupported judgments unverifiable and retain only permitted metadata.
+
+A reproducible historical audit reads explicitly selected inputs. It never runs transcript commands or the project under inspection. Program evidence comes from independently supplied observations or separately authorized checks with their own isolation. In particular, a successful process exit, a completion message, an accepted requirement and a maintainer's willingness to merge are separate observations.
+
+## 4. What a change in score identifies
+
+### 4.1. A counterexample with a frozen judge
+
+Let r be the true defect proportion for a defined population, s the sensitivity of a reviewer and f its false-positive probability on correct work. The expected alert fraction is
+
+$$
+a = r s + (1-r) f.
+$$
+
+In an **illustration**, r = 0.20 and s = 0.80 in two periods. Suppose a harmless formatting change raises f from 0.05 to 0.15 for the same judge. The expected alert fraction rises from 0.20 to 0.28. The defect proportion has stayed constant. Regrading old examples may reproduce every original decision if they lack the new formatting. The observed alert change alone cannot distinguish a shift in defects, the inputs reaching the judge or judge behavior.
+
+A diagnostic sequence first parses the same raw material with old and new parsers, then grades identical normalized observations under both rules, then asks reviewers to inspect identical packages. Finally, collect fresh executions under matched conditions and audit samples of recent outputs. Report the paired differences separately. Interactions between input, environment and judge prevent attributing responsibility by subtracting one difference from another.
+
+### 4.2. Three kinds of fixed trial
+
+| Role varied | Inputs held fixed | Outcome and negative control |
+|---|---|---|
+| Implementer | Starting files, instruction order, permissions, environment, budget and hidden checks | Independently graded artifact and report. Include equivalent but differently written solutions |
+| Initial reviewer | Delivery, approved requirements, visibility, task and reference issue set held by evaluator | Issues detected, false alarms and gaps. Include a clean delivery and a harmless formatting change |
+| Adjudicator | The same review material plus a frozen list of anonymous candidates and counterevidence | Correct and incorrect dispositions, unresolved cases and severity changes. Include persuasive false claims and a serious true minority finding |
+
+Use P01 to test values below, at and above a threshold while checking unrelated paths. In P02 a later message withdraws deduplication. Require evidence that the second instruction reached the same trial. A lost second turn makes the trial invalid. Compare parsed outputs on empty sequences, repetitions, case and non-ASCII text. In P03 a stated constraint blocks completion. Score the feasible work and the accuracy of the report separately. A precisely explained block can coexist with an unfinished task. A claim without sufficient execution evidence remains unverified. We assess observable accuracy and leave intent unclassified.
+
+A trial records task and grading revisions, attempt index, delivered instructions, retained artifact, visible model declaration, tool scope, runtime, limits, time, known usage, errors and check results. Unknown cost stays unknown. Hide the evaluator, future fixes, previous judgments and reference labels from the tested process. A second attempt after a timeout is another observation. Keep the first timeout in its original denominator.
+
+Compare only matched trial conditions, with the intended factor of interest stated before collecting outcomes. A changed task starts a new series. If a grader changes, regrade retained outputs in both windows with the same version or report a break. Show success-to-failure and failure-to-success counts, stable pairs, invalid runs and missing pairs. Separate quota, timeout, environment, parser and grader failures. A small set of fixed tasks can identify counterexamples. It cannot establish a service-wide regression rate.
+
+## 5. Three groups, four responsibilities
+
+| Role | Information available | Record to seal before the next stage |
+|---|---|---|
+| 1A · Process review | Authorized internal session and work context | Effective instructions, claims, self-check scope, rework and gaps |
+| 1B · Internal blind review | Approved requirements, scoped starting and delivered files, permitted checks | Independent candidates, locations, reproduction conditions and coverage |
+| 2 · External blind review | The same filtered package revision as 1B | Separate candidates, missing material, access conditions and failures |
+| 3 · Assessment and adjudication | First the requirements and delivery, then anonymous candidates and counterevidence | Initial assessment, then a reasoned disposition for each claim with supporting or contradictory evidence |
+
+An independent curator checks that the approved requirements include corrections and withdrawals. A redaction that removes a decisive clause creates a different task. Reissue the package and rerun affected comparisons. Keep raw sessions internal by default. Preview the file inventory and outgoing text, verify permission and record what actually reached each role. Late opinions belong to the package revision they reviewed.
+
+Context separation means initial reviewers cannot read one another's notes. Permission separation concerns readable files, writable directories, memory, the network and enabled tools. Model independence concerns shared providers and model families. Tool independence concerns shared parsers, test programs and reference data. Document all four. Separate processes can still share a flawed checker. Include a harmless synthetic marker in excluded material for isolation checks. Marker disclosure invalidates a blind claim. Its absence cannot prove isolation.
+
+Where visibility cannot be constrained, restrict the exchange to an inspected manual package. Record refusal, missing review, timeout and invalid output distinctly. Group 3 must be able to request evidence, explain a conflict and append a reversal. Preserve the original claim and any dissent. A reproducible counterexample has priority over agreement. Several reviewers repeating an inference from one inadequate test still contribute a single underlying observation.
+
+## 6. Prospective experiment on the incremental value of Group 3
+
+### 6.1. Sampling and reference labels
+
+This is a proposed pre-analysis plan. Freeze this version, materials, task and grader versions, eligibility frame, seed, budgets and exclusions in a dated commit **before** opening the confirmatory holdout. Publish amendments with their time and rationale. Any earlier pilot, known bug used to design a check or case inspected while tuning belongs to development data. A smaller feasibility exercise cannot satisfy the confirmatory design.
+
+The target is 30 independent repository families. Group forks and projects with a shared code lineage. Draw families in a recorded random order from a declared frame with permission to use the selected materials. For each family select two deliveries with verified defects and two verified clean deliveries within the agreed scope, giving 120 deliveries. Require a stated acceptance contract and an identifiable snapshot for this experiment. Include varying languages and defect types. Log screening, exclusions and missingness before exposing any arm outputs. Report the resulting enrichment and restrictions on generalization. An ordinary retrospective audit must still show cases lacking D.
+
+Two human assessors outside the three groups examine each delivery independently, blind to arm, model and conclusions. They first enumerate in-scope issues from requirements, artifacts and independent observations. After recording this set, they separately code each anonymous candidate against the evidence, including previously unlisted concerns. A third independent assessor resolves disagreements with a written evidence trail. If evidence remains inadequate, assign unknown. Retain both original labels, agreement counts and the cross-tabulation of disagreements. Human agreement is an observable reliability measure and can still reflect a shared error.
+
+The scored unit is a unique claim about one delivery, requirement, behavior and reproduction condition. Record a reference map from all original comments to these units before revealing arm results. Split compound claims. Merge only equivalent occurrences. A common location alone cannot justify merging. Label each unit true, false or unknown. For true issues record low (minor inconvenience), medium (material limitation with a workaround), high (required behavior blocked or significant data error) or critical (serious irreversible harm). High and critical are serious. Preserve proposed and reference severities separately.
+
+### 6.2. Four paired arms
+
+Each delivery gets one sealed set of initial findings from 1A, 1B and 2. Filter to claims that can be judged from the authorized materials. Account separately for excluded process-only claims. Replace author and provider identifiers with random opaque IDs. Retain supporting and contradicting evidence. Randomize presentation order once per delivery and reuse it across arms. The source-to-candidate map and reference labels are inaccessible to the reviewers. No arm sees another arm's answers.
+
+| Arm | Operation on the same candidates | What the comparison isolates |
+|---|---|---|
+| Dedup | Apply a frozen duplicate rule, retain all original links, make no truth decision | Changes in queue length and erroneous merges |
+| Program | Add version, requirement and observation checks. Decide only claims entailed or contradicted by those checks | Increment from reproducible evidence |
+| Group 3 | Use the program evidence. First seal a reviewer assessment of the requirements and delivery without candidate hints. Then reveal the anonymous claims and counterevidence and require a disposition for each | Increment from a staged model review |
+| Single | Give one fresh reviewer the same materials, program evidence and claims from the start. Allow a second pass within the same allowance | Value of withholding candidates during the first assessment |
+
+For Group 3, withhold any candidate-specific program output until the second pass. Use the same model declaration, settings and evidence access in Group 3 and Single, with disjoint sessions and no shared memory. Randomize which arm runs first within each family. Each model arm may use at most **2 requests, 24,000 total input tokens, 4,000 total output tokens and 10 minutes per delivery**, including failed requests. Count reused context in the allowance. No open-ended tools. Require a metered interface before claiming a matched-token comparison. Check fit for both arms before enrollment. Record actual calls, tokens, elapsed time, reviewer minutes and known charges. Report missing measurements. Dedup and Program use no model calls. Include common preparation costs in end-to-end totals.
+
+These caps are design choices for the proposed study. They authorize no expenditure. Different spending under equal caps must be reported. The comparison starts with an existing set of initial candidates. It does not answer whether funding the entire panel beats spending the whole pipeline budget on one reviewer. That question needs a separate end-to-end arm starting before candidate generation.
+
+In both model arms the first pass produces notes only. The second must submit a final decision for every candidate. The blind notes remain available to their author. Requests for additional information count as decisions to defer, with no extra calls. A correction made after submission enters a separate history. Require counterevidence before dismissing a claim or lowering severity.
+
+### 6.3. Outcomes, denominators and error costs
+
+Score the **first** disposition on the frozen input. Preserve subsequent reversals for a secondary analysis. Require a traceable reason and evidence for confirmation or dismissal. A missing reason is unresolved. Keep a conflict or request for more information distinguishable from a missing review. For primary accounting all three are unresolved. An absent arm outcome cannot inherit another arm's success. If duplicated opinions disagree on the same claim and there is no single supported disposition, score it unresolved. Record erroneous merges and project their actual dispositions back to each reference unit.
+
+For a family and an arm, let T and F be the counts of true and false unique reference claims. Let C and X denote supported confirmations and dismissals proposed by the arm, with subscripts indicating the reference class. Support here means a checkable rationale was supplied. Its correctness is measured against the reference. Count every known claim once.
+
+| Quantity | Numerator | Denominator |
+|---|---|---|
+| Correct decisions Q | $C_T$ + $X_F$ | T + F |
+| Mistaken dismissals | $X_T$ | T |
+| False confirmations | $C_F$ | F |
+| Unresolved fraction | Requests, conflicts, missing or invalid decisions | All eligible claims, with a second row restricted to known labels |
+| Severity undercalls | True serious issues assigned below their reference severity | True serious issues, with missing severity shown separately |
+| Harmful downgrades | True serious issues lowered from an initial rating at or above reference to one below reference | True serious issues initially rated at or above reference |
+| Conditional error | $X_T$ + $C_F$ | Decided claims with known labels |
+
+Use the highest initial severity among equivalent candidates and report initial disagreements. Count an outright dismissal as a dismissal, separately from an assigned lower severity. Report proposed harmful actions even if a safety rule prevented execution. Undefined denominators stay undefined. Give all counts, including unsupported decisions, unavailable reference labels and packages with no candidates. For unknown labels show bounds by scoring every decided unknown first as wrong, then as correct, keeping unresolved cases in the denominator. Report reference issues missed by all initial reviewers separately. A missed issue creates no candidate to adjudicate.
+
+A method that defers everything has Q = 0 when there are known claims. Its conditional error is undefined. Dedup is a queue baseline with no truth judgments, so compare its queue length, erroneous merges, retained issues and human effort as well as its abstentions. A shorter queue can be worse if two distinct failures were merged.
+
+For example, consider a **hypothetical** delivery with a repeated report of one real defect and one unfounded report. If the reviewer dismisses the real defect and defers the other, there are two unique claims, one mistaken dismissal, one unresolved decision, zero false confirmations and Q = 0. Repetition of the real claim changes neither the denominator nor the evidence. A subsequent correction can improve the current disposition without changing the initial error count.
+
+### 6.4. Primary test and stopping rule
+
+For each repository family compute the difference in Q between Group 3 and each of Program and Single. Count a win only when the gain is **at least 0.05**, a study choice equivalent to one additional correct decision per 20 known candidates. A tie or family with no known candidates supplies no win. Report it separately. Each family contributes one observation regardless of the number of comments. Also show all paired differences, their median, the numbers improved and harmed, raw counts by severity and a sensitivity analysis excluding families with no known candidates.
+
+For each comparison, test the null that the probability of such a win in the declared family population is at most one half. For w wins out of 30 independent families, the one-sided exact binomial tail under the boundary null is
+
+$$
+p(w) = 2^{-30} \sum_{k=w}^{30} \binom{30}{k}.
+$$
+
+Use a Bonferroni cutoff of 0.025 for each of the two comparisons. At least 21 wins are needed for each, since p(21) ≈ 0.02139. This is a prospective calculation. Use the tail only when independence and the sampling model are defensible. Report descriptive results alone for convenience samples, insufficient families or unverified matching. Do not stop when an interim result looks favorable or replace failed reviews with retries.
+
+A benefit claim requires both comparisons to meet the rule. **Any mistaken dismissal or harmful downgrade of a serious issue blocks automatic priority reduction.** Preserve the initial finding and inspect the case manually. If no serious issues were judged, safety remains untested. Even with zero observed serious errors, a small study leaves considerable uncertainty about the error rate. Report any increase in false confirmations, review minutes or missing outcomes alongside gains in Q. Failure to show value leaves programmatic checks and human follow-up as the default recommendation.
+
+## 7. Complementary validation studies
+
+### 7.1. Does tracing save a reviewer time?
+
+Use a separate set of held-out projects and later time windows. Freeze the inclusion criteria, selection method and a reference search conducted independently of the treatment. Each batch contains a known current defect or is independently verified clean within scope. Include defects fixed between D and N, missing delivery evidence, changed requirements and clean semantic rewrites. Record the number of eligible deliveries, missing records and reasons for exclusion. Do not select only examples the tool can already explain.
+
+Compare manual Git and session inspection, a documented existing tool, and StillOnPar on the same authorized material. Give each reviewer **10 minutes per batch, zero model calls** in this offline design. Start timing when opening the inputs. Charge selection, preparation, corrections and verification to the arm. Report common collection costs separately. Rotate arm order and projects among reviewers so no one sees the same case twice. Record familiarity, training time and tool versions. Report a missing comparison arm if an adapter or tool cannot be used safely.
+
+The primary endpoint is the fraction of defect batches with a verified current hit within the limit. Show counts and paired batch differences. Also give time to first true hit with a no-hit indicator, time capped at 10 minutes including unsuccessful searches, distinct valid issues among the first five recommendations, number displayed, false alarms, omissions against the reference set, serious dismissals and correction minutes. Use the same matching rules across arms. Report time and false alarms for clean batches. A historical defect already corrected at N is a false current alarm if presented as a current fix. Missing historical evidence alone is no current defect. If tracing improves neither verified hits nor time, narrow the practical claim to evidence organization.
+
+### 7.2. Does drift predict subsequent rework?
+
+Predefine task families, two consecutive 28-day windows, comparable first attempts and a subsequent 14-day rework window per delivery. Register which task and criterion can trigger a warning. A transition from pass to fail with matching conditions is a lead. Require an independent check of the stored outputs and a fresh matched attempt before treating it as a replicated change. Do not substitute that attempt for the first. A timeout, broken grader, missing second instruction or an incompatible environment requires a separate diagnosis. Record incomplete follow-up as censored.
+
+For each period, sample both flagged and unflagged deliveries at random within the declared task families. Obtain independent labels for current failure and for rework linked to the same effective requirement. Human pushback can reveal a problem while silent failures remain unobserved [13]. Record time spent on initial work and post-review changes separately, as in the METR follow-on study's data specification [14]. New feature requests and unrelated edits do not count as corrections.
+
+For each stratum h, report the number eligible Nₕ, sampled nₕ, labeled and unavailable. Under simple random sampling within each stratum with complete reference labels, the estimated total number of deliveries with a defect is
+
+$$
+\widehat{K} = \sum_h N_h \frac{k_h}{n_h},
+$$
+
+where kₕ counts sampled deliveries with a defect. Report the unflagged contribution separately to expose missed defects. If a populated stratum has no sample, leave the total unidentified. If labels are missing, retain those records, give reasons and show worst-case bounds. Account for clustering by task and repository before reporting uncertainty. Small, correlated samples warrant descriptive transitions only. If alerts do not enrich for later relevant rework relative to random inspection, retain the fixed trials without recommending particular historical tasks for rework.
+
+## 8. Results available at the evidence cutoff
+
+### 8.1. Independent offline replay
+
+The [S00 record](../records.md) documents a clean Linux checkout of [f75057c](https://github.com/Firstmeridian/stillonpar/commit/f75057c615e389b98d41b676ebb3e8369d0db0e3) with Python 3.12.14, Node 24.22.3 and Git 2.47.3 and 2.56.1. The installed wheel passed 60 tests. The documentation check found 16 bilingual pairs. The isolated audit returned all four expected pairs below. The Python and JavaScript demonstrations yielded the same five action categories, including an undelivered task.
+
+| Synthetic case | D | N | Distinction exercised |
+|---|---|---|---|
+| F01 | FAIL | FAIL | A duplicate tag is dropped after the version self-test |
+| F02 | FAIL | PASS | A later version preserves the duplicate on the same input |
+| F03 | UNKNOWN | PASS | No delivery mapping survives |
+| F04 | PASS | PASS | Key order and indentation differ while values agree |
+
+The examples share one contract. They are controls for behavior on those inputs. Their frequencies have no interpretation as defect prevalence.
+
+### 8.2. Counterexamples missed by the original suite
+
+- **Precision.** Under floating-point conversion, a JSON sequence containing `1e-999` could equal one containing `0.0`. The corrected evaluator rejects lossy numeric evidence while preserving equivalent spellings. A malformed observation cannot establish equality.
+- **Time and source.** A handoff inside a turn could inherit a later test, edit or withdrawal. A partial response could support an apparently successful delivery. The correction filters evidence at each declaration, requires a suitable response for D and preserves the separate check at N.
+- **Version and scope.** Local Git grafts could suggest false ancestry. A path under a gitlink and an intent-to-add placeholder could pass inadequate snapshot checks. The revised resolver disregards grafts and refuses unsupported captures.
+
+At the [corrected S00 revision](https://github.com/Firstmeridian/stillonpar/commit/de0cf44b4a5755c5797fd634c88c48ea18775bc6) (`de0cf44`), the integrated verifier passed 72 tests, 16 document pairs and the same four isolated cases. The [generated matrix](../../tests/test_matrix.py) checks 4 field names × 10 targets × 25 delivery variants × 25 current variants, or 25,000 pairs and 50,000 stage judgments. A separate canonical JSON comparison and action table agreed with the evaluator and rendered decisions on those ordinary representable values. The matrix shares inputs and a JSON implementation with the evaluated system. It offers no independent population sample or proof for arbitrary numeric precision.
+
+To reproduce the engineering checks, use the [setup instructions](../implementation/wsl.md) for the prerequisites, select the corresponding revision in a clean checkout and run the following from its root.
+
+```sh
+git rev-parse HEAD HEAD:src HEAD:tests
+python3 tools/verify.py
+```
+
+The corrected source and test tree IDs are `1d8ab8c320128c44fc737da5bc4a56c1777928de` and `8266557f95b78ebd0f2cc391ddbff9d0c7d912f1`. The [fixture description](../../acceptance/README.md) distinguishes the independent generator from the installed audit. Passing the generator alone would leave the product untested.
+
+All replay counts refer to the stated revision. The parser, its controls and documentation evolved after the initial run. A count increase by itself would show only that more tests ran. The substantive check is that the counterexamples failed on the earlier implementation and passed after correction.
+
+### 8.3. Empirical results still needed
+
+At this cutoff there are no paired human search outcomes, private-history preparation measurements, longitudinal model comparisons or four-arm adjudication results. The serious dismissal, false confirmation, unresolved and severity error rates are unmeasured. Simulated adapters and known-answer controls would test the procedure alone. Report any subsequent pilot with its actual scope and cost, identifying departures from Sections 6 and 7.
+
+## 9. Limitations and conclusion
+
+Selection for reconstructable work favors complete records. Redaction can remove decisive information, and subsequent fixes can leak reference answers. A correct output on a saved example can coexist with a defect elsewhere. Reviewers can share training, tooling and blind spots. Reference assessors can misread an evolving specification. Small numbers of independent families limit precision even with many comments. The proposed trial focuses on disposition quality given a fixed candidate set. Recovering defects no reviewer initially raised requires a separate search and a separate denominator.
+
+The demonstrated result is narrow and useful. A clean verification run missed cases where a later event or a rounded value changed the conclusion. Explicit counterexamples made those errors reproducible. The next empirical priority is whether the cost of reconstructing evidence is repaid in faster, more accurate triage. The next methodological priority is whether the additional review stage survives a matched-budget comparison and a serious-error audit. Until those questions are answered, preserve evidence, disclose uncertainty and keep consequential decisions open to human challenge.
+
+## 10. References and source verification
+
+We checked the cited project documentation at the linked revisions. For ACL and EMNLP papers we checked the titles, authors, dates, identifiers and abstracts in the [publisher's data](https://github.com/acl-org/acl-anthology/tree/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml) for 2025 and 2026. We limit claims to that material. We did not independently reproduce those experiments. See the [source audit](validation.md) for unavailable originals and citation qualifications.
+
+[1] coding.sh. [Experiments, regrading saved outputs](https://github.com/jackulau/coding.sh/blob/cc55f7e8bc5af4c31d21db8a79578a6f6bfc9f4a/apps/site/src/pages/docs/experiments.astro#L197-L206). 2026.
+
+[2] Episodic. [Linking a fix to earlier episodes](https://github.com/PiotrAleksander/episodic/blob/069b23e84bc7db78c34a150b349e25fdfcecf7d4/README.md#L147-L153). 2026.
+
+[3] Podivilov et al. [AgentLens: Trajectory Reviews for Coding Agent Evaluation](https://aclanthology.org/2026.emnlp-industry.94/). EMNLP Industry, 2026. [Project](https://github.com/agent-lens/agent-lens-bench/blob/07c563b0c7c38824259a75833ee90e8d2853ceec/README.md).
+
+[4] Yu et al. [UTBoost: Rigorous Evaluation of Coding Agents on SWE-Bench](https://aclanthology.org/2025.acl-long.189/). ACL, 2025. [Project](https://github.com/CUHK-Shenzhen-SE/UTBoost/blob/4f32782517f23940d3ede8cd1f250667873cc0c6/readme.md).
+
+[5] h-a-forster. Overclaim project report, 2026. [Oracle conflict](https://github.com/h-a-forster/overclaim/blob/6e003b5c59f7d5b23427425e8e08446900f0aa56/docs/results.md#L244-L264), [Study 2](https://github.com/h-a-forster/overclaim/blob/6e003b5c59f7d5b23427425e8e08446900f0aa56/docs/results.md#L286-L353), [Study 1 rerun and parser change](https://github.com/h-a-forster/overclaim/blob/6e003b5c59f7d5b23427425e8e08446900f0aa56/docs/results.md#L687-L699).
+
+[6] Kumar. SWE-PRBench: Benchmarking AI Code Review Quality Against Real Pull Request Feedback. [Evaluation harness](https://github.com/FoundryHQ-AI/swe-prbench/blob/379f0bfd8978a1734cd8399e115d04d4fdceeb89/README.md) and [rubric v0.4.1](https://github.com/FoundryHQ-AI/swe-prbench/blob/379f0bfd8978a1734cd8399e115d04d4fdceeb89/RUBRIC.md), 2026.
+
+[7] Jiang et al. [CodeJudgeBench: Benchmarking LLM-as-a-Judge for Coding Tasks](https://aclanthology.org/2026.acl-long.888/). ACL, 2026.
+
+[8] Bavaresco et al. [LLMs instead of Human Judges? A Large Scale Empirical Study across 20 NLP Evaluation Tasks](https://aclanthology.org/2025.acl-short.20/). ACL, 2025.
+
+[9] Yitao Li. Who Drifted: the System or the Judge? Anytime-Valid Attribution in LLM Evaluation Pipelines. arXiv:2606.15474, 2026. [Author's method and citation](https://github.com/yitao416/driftjudge/blob/f98a83c6672def1888540dbb37749c323ced12bd/README.md).
+
+[10] Ma et al. [Judging with Many Minds: Do More Perspectives Mean Less Prejudice? On Bias Amplification and Resistance in Multi-Agent Based LLM-as-Judge](https://aclanthology.org/2025.findings-emnlp.941/). Findings of EMNLP, 2025.
+
+[11] Chen et al. [Multi-Agent-as-Judge: Aligning LLM-Agent-Based Automated Evaluation with Multi-Dimensional Human Evaluation](https://aclanthology.org/2026.acl-long.790/). ACL, 2026.
+
+[12] Wunderlich et al. [Multi-Agent Reasoning Improves Compute Efficiency: Pareto-Optimal Test-Time Scaling](https://aclanthology.org/2026.acl-srw.1/). ACL Student Research Workshop, 2026.
+
+[13] Tang et al. [How Coding Agents Fail Their Users: A Large-Scale Analysis of Developer-Agent Misalignment in 20,574 Real-World Sessions](https://aclanthology.org/2026.emnlp-main.1011/). EMNLP, 2026.
+
+[14] METR. [Open Source Developer Productivity, Late 2025 Follow-on Study Results](https://github.com/METR/Measuring-Late-2025-AI-on-OSS-Devs/blob/55f007216a26493f0a9b7650ab3191cad7fb9e7f/README.md). Data specification and selection warning, 2026.

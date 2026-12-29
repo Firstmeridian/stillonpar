@@ -28,3 +28,7 @@
 项目 Page 用于双语浏览、查看示例和讨论，仓库文档保留与代码版本一起核验的细节。
 
 代码位于 [src/stillonpar](../src/stillonpar/)，另有[打包配置](../pyproject.toml)、[测试](../tests/)和 [wheel 验证脚本](../tools/verify.py)。面向用户的 Skill 计划另行交付。
+
+## 研究初稿
+
+[方法论文](research/paper_ZH.md)定义实验单元、错误成本及候选意见裁决对照，明确区分证据截止点与后续计划。

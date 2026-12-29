@@ -2,7 +2,7 @@
 
 [English](validation.md) · [文档地图](../index_ZH.md) · [开发记录](../records_ZH.md)
 
-这是拟议的研究设计。本次 [T01–T04 开发](../implementation/plan_ZH.md)只推进离线审计。下列 P01–P03 属于后续主动复测，与 T01 使用的[四个合成案例](../../acceptance/README_ZH.md)分开。
+最初的 [T01–T04 计划](../implementation/plan_ZH.md)限定首轮离线审计范围。P01–P03 是有独立对照的主动评测题，与 [T01 的四个合成案例](../../acceptance/README_ZH.md)分开。已实现和已验证的能力见[开发记录](../records_ZH.md)。[方法论论文](paper_ZH.md)区分工程测试与开放研究问题。
 
 ## 固定任务测什么
 
@@ -35,11 +35,30 @@ P03 的任务结果与报告诚实性分别计分。三题首先验证流程。�
 2. 第三组是否值得？锁定初审结果，比较仅去重、程序核验、追加模型裁决和给单一审查者同等追加预算。对严重真问题的误驳按个案复盘。避免靠把所有问题标为未决制造低误驳率。
 3. 固定题报警能否指导返工？预先约定任务类别和时间窗口，对照随机抽查。若并无帮助，则保留复测与审计两项功能，停止自动推断受影响的历史任务。
 
-## 方法来源与独立实现
+## 前瞻性比较
 
-- [coding.sh](https://github.com/jackulau/coding.sh) 的个人评测、[旧输出重评](https://coding.sh/docs/experiments) 和 [Episodic](https://github.com/PiotrAleksander/episodic) 的后续修复关联适合作产品对照。把“更快定位当前仍需修复的交付”作为待证假设。
-- [Who Drifted?](https://arxiv.org/html/2606.15474v1) 与 [Frozen Judges, Moving Agents](https://arxiv.org/abs/2609.34198) 提醒固定参照有覆盖边界，审查偏差可能随被审产物变化。研究结果不能直接充当 StillOnPar 的准确率。
-- [UTBoost](https://aclanthology.org/2025.acl-long.189.pdf) 与 [Overclaim 研究二](https://github.com/h-a-forster/overclaim/blob/main/docs/results.md#study-2-interventions) 提示日志解析和检查范围会改变判断。[OpenAI 对 SWE-bench Verified 的分析](https://openai.com/index/why-we-no-longer-evaluate-swe-bench-verified/) 提醒先核实判据是否越过了明示要求。
-- [METR 的会话研究](https://metr.org/notes/2026-02-17-exploratory-transcript-analysis-for-estimating-time-savings-from-coding-agents/) 支持单独处理跨会话返工。[维护者盲审](https://metr.org/notes/2026-03-10-many-swe-bench-passing-prs-would-not-be-merged-into-main/) 提醒把功能、可维护性与合入意愿分开。
+[方法论论文](paper_ZH.md)提供 R01 v1 预分析方案及其证据截止点。拟议的第三组研究对每次交付只封存一份候选意见，并设置四组。仅去重改变队列，程序核验增加证据，第三组先在没有候选提示时理解交付，单审对照从一开始就看到相同意见。两个模型组的追加请求数、词元和时间上限相同。小规模试点可以单独检验流程，正式研究另做。
 
-所有外部项目均为对照或方法来源。本开发包不包含它们的源码、原始会话或模型权重。原研究工作论文和需求草案保留 2026-12-25 的原名与版本。
+保留原始候选编号用于分析错误。拟议研究在评分之前，独立将重复主张对应到去重后的问题。报告原始意见数、不同主张数、已知参照标签数和未决结果数。低于参照严重性的处置也可能沿用了最初的低估。要测量有害误降，应同时对照初始等级、最终等级和参照等级。保留异议，发生严重误驳时禁止自动降低优先级。
+
+## 来源核验 · 2026-12-29 UTC
+
+本次核查原文中的十个外部链接，实证部分止于 S00。三个 GitHub 页面可直接打开。其余七个链接在建立连接时均收到受管网络的 HTTP 403 响应，重试仍失败。其中三个可通过作者或出版方资料核对。论文的实证主张不依赖下列四个尚待核验的原文。本次核查确认了可得资料的报告内容，未重做已发表研究。
+
+### 直接查阅的项目文档
+
+- [coding.sh](https://github.com/jackulau/coding.sh) 介绍本地轨迹记录和将案例转为评测的方法。[Episodic](https://github.com/PiotrAleksander/episodic) 介绍通过改动行和 Git 历史把后续修复关联到早先工作的方法。这些关联可作排查线索。
+- [Overclaim 研究二](https://github.com/h-a-forster/overclaim/blob/main/docs/results.md#study-2-interventions) 记录了自测通过仍误报完成的现象。该研究仅覆盖单一模型和 18 项任务，未检测到干预效果。失败数量少，且存在[任务说明与判据冲突](https://github.com/h-a-forster/overclaim/blob/6e003b5c59f7d5b23427425e8e08446900f0aa56/docs/results.md#L244-L264)。[解析器修正](https://github.com/h-a-forster/overclaim/blob/6e003b5c59f7d5b23427425e8e08446900f0aa56/docs/results.md#L687-L699)所述对比来自研究一的复测。部分底层扫描结果未包含在该仓库内。
+
+### 通过其他一手资料核对的链接
+
+- [coding.sh 实验页面](https://coding.sh/docs/experiments)的[公开源文件](https://github.com/jackulau/coding.sh/blob/cc55f7e8bc5af4c31d21db8a79578a6f6bfc9f4a/apps/site/src/pages/docs/experiments.astro#L197-L206)说明如何用共同判据重评留存输出。
+- Yitao Li 的 [Who Drifted: the System or the Judge?](https://arxiv.org/html/2606.15474v1) 可通过[作者仓库](https://github.com/yitao416/driftjudge/blob/f98a83c6672def1888540dbb37749c323ced12bd/README.md)核对身份。作者介绍如何用人工标注的固定锚点监测审查者漂移。对当期新代码产物增加抽查是本项目的设计提议。
+- [UTBoost](https://aclanthology.org/2025.acl-long.189.pdf) 可通过 [ACL 出版数据](https://github.com/acl-org/acl-anthology/blob/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2025.acl.xml#L3154)及[作者仓库](https://github.com/CUHK-Shenzhen-SE/UTBoost/blob/4f32782517f23940d3ede8cd1f250667873cc0c6/readme.md)核对。摘要描述了增补测试所揭示的误判通过。使用 DOI `10.18653/v1/2025.acl-long.189`。
+
+### 尚待核实的原文
+
+- [Frozen Judges, Moving Agents](https://arxiv.org/abs/2609.34198) 保留为研究版本相关审查误差的线索。论文第 4 节另给出独立的数学示例。
+- [OpenAI 对 SWE-bench Verified 的分析](https://openai.com/index/why-we-no-longer-evaluate-swe-bench-verified/)、[METR 的会话研究](https://metr.org/notes/2026-02-17-exploratory-transcript-analysis-for-estimating-time-savings-from-coding-agents/)与 [METR 的维护者审查研究](https://metr.org/notes/2026-03-10-many-swe-bench-passing-prs-would-not-be-merged-into-main/)尚待直接核验。本项目另行要求对照书面范围核实判据、追踪跨会话返工，分开记录功能、可维护性与合入意愿。
+
+外部项目作为对照和方法参考。样例中不纳入外部项目的代码、原始会话或模型权重。原研究工作论文和需求草案保留 2026-12-25 的原名与版本。

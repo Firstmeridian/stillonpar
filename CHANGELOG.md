@@ -37,3 +37,7 @@ Exclude unavailable responses, late evidence, lossy numbers and ambiguous snapsh
 ### T06 · Reviews
 
 [Collect independent reviews](docs/panel.md), preview restricted packets, append disputes and measure reviewer errors against separate references.
+
+### S02 · Evidence preparation
+
+[Select turns](docs/prepare.md), inspect suggested clauses, confirm Git mappings and import independent checks. The optional field helper emits aggregate metrics only.

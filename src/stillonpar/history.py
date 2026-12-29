@@ -19,8 +19,8 @@ def _identifier(value):
 
 
 def _number(value):
-    if value is not None and type(value) is not int:
-        raise ValueError("expected an integer history field or null")
+    if value is not None and (type(value) is not int or not -(1 << 63) <= value < 1 << 63):
+        raise ValueError("expected a signed 64-bit integer history field or null")
     return value
 
 
@@ -39,7 +39,8 @@ def _digest(text):
 
 def _display(text):
     """Extra safeguards for opted-in, already sanitized synthetic inputs."""
-    text = " ".join(text.split())
+    # Do not silently collapse ordinary spaces inside proposed JSON strings.
+    text = "".join(c if c.isprintable() else " " for c in text)
     text = re.sub(r"[^\w\s]*(?:/|~[/\\]|[A-Za-z]:\\)\S+", "[path]", text)
     text = re.sub(r"(?i)\b(token|password|secret|api[_-]?key|bearer)[= :]+\S+", "[hidden]", text)
     return "".join(c for c in text if c.isprintable())
@@ -63,9 +64,14 @@ def _item(raw, position, where, gaps, include_text):
             "position": position}
     if _incomplete(raw):
         gaps.append(f"{where} truncated item")
+    if raw.get("outputDeferred"):
+        gaps.append(f"{where} deferred item output")
+    if "sourceLine" in raw:
+        item["line"] = _number(raw["sourceLine"])
     if (call := raw.get("callId", raw.get("call_id"))) is not None:
         item["call_id"] = _identifier(call)
-    for field, name in (("startedAt", "started_at"), ("completedAt", "completed_at")):
+    for field, name in (("startedAt", "started_at"), ("completedAt", "completed_at"),
+                        ("startedAtMs", "started_at_ms"), ("completedAtMs", "completed_at_ms")):
         if field in raw:
             item[name] = _number(raw[field])
     if kind in {"fileChange", "commandExecution"}:
@@ -163,9 +169,13 @@ def _cursor(value):
 
 
 def _read_index(index, ordinal, gaps, include_text):
+    if index.suffix == ".jsonl":
+        from .prepare_rollout import read_rollout
+        return read_rollout(index, ordinal, gaps, include_text)
     manifest = _read(index)
-    if (manifest.get("fixture") != "stillonpar-synthetic-pages-1"
-            or manifest.get("method") != "thread/turns/list"):
+    production = manifest.get("format") == "stillonpar-codex-pages-1"
+    fixture = "format" not in manifest and manifest.get("fixture") == "stillonpar-synthetic-pages-1"
+    if not (production or fixture) or manifest.get("method") != "thread/turns/list":
         raise ValueError("unsupported Codex index format or method")
     pages = manifest.get("pages")
     if not isinstance(pages, list):
@@ -191,6 +201,8 @@ def _read_index(index, ordinal, gaps, include_text):
             raise ValueError("pages must be siblings of the selected index")
         page_thread = _identifier(params.get("threadId"))
         order = params.get("sortDirection")
+        if order is None and production:
+            order = "desc"
         if order not in ("asc", "desc"):
             raise ValueError("expected a page sort direction")
         if thread is not None and (page_thread, order) != (thread, direction):
@@ -241,7 +253,10 @@ def _read_index(index, ordinal, gaps, include_text):
         chain.extend(c for c in cursors if c not in seen)
     if direction == "desc":
         chain.reverse()
-    return [turn for c in chain for turn in by_cursor[c]]
+    result = [turn for c in chain for turn in by_cursor[c]]
+    if not result:
+        gaps.append(f"index {ordinal} no turns in saved pages, verify source coverage")
+    return result
 
 
 def _sort_keys(turns):

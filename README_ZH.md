@@ -4,7 +4,7 @@
 
 StillOnPar 是一款用于持续评估和回溯审计 AI 编程智能体的工具。
 
-[English](README.md) · [使用指南](docs/usage_ZH.md) · [审查](docs/panel_ZH.md) · [开发文档](docs/index_ZH.md) · [WSL](docs/implementation/wsl_ZH.md) · [更新日志](CHANGELOG_ZH.md)
+[English](README.md) · [准备证据](docs/prepare_ZH.md) · [使用指南](docs/usage_ZH.md) · [审查](docs/panel_ZH.md) · [开发文档](docs/index_ZH.md) · [WSL](docs/implementation/wsl_ZH.md) · [更新日志](CHANGELOG_ZH.md)
 
 **离线审计预览 · 0.1.0.dev0 · 尚未发布**
 

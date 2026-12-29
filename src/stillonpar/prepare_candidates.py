@@ -1,0 +1,120 @@
+"""Local selection handles, conservative literal suggestions and Git candidates."""
+from datetime import datetime, timezone
+import json
+import re
+
+from .evaluate import loads
+from .prepare_bindings import digest
+from .revisions import _git
+
+
+def token(turn):
+    return "t" + digest([turn[k] for k in ("thread", "branch", "id", "revision", "source")])[7:23]
+
+
+def candidate_time(turn):
+    """Do not round the last known item down to the turn's whole second."""
+    end = turn["completed_at"]
+    if end is None:
+        return None
+    times = [i.get("completed_at_ms") for i in turn["items"]]
+    end_ms = max([end * 1000] + [v for v in times if v is not None and v // 1000 == end])
+    try:
+        return datetime.fromtimestamp(end_ms / 1000, timezone.utc).isoformat()
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def describe(turn, include_text):
+    items = turn["items"]
+    row = {
+        "token": token(turn),
+        "session": "s" + digest([turn["thread"], turn["branch"]])[7:19],
+        "candidate_at": candidate_time(turn), "source": turn["source"],
+        "archived": turn["archived"], "status": turn["status"],
+        "complete": turn["complete"], "instructions": sum(i["type"] == "userMessage" for i in items),
+        "responses": sum(i["type"] == "agentMessage" for i in items),
+        "commands": [{"position": i["position"], "exit": i.get("exitCode")} for i in items
+                     if i["type"] == "commandExecution"],
+        "edit_after_command": turn["edit_after_command"],
+    }
+    if include_text:
+        row["preview"] = [{"position": i["position"], "type": i["type"],
+                           "body": i.get("text", i.get("command", ""))[:320]}
+                          for i in items if "text" in i or "command" in i]
+    return row
+
+
+def commits(repo, at, gaps):
+    """Bound the walk to recent, reachable commits. No checkout, messages or diffs."""
+    if repo is None:
+        return []
+    try:
+        rows = _git(repo, "rev-list", "--max-count=5001", "--timestamp", "HEAD", "--").splitlines()
+    except ValueError:
+        gaps.append("Git candidates unavailable from HEAD")
+        return []
+    if len(rows) > 5000:
+        gaps.append("Git search limited to 5000 commits reachable from HEAD")
+    pairs = [(int(stamp), oid.decode("ascii")) for stamp, oid in
+             (row.split() for row in rows[:5000])]
+    if at is not None:
+        pairs.sort(key=lambda pair: abs(pair[0] - at))
+    return [{"id": oid, "committed_at": stamp, "offset_seconds": None if at is None else stamp - at}
+            for stamp, oid in pairs[:5]]
+
+
+# Suggestions are explicit opt-in. Never interpret free prose as a verified
+# claim, match a subexpression inside a nested array, or parse a decimal as int.
+_LITERAL = re.compile(r'(?<![\w.])"?([A-Za-z_][A-Za-z0-9_]*)"?\s*(?:==?|:|：)\s*')
+_SENSITIVE = re.compile(r"password|passwd|passcode|token|bearer|api[_-]?key|secret|credential|"
+                        r"private[_-]?key|authorization", re.I)
+_WITHDRAW = re.compile(r'(?:\bwithdraw\b|撤回)\s*"?([A-Za-z_][A-Za-z0-9_]*)', re.I)
+
+
+def _assignments(text):
+    decoder = json.JSONDecoder()
+    offset = 0
+    while match := _LITERAL.search(text, offset):
+        offset = match.end()
+        try:
+            _, end = decoder.raw_decode(text, offset)
+            value = loads(text[offset:end])
+        except (ValueError, RecursionError):
+            continue
+        offset = end
+        if _SENSITIVE.search(text[match.start():end]):
+            continue
+        if re.match(r"[\w+-]|\.\d", text[end:]) or type(value) not in (int, list):
+            continue
+        yield match[1], value
+
+
+def proposals(turns, suggest, gaps):
+    result = []
+    for n, turn in enumerate(turns, 1):
+        alias = f"U{n}"
+        messages = [i for i in turn["items"] if i["type"] == "userMessage"]
+        if not messages:
+            continue
+        before = len(result)
+        if suggest:
+            for item in messages:
+                text = item.get("text", "")
+                if not item["complete"] or "[hidden]" in text or "[path]" in text:
+                    continue
+                for field in _WITHDRAW.findall(text):
+                    candidates = [r for r in result[:before] if r["field"] == field and "until" not in r]
+                    if len(candidates) == 1:
+                        candidates[0]["until"] = alias
+                    else:
+                        gaps.append(f"{alias} withdrawal needs manual interpretation")
+                for field, value in _assignments(text):
+                    check = "integer_equals" if type(value) is int else "sequence_equals"
+                    result.append({"id": f"R{len(result)+1}", "from": alias, "field": field,
+                                   "check": check, "value": value, "approved": False})
+        if len(result) == before and not any(r.get("until") == alias for r in result):
+            result.append({"id": f"R{len(result)+1}", "from": alias, "field": None,
+                           "check": "manual", "approved": False})
+            gaps.append(f"{alias} transcribe or remove the empty manual placeholder")
+    return result

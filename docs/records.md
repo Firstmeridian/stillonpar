@@ -124,3 +124,8 @@ Separate live CLI attempts with requested model `gpt-5.4`, P01 worker and 75 sec
 ### T06 · Review protocol · 2026-12-29 UTC
 
 The initial missing panel import failed. A second review found a reviewer alias followed by punctuation leaking into the slate, circular duplicate notes and a private marker accepted in a blind response. Regression tests now reject these cases. The [synthetic walkthrough](panel.md) retains a serious dismissal, a challenge and a correction alongside the original findings. It cannot demonstrate independent hosts or the value of another reviewer. The installed T05 + T06 build passed 113 tests, 19 pairs and four isolated cases. Source `e9b9f0f261b4e60c380b1a3251ec2b90e9c84649`, tests `bd3c4138639cc0031fd23bec43dcb7f3de7e6ec2`. T05 [Actions 52623528176](https://github.com/Firstmeridian/stillonpar/actions/runs/52623528176) passed five Linux jobs.
+
+### S02 · Approved inputs · 2026-12-29 UTC
+
+Initial preparation, source and API tests failed before implementation. The [preparation guide](prepare.md) records a real, network-restricted local Codex server reading artificial history, and a separate synthetic field check. The installed build passed 137 tests, 20 pairs and four isolated cases with `src` `62722266f71ad974645baae5a4083c9165de2e45` and `tests` `e8ac424012f93097d4139b5649eee23bf78de99a`. Independent counterexamples nevertheless showed late legacy evidence, a summary borrowing another source's complete view, a misread Unicode value and a sensitive suffix entering a suggestion. Treat those results as provisional pending the follow-up regressions. No private history or human cost data.
+

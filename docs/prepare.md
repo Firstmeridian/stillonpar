@@ -1,0 +1,118 @@
+# Prepare evidence for a past delivery
+
+[简体中文](prepare_ZH.md) · [Audit contract](usage.md) · [Evidence rules](evidence.md) · [Install](../README.md)
+
+Start with `python3 -I tools/wsl_trial.py` in this checkout for an offline synthetic check. To prepare an actual review, use installed `stillonpar prepare` with explicitly selected local files. The workflow needs no account or recorder. It makes no request to a provider, follows no paths from a transcript, and runs no target program. Saved page indexes can name sibling page files.
+
+## 1. Select material
+
+Use a private Linux directory outside the target checkout. Keep drafts, outputs and raw material local. Use sanitized copies when possible. Supply only authorized files and never a session directory. Each `--index` accepts one of the following.
+
+* An uncompressed Codex rollout ending in `.jsonl` with a `session_meta` header. A file containing only command history, such as `history.jsonl`, is insufficient.
+* A StillOnPar index and saved `thread/turns/list` result bodies. Use the [example structure](../acceptance/synthetic/codex/index.json) with `"format":"stillonpar-codex-pages-1"` in place of `fixture`. Set `source` to the actual CLI version. Keep the original thread ID, sort direction, requested `itemsView`, cursor and response `nextCursor`. Use separate indexes for distinct threads or branches. The synthetic envelope remains readable.
+
+```bash
+stillonpar prepare list --index selected.jsonl --index other/index.json --repo repo
+stillonpar prepare list --index selected.jsonl --since 2026-12-29 --until 2026-12-30 \
+  --timezone Asia/Taipei --contains export --format json
+```
+
+The result lists session and turn handles, counts, command positions and candidate end times. Use `--include-text` only for pre-sanitized previews. Filtering is local, case insensitive and applied to displayable messages. Candidate dates filter turn ends, including the final known milliseconds. Only declared delivery times determine the audit window. Include earlier instructions when selecting the scope. Repeat `--turn TOKEN` chronologically across sessions, ending with the delivery source. Use `--all-turns` only when every turn in the supplied files belongs to the same scope. Tokens pin the thread, branch, source version and turn revision. Relist after changes.
+
+With `--repo`, up to five candidates are ranked by absolute commit-time distance from the latest listed end or proposed delivery. The search covers at most 5,000 commits reachable from the selected checkout's HEAD. A negative offset means earlier. Other branches, clock skew and uncommitted changes can defeat this heuristic. No candidate assigns a mapping or establishes authorship. Supply verified full IDs with `--map B=...`, `--map T=...`, `--map D=...` and `--map N=...`. Leave unsupported stages out. A `START..END` interval stays uncertain. For a selected snapshot, use its `sha256:...` ID and repeat `--snapshot FILE` at each stage that resolves versions.
+
+## 2. Draft, inspect and confirm
+
+The following exercise uses only the repository's generated demo. Run the first commands at the checkout root. Use a new directory on a filesystem supporting hard links and private permissions. The demo helper runs its own fixed synthetic programs. It supplies independently collected outputs with a known correction to D.
+
+```bash
+work="$(mktemp -d)"
+python3 acceptance/demo.py "$work/demo"
+cd "$work"
+repo=demo/repo
+index=demo/codex/index.json
+stillonpar prepare list --index "$index" --repo "$repo" --include-text
+python3 - <<'PY'
+import json
+from pathlib import Path
+data = json.loads(Path("demo/review.json").read_text())
+entry = next(e for e in data["entries"] if e["id"] == "archive")
+Path("clauses.json").write_text(json.dumps(entry["requirements"]))
+obs = entry["observations"]
+Path("versions.txt").write_text(obs["D"]["version"] + " " + obs["N"]["version"] + "\n")
+PY
+read -r d n <versions.txt
+stillonpar prepare draft --index "$index" --repo "$repo" --all-turns --id handoff \
+  --rules clauses.json --map "D=$d" --map "N=$n" --test U2:2 \
+  --assertion version_equals_1 --out draft.json
+stillonpar prepare approve --index "$index" --repo "$repo" --input draft.json --include-text
+```
+
+For your own case, replace the generated inputs with selected evidence. A draft is only a candidate. Review its `at` against the actual handoff or supply `--at` with an explicit offset. Link rework with a shared `--task` and distinct `--id` values. Command positions are one-based within each selected turn. An optional `--test U2:2` and `--assertion` annotate the self-check, independently of T's version and the acceptance observation.
+
+* Without `--rules` or `--suggest`, fill the empty placeholders by hand. With `--suggest`, tentative integer and ordered JSON array equalities such as `size=1` or `tags=["a","a"]` can enter the private file. A simple `withdraw size` or `撤回 size` can close one earlier proposal. Ambiguous language, negation, masked text and multiple clauses need manual review. Check for omissions even if several proposals look right. Filtering cannot guarantee removal of sensitive values.
+* Each rule names an `id`, its source alias `from`, a literal field, a check and any expected value. An optional `until` must point to a later instruction. Add missing rules and remove empty placeholders. Use `manual` with a named field to retain a criterion without an automated checker. It remains unknown. A withdrawn check needs no active implementation. Verify the source text, including withdrawals, independently.
+* Append mapping corrections to the draft as described in [usage](usage.md). Keep previous files and reports. Repeat `--input` during approval to combine candidate drafts. Preview again after any change. Inspect literal values in the private file before confirming. The preview digest binds the proposed deliveries, clauses, turn revisions, version references and computed checks. Approval declares deliveries and confirms all transcribed clauses.
+
+For the synthetic exercise, enter the displayed confirmation only after checking the preview.
+
+```bash
+read -r -p "Confirmation ID: " confirmation
+stillonpar prepare approve --index "$index" --repo "$repo" --input draft.json \
+  --confirm "$confirmation" --out approved.json
+stillonpar prepare template --input approved.json --repo "$repo" --out checks.json
+```
+
+## 3. Import independent observations
+
+A template contains one request per unobserved exact D and N. Preserve its entry, stage, version and binding. Fill `checker` (including its version), `environment` and the raw JSON string `output_json`. Alternatively replace `output_json` with a structured `output` object. The latter is recorded as re-encoded. Leave all three fields null for an unperformed check. Collect results independently. Never copy a passing result simply because two deliveries share a commit.
+
+For the synthetic example only, transfer the two matching observations and inspect the result.
+
+```bash
+python3 - <<'PY'
+import json
+from pathlib import Path
+demo = json.loads(Path("demo/review.json").read_text())
+obs = next(e for e in demo["entries"] if e["id"] == "archive")["observations"]
+path = Path("checks.json")
+data = json.loads(path.read_text())
+for request in data["records"]:
+    evidence = obs[request["stage"]]
+    if request["version"] != evidence["version"]:
+        raise ValueError("wrong version")
+    request.update(evidence)
+path.write_text(json.dumps(data))
+PY
+stillonpar prepare observe --input approved.json --repo "$repo" \
+  --observations checks.json --out ready.json
+stillonpar audit --input ready.json --repo "$repo" --index "$index"
+```
+
+Expect `NOT_REPRODUCED` with D failing and N passing. B and T remain unmapped. Missing exact versions yield `UNKNOWN` and absent checks at known versions can yield `UNCHECKED`. Inspect gaps for incomplete evidence. A new template from a partially filled file can add remaining results. For corrections, retain the old files, revise the original draft, repeat approval and collect checks for the new bindings. Observation seals and approval digests detect ordinary edits, stale templates and misplaced records. They cannot authenticate a person or prove that a reported observation actually occurred. Pre-existing unbound `review-1` files retain their previous checks.
+
+## 4. Run a local field trial
+
+From the StillOnPar checkout, use [the WSL helper](../tools/wsl_trial.py) with Python 3.11+ and Git. The commands are alternatives.
+
+```bash
+python3 -I tools/wsl_trial.py
+python3 -I tools/wsl_trial.py --index "$SELECTED_COPY"
+python3 -I tools/wsl_trial.py --index "$SELECTED_COPY" --repo "$TARGET" --input "$REVIEW"
+```
+
+The first runs only generated examples. The second measures source coverage. The third adds audit counts. Repeat `--index` and `--snapshot` if needed. No Codex process, credentials or model calls are required. These checks use the code in the checkout. Run `python3 tools/verify.py` separately for installed-wheel verification.
+
+To measure effort, start a timer before selecting evidence. Count human preparation steps and edits. Stop at the confirmed input, then time assisted review including independent verification. Compare the same scope against a fresh manual review with the same budget. Avoid reusing answers. Report whole numbers with `--preparation-seconds`, `--manual-steps`, `--corrections`, `--correction-seconds` (included in preparation), `--review-seconds` and `--manual-total-seconds`. Supply `--reviewed-actions`, `--useful-actions` and `--false-alarms` only after checking the recommendations.
+
+Return only the inspected `stillonpar-field-1` JSON if sharing is authorized. Keep raw files, paths, command output and terminal logs local. The helper has no upload function. It emits counts, timings and a WSL detection flag. Small aggregates may still identify a case. The mode `selected` cannot certify a real history. Unknown values stay null. `missing_version_fraction` divides missing D and N mappings by twice the delivery count. `processing_ms` excludes demo generation and human effort. `seconds_saved` subtracts assisted preparation and review from manual total, preserving negative values.
+
+## 5. Compatibility and measured limits
+
+[Codex App Server](https://developers.openai.com/codex/app-server/) supports metadata via `thread/read` and cursor pages via `thread/turns/list`. The locally generated schema for `codex-cli 0.172.0-alpha.2` defaults to descending order and a summary. Request `itemsView: "full"` explicitly. Follow every `nextCursor` until null. The [processor](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/app-server/src/request_processors/thread_processor.rs) describes full hydration as transitional. The [official protocol notes](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/app-server/README.md) detail item anchors, optional millisecond timestamps and deferred outputs. Where supported, `thread/items/list` defaults to ascending order and can require its own pagination. StillOnPar flags deferred or partial records. It does not hydrate them or discover threads. Listing defaults can omit archived or exec threads and may update indexes. Older servers can ignore ID filters. Prefer selected files for read-only work.
+
+The experimental rollout importer follows the [recorder](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/rollout/src/recorder.rs), [persistence policy](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/rollout/src/policy.rs) and [typed items](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/protocol/src/items.rs). It projects explicit turn boundaries, messages, command completions and file changes from `event_msg`, including `item_completed`. Duplicate model-context copies in `response_item` never supply user approval. Missing events, partial files, unrecognized versions and unsupported tools limit coverage. It cannot replay compressed, inherited or reverted histories, reconstruct missing tools, or infer archive status from a filename. Supply resolved page exports for such cases. A copied paginated rollout with ordinals but no materialized history returned metadata and zero turns or items in a local experiment. An empty result leaves coverage unknown. See [the projection code](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/thread-store/src/local/thread_history_materialization.rs).
+
+The [optional local API trial](../tools/codex_trial.py) uses only a synthetic legacy rollout. Preview with `python3 -I tools/codex_trial.py`. Add `--run` to launch trusted `codex app-server --stdio` in temporary homes with a minimal environment. It requires Linux libseccomp.so.2 and refuses to launch without a working socket guard. The guard is limited to this experiment and does not establish general process isolation.
+
+In one Linux run on 2026-12-29 UTC with Codex 0.172.0-alpha.2, the real local server returned metadata and two full pages for two invented turns. The legacy `thread/items/list` request returned `-32601`. The saved pages had no detected gaps, while direct rollout import recorded a tool-coverage gap. Four Git candidates and three proposed clauses included one withdrawal. D failed and N passed. Two of four mappings were missing by design (B and T). Fixture creation and API work took 617 ms and eight scripted CLI calls took 704 ms. A separate synthetic field run recorded one missing version out of eight D/N slots. Manual effort, practical benefit, private-history coverage, WSL and online model behavior remain unmeasured by these trials.

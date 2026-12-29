@@ -3,6 +3,7 @@
 from .evaluate import evaluate
 from .history import load_histories
 from .mappings import mappings, snapshot_paths
+from .prepare_bindings import validate
 from .report import report
 from .timeline import label, records, select
 
@@ -104,6 +105,9 @@ def _snapshots(entry, versions, gaps):
         if any(not isinstance(v, str) or not v.strip() for v in metadata.values()):
             gaps.append(f"{stage} missing checker or environment")
             continue
+        if "approval" in entry:
+            metadata.update(binding=evidence["binding"], seal=evidence["seal"],
+                            encoding=evidence.get("encoding", "raw_json"))
         sources[stage] = metadata
         snapshots[stage]["output_json"] = evidence.get("output_json")
     return snapshots, sources, unchecked
@@ -149,6 +153,8 @@ def _case(entry, link, history, repo, selected):
             result["verdicts"][stage] = "UNCHECKED"
         elif verdict == "PASS" and pending:
             result["verdicts"][stage] = "UNKNOWN"
+    if "approval" in entry:
+        result["approval"] = entry["approval"]
     return {**link, **version_data, **result, "observations": sources,
             "edit_after_test": changed if test else None, "pending": pending,
             "gaps": gaps + result["gaps"]}
@@ -159,6 +165,7 @@ def review(args, data):
         raise ValueError("review-1 requires --index and --repo")
     if not (args.repo / ".git").is_dir():
         raise ValueError("select an ordinary Git checkout root")
+    validate(data)
     history = load_histories(args.index)
     scope = select(history, data, since=args.since, until=args.until, timezone=args.timezone)
     selected = snapshot_paths(args.snapshot)

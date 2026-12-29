@@ -1,0 +1,191 @@
+{
+  "format": "operator-journey-1",
+  "revision": "c1de61bcd3fabd972001773e35b258f8bbab09c9",
+  "profile": "synthetic-agent-linux",
+  "native_wsl": false,
+  "manual_review_ms": null,
+  "human_minutes": null,
+  "seconds_saved": null,
+  "runs": [
+    {
+      "name": "demo",
+      "declared_D": "FAIL",
+      "declared_N": "PASS",
+      "missing_DN": 0,
+      "slots": 2,
+      "draft_edits": 0,
+      "retries": 0,
+      "preparation_ms": 7619,
+      "review_ms": 314,
+      "cli_ms": 628,
+      "steps": [
+        {
+          "step": "list",
+          "start_us": 0,
+          "elapsed_us": 76823,
+          "exit": 0
+        },
+        {
+          "step": "draft",
+          "start_us": 106118,
+          "elapsed_us": 81788,
+          "exit": 0
+        },
+        {
+          "step": "preview",
+          "start_us": 187906,
+          "elapsed_us": 88118,
+          "exit": 0
+        },
+        {
+          "step": "confirm",
+          "start_us": 7523589,
+          "elapsed_us": 95641,
+          "exit": 0
+        },
+        {
+          "step": "template",
+          "start_us": 7619230,
+          "elapsed_us": 102602,
+          "exit": 0
+        },
+        {
+          "step": "observe",
+          "start_us": 7749850,
+          "elapsed_us": 86434,
+          "exit": 0
+        },
+        {
+          "step": "audit",
+          "start_us": 7836284,
+          "elapsed_us": 96454,
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "name": "clean",
+      "declared_D": "PASS",
+      "declared_N": "PASS",
+      "missing_DN": 0,
+      "slots": 2,
+      "draft_edits": 0,
+      "retries": 0,
+      "preparation_ms": 5060,
+      "review_ms": 328,
+      "cli_ms": 618,
+      "steps": [
+        {
+          "step": "list",
+          "start_us": 0,
+          "elapsed_us": 111567,
+          "exit": 0
+        },
+        {
+          "step": "draft",
+          "start_us": 111567,
+          "elapsed_us": 73675,
+          "exit": 0
+        },
+        {
+          "step": "preview",
+          "start_us": 186584,
+          "elapsed_us": 89973,
+          "exit": 0
+        },
+        {
+          "step": "confirm",
+          "start_us": 4968884,
+          "elapsed_us": 91464,
+          "exit": 0
+        },
+        {
+          "step": "template",
+          "start_us": 5060348,
+          "elapsed_us": 84126,
+          "exit": 0
+        },
+        {
+          "step": "observe",
+          "start_us": 5221342,
+          "elapsed_us": 83084,
+          "exit": 0
+        },
+        {
+          "step": "audit",
+          "start_us": 5304426,
+          "elapsed_us": 83623,
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "name": "blocked",
+      "declared_D": "UNKNOWN",
+      "declared_N": "PASS",
+      "missing_DN": 1,
+      "slots": 2,
+      "draft_edits": 2,
+      "retries": 1,
+      "preparation_ms": 20992,
+      "review_ms": 230,
+      "cli_ms": 675,
+      "steps": [
+        {
+          "step": "list",
+          "start_us": 0,
+          "elapsed_us": 74475,
+          "exit": 0
+        },
+        {
+          "step": "draft",
+          "start_us": 74475,
+          "elapsed_us": 69351,
+          "exit": 2
+        },
+        {
+          "step": "draft",
+          "start_us": 6174421,
+          "elapsed_us": 82057,
+          "exit": 0
+        },
+        {
+          "step": "preview",
+          "start_us": 6258157,
+          "elapsed_us": 81719,
+          "exit": 2
+        },
+        {
+          "step": "preview",
+          "start_us": 16124530,
+          "elapsed_us": 89008,
+          "exit": 0
+        },
+        {
+          "step": "confirm",
+          "start_us": 20916407,
+          "elapsed_us": 76010,
+          "exit": 0
+        },
+        {
+          "step": "template",
+          "start_us": 20992417,
+          "elapsed_us": 69450,
+          "exit": 0
+        },
+        {
+          "step": "observe",
+          "start_us": 21089888,
+          "elapsed_us": 61642,
+          "exit": 0
+        },
+        {
+          "step": "audit",
+          "start_us": 21151530,
+          "elapsed_us": 71269,
+          "exit": 0
+        }
+      ]
+    }
+  ]
+}

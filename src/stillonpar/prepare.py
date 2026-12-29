@@ -235,8 +235,12 @@ def _observation_rows(args):
         rows = [dict(row, checker=None, environment=None, output_json=None)
                 for row in requests.values()]
         _save(args, {"format": OBSERVATIONS, "records": rows})
-        return {"requests": len(rows), "gaps": gaps,
-                "next": "Fill independent results, then import with prepare observe."}
+        guidance = "Fill independent results, then import with prepare observe."
+        if not rows:
+            guidance = "No checks to import. Run stillonpar audit on the input review."
+            if gaps:
+                guidance += " Recover missing versions in a new draft if evidence becomes available."
+        return {"requests": len(rows), "gaps": gaps, "next": guidance}
 
     supplied = _read(args.observations)
     if not isinstance(supplied, dict) or supplied.get("format") != OBSERVATIONS:

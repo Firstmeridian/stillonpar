@@ -290,3 +290,48 @@ class PreparationTests(unittest.TestCase):
         report = self.audit("ready.json")
         self.assertEqual(report["rules"], "field-checks-2")
         self.assertEqual(report["cases"][0]["verdicts"], {"D": "FAIL", "N": "PASS"})
+
+    def test_withdrawal_proposals_require_a_whole_explicit_instruction(self):
+        for i, text in enumerate(("withdraw priority-extra", 'withdraw "priority-extra"',
+                                  "withdraw priority.limit", "撤回 priority额外",
+                                  "do not withdraw priority", "不要撤回 priority",
+                                  "withdraw priority?", "withdraw priority if disabled",
+                                  "withdraw priority[0]", "withdraw priority-extra. keep=2")):
+            with self.subTest(text=text):
+                self.change_instruction(1, text)
+                self.draft(name=f"q{i}")
+                row, = read(self.root / f"q{i}.json")["entries"]
+                active = {r["field"]: r for r in row["requirements"]}
+                self.assertNotIn("until", active["priority"])
+                self.assertIn(None, active)
+        for i, text in enumerate(('withdraw "priority".', "撤回priority。", "WITHDRAW priority")):
+            with self.subTest(text=text):
+                self.change_instruction(1, text)
+                self.draft(name=f"ok{i}")
+                row, = read(self.root / f"ok{i}.json")["entries"]
+                active = {r["field"]: r for r in row["requirements"]}
+                self.assertEqual(active["priority"]["until"], "U2")
+
+    def test_no_observation_requests_points_directly_to_audit(self):
+        self.prepare("draft", *self.pages, *self.repo, "--all-turns", "--suggest", "--out", "gap.json")
+        self.approve("gap")
+        result = self.prepare("template", *self.repo, "--input", "approved.json", "--out", "checks.json")
+        self.assertEqual(result["requests"], 0)
+        self.assertIn("stillonpar audit", result["next"])
+        self.assertNotIn("prepare observe", result["next"])
+        self.assertTrue(result["gaps"])
+        self.assertEqual(self.audit("approved.json")["cases"][0]["action"], "RECOVER")
+
+    def test_completed_observations_do_not_request_a_second_import(self):
+        self.draft()
+        self.approve("original")
+        template = self.template()
+        for check in template["records"]:
+            check.update(checker="test", environment="demo", output_json='{"keep":2,"values":["a","a","B"]}')
+        self.observe(template)
+        result = self.prepare("template", *self.repo, "--input", "ready.json", "--out", "empty.json")
+        self.assertEqual(result["requests"], 0)
+        self.assertIn("stillonpar audit", result["next"])
+        self.assertNotIn("prepare observe", result["next"])
+        self.assertFalse(result["gaps"])
+        self.assertEqual(self.audit("ready.json")["cases"][0]["action"], "PASS")

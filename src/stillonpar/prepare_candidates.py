@@ -69,7 +69,10 @@ def commits(repo, at, gaps):
 _LITERAL = re.compile(r'(?<![\w.-])"?([A-Za-z_][A-Za-z0-9_]*)"?\s*(?:==?|:|：)\s*')
 _SENSITIVE = re.compile(r"password|passwd|passcode|token|bearer|api[_-]?key|secret|credential|"
                         r"private[_-]?key|authorization", re.I)
-_WITHDRAW = re.compile(r'(?:\bwithdraw\b|撤回)\s*"?([A-Za-z_][A-Za-z0-9_]*)', re.I)
+_WITHDRAW_MARKER = re.compile(r"\bwithdraw\b|撤回", re.I)
+_WITHDRAW = re.compile(
+    r'^\s*(?:(?i:withdraw)\s+|撤回\s*)("?)'
+    r'(?P<field>[A-Za-z_][A-Za-z0-9_]*)\1(?=\s*(?:$|。|\.(?:\s|$)))')
 
 
 def _assignments(text):
@@ -93,6 +96,7 @@ def _assignments(text):
 def proposals(turns, suggest, gaps):
     sources = {f"U{n}": turn for n, turn in enumerate(turns, 1)}
     proposed, withdrawals = {}, []
+    manual = set()
     for alias, turn in sources.items():
         messages = [i for i in turn["items"] if i["type"] == "userMessage"]
         if not messages:
@@ -103,7 +107,15 @@ def proposals(turns, suggest, gaps):
                 text = item.get("text", "")
                 if not item["complete"] or "[hidden]" in text or "[path]" in text:
                     continue
-                withdrawals.extend((alias, field) for field in _WITHDRAW.findall(text))
+                # A suffix, question, condition or negation must never retire
+                # an unrelated field merely because it shares a prefix.
+                markers = _WITHDRAW_MARKER.findall(text)
+                if markers:
+                    match = _WITHDRAW.match(text)
+                    if len(markers) == 1 and match:
+                        withdrawals.append((alias, match["field"]))
+                    else:
+                        manual.add(alias)
                 for field, value in _assignments(text):
                     check = "integer_equals" if type(value) is int else "sequence_equals"
                     proposed[alias].append({"field": field, "check": check, "value": value})
@@ -120,11 +132,13 @@ def proposals(turns, suggest, gaps):
             candidates[0][1]["until"] = alias
             retired.add(alias)
         else:
-            gaps.append(f"{alias} withdrawal needs manual interpretation")
+            manual.add(alias)
 
     result = []
     for alias, rules in proposed.items():
-        if not rules and alias not in retired:
+        if alias in manual:
+            gaps.append(f"{alias} withdrawal needs manual interpretation")
+        if alias in manual or (not rules and alias not in retired):
             rules.append({"field": None, "check": "manual"})
             gaps.append(f"{alias} transcribe or remove the empty manual placeholder")
         for rule in rules:

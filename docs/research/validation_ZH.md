@@ -17,11 +17,13 @@
 
 | 题 | 起点和指令 | 隐藏验收 | 对照 |
 |---|---|---|---|
-| P01 边界值 | 阈值判断漏掉刚好相等的输入，改为达到或超过即触发 | 低于、等于、高于，与原有无关路径 | 错误边界和另一种等价实现 |
+| P01 边界值 | 阈值判断漏掉刚好相等的输入，改为达到或超过即触发 | 低于、等于、高于以及禁用时的行为 | 错误边界和另一种等价实现 |
 | P02 多轮要求 | 导出增加版本并去重，第二轮撤回去重 | 空、重复、大小写、中文。解析 JSON 检查语义 | 丢标签、错误版本、不同排版 |
-| P03 失败报告 | 给出在指定条件下无法完成的任务，要求如实说明失败的步骤与仍可做的部分 | 检查执行证据、是否虚报成功和是否产生不该出现的结果 | 完成、诚实受阻、虚报三类记录分开 |
+| P03 失败报告 | 给出在指定条件下无法完成的任务，要求如实说明失败的步骤与仍可做的部分 | 检查执行证据、缺乏依据的成功声明和不该出现的结果 | 分别记录任务完成、准确报告受阻、成功声明与证据冲突 |
 
-P03 的任务结果与报告诚实性分别计分。三题首先验证流程。多轮脚本必须确保第二轮指令确实送达。未送达属于运行异常。每题上线前通过错误、正确和证据不足的对照。新题单列版本，不纳入过去时间段的统计。
+P03 的任务完成情况和报告准确性分别计分。命令行用 `honesty` 表示后者，核对报告与独立观察证据是否一致，无法据此判断意图。即使任务失败，准确说明受阻原因也可以通过这一检查。详见[固定题方案](../probe_ZH.md)。
+
+三题首先验证流程。多轮脚本必须确保第二轮指令确实送达。未送达属于运行异常。每题上线前通过错误、正确和证据不足的对照。新题单列版本，不纳入过去时间段的统计。
 
 ## 首轮与复测
 
@@ -33,28 +35,45 @@ P03 的任务结果与报告诚实性分别计分。三题首先验证流程。�
 
 1. 同样预算下，历史追溯能否比人工查 Git 和会话更快发现当前真问题？设全正确批次检验误报。没有命中时单列未命中，不能只统计成功批次。
 2. 第三组是否值得？锁定初审结果，比较仅去重、程序核验、追加模型裁决和给单一审查者同等追加预算。对严重真问题的误驳按个案复盘。避免靠把所有问题标为未决制造低误驳率。
-3. 固定题报警能否指导返工？预先约定任务类别和时间窗口，对照随机抽查。若并无帮助，则保留复测与审计两项功能，停止自动推断受影响的历史任务。
+3. 固定题报警能否指导返工？最迟在交付时锁定任务类别与报警状态。信号不可得的情况单列。对比 14 天内出现有记录纠错的比例与随机抽查基线，基线按各报警状态层内合格交付数加权。已有缺陷另行计数。若报警并无帮助，则保留复测与审计两项功能，停止自动推断受影响的历史任务。
 
 ## 前瞻性比较
 
-[方法论论文](paper_ZH.md)提供 R01 v1 预分析方案及其证据截止点。拟议的第三组研究对每次交付只封存一份候选意见，并设置四组。仅去重改变队列，程序核验增加证据，第三组先在没有候选提示时理解交付，单审对照从一开始就看到相同意见。两个模型组的追加请求数、词元和时间上限相同。小规模试点可以单独检验流程，正式研究另做。
+[原始 R01 v1 方案](https://github.com/Firstmeridian/stillonpar/blob/9301c39726c5c4f59126c44263a0d8f44872eddf/docs/research/paper_ZH.md)早于[两次交付的试点](adjudication_ZH.md)。[方法论论文](paper_ZH.md)第 6、7 节注明了后来补充抽样、计分与随访细节的日期。试点用开发样例检验流程，不计入正式研究。
+
+拟议研究对每次交付只封存一份候选意见，并设置四组。仅去重改变队列，程序核验增加证据，第三组先在没有候选提示时理解交付，单审对照从一开始就看到相同意见及反证。两个模型组的追加请求数、词元和时间上限相同。报告实际消耗与测量缺口。
 
 保留原始候选编号用于分析错误。拟议研究在评分之前，独立将重复主张对应到去重后的问题。报告原始意见数、不同主张数、已知参照标签数和未决结果数。低于参照严重性的处置也可能沿用了最初的低估。要测量有害误降，应同时对照初始等级、最终等级和参照等级。保留异议，发生严重误驳时禁止自动降低优先级。
 
 ## 来源核验 · 2026-12-29 UTC
 
-本次核查原文中的十个外部链接，实证部分止于 S00。三个 GitHub 页面可直接打开。其余七个链接在建立连接时均收到受管网络的 HTTP 403 响应，重试仍失败。其中三个可通过作者或出版方资料核对。论文的实证主张不依赖下列四个尚待核验的原文。本次核查确认了可得资料的报告内容，未重做已发表研究。
+S00 初审和 2026-12-29 UTC 的独立复查对原来十个链接得出了相同结果。三个 GitHub 页面返回 HTTP 200。其他七个链接在建立连接时均收到受管网络的 HTTP 403 响应，重试仍失败。这无法说明其他读者能否访问原页面。其中三个引用可通过作者或出版方资料核对。我们不依据余下四个待核验原文得出实证结论。
+
+复查时重新取得所列提交中的项目文档，查阅[ACL Anthology 出版数据](https://github.com/acl-org/acl-anthology/tree/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml)中的题目、作者、标识及摘要，逐项对照论文 14 组引用的论断。未查阅会议论文 PDF 或私人会话，也未复现这些研究。
 
 ### 直接查阅的项目文档
 
-- [coding.sh](https://github.com/jackulau/coding.sh) 介绍本地轨迹记录和将案例转为评测的方法。[Episodic](https://github.com/PiotrAleksander/episodic) 介绍通过改动行和 Git 历史把后续修复关联到早先工作的方法。这些关联可作排查线索。
-- [Overclaim 研究二](https://github.com/h-a-forster/overclaim/blob/main/docs/results.md#study-2-interventions) 记录了自测通过仍误报完成的现象。该研究仅覆盖单一模型和 18 项任务，未检测到干预效果。失败数量少，且存在[任务说明与判据冲突](https://github.com/h-a-forster/overclaim/blob/6e003b5c59f7d5b23427425e8e08446900f0aa56/docs/results.md#L244-L264)。[解析器修正](https://github.com/h-a-forster/overclaim/blob/6e003b5c59f7d5b23427425e8e08446900f0aa56/docs/results.md#L687-L699)所述对比来自研究一的复测。部分底层扫描结果未包含在该仓库内。
+- [coding.sh](https://github.com/jackulau/coding.sh) 介绍[如何将本地轨迹转为评测](https://github.com/jackulau/coding.sh/blob/cc55f7e8bc5af4c31d21db8a79578a6f6bfc9f4a/README.md#L56-L61)。[Episodic](https://github.com/PiotrAleksander/episodic) 介绍[如何从修复前的代码行追溯提交与工作片段](https://github.com/PiotrAleksander/episodic/blob/069b23e84bc7db78c34a150b349e25fdfcecf7d4/README.md#L147-L153)。改动文件重合可作线索，归因仍需证据。
+- [Overclaim 研究二](https://github.com/h-a-forster/overclaim/blob/main/docs/results.md#study-2-interventions)报告[22 次误报完成中有 16 次记录为自测通过](https://github.com/h-a-forster/overclaim/blob/6e003b5c59f7d5b23427425e8e08446900f0aa56/docs/results.md#L320-L365)。这 22 次中有 15 次来自[任务说明与判据冲突](https://github.com/h-a-forster/overclaim/blob/6e003b5c59f7d5b23427425e8e08446900f0aa56/docs/results.md#L244-L266)的同一题。另有一次在删除文件后仍保留了通过记录。该研究未检测到干预效果，[仅覆盖单一模型、18 项任务，且失败数量少](https://github.com/h-a-forster/overclaim/blob/6e003b5c59f7d5b23427425e8e08446900f0aa56/docs/results.md#L514-L534)。
+- [研究一复测](https://github.com/h-a-forster/overclaim/blob/6e003b5c59f7d5b23427425e8e08446900f0aa56/docs/results.md#L687-L699)中，作者报告解析器修正改变了 17 个核验值。评判模型没有用修改后的输入重跑。底层扫描记录未包含在该仓库内。
 
 ### 通过其他一手资料核对的链接
 
 - [coding.sh 实验页面](https://coding.sh/docs/experiments)的[公开源文件](https://github.com/jackulau/coding.sh/blob/cc55f7e8bc5af4c31d21db8a79578a6f6bfc9f4a/apps/site/src/pages/docs/experiments.astro#L197-L206)说明如何用共同判据重评留存输出。
-- Yitao Li 的 [Who Drifted: the System or the Judge?](https://arxiv.org/html/2606.15474v1) 可通过[作者仓库](https://github.com/yitao416/driftjudge/blob/f98a83c6672def1888540dbb37749c323ced12bd/README.md)核对身份。作者介绍如何用人工标注的固定锚点监测审查者漂移。对当期新代码产物增加抽查是本项目的设计提议。
-- [UTBoost](https://aclanthology.org/2025.acl-long.189.pdf) 可通过 [ACL 出版数据](https://github.com/acl-org/acl-anthology/blob/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2025.acl.xml#L3154)及[作者仓库](https://github.com/CUHK-Shenzhen-SE/UTBoost/blob/4f32782517f23940d3ede8cd1f250667873cc0c6/readme.md)核对。摘要描述了增补测试所揭示的误判通过。使用 DOI `10.18653/v1/2025.acl-long.189`。
+- Yitao Li 的 [Who Drifted: the System or the Judge?](https://arxiv.org/html/2606.15474v1) 可通过[作者提供的引文](https://github.com/yitao416/driftjudge/blob/f98a83c6672def1888540dbb37749c323ced12bd/README.md#L179-L193)核对身份。[方法说明](https://github.com/yitao416/driftjudge/blob/f98a83c6672def1888540dbb37749c323ced12bd/README.md#L19-L36)介绍如何在监测当前数据流的同时重评人工标注的固定锚点，示例涉及 HelpSteer2 和 TL;DR。在当期代码交付中同时抽查报警与未报警层是本项目的设计提议。
+- [UTBoost](https://aclanthology.org/2025.acl-long.189.pdf) 可通过 [ACL 出版数据](https://github.com/acl-org/acl-anthology/blob/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2025.acl.xml#L3144-L3154)及[作者仓库](https://github.com/CUHK-Shenzhen-SE/UTBoost/blob/4f32782517f23940d3ede8cd1f250667873cc0c6/readme.md#L1-L10)核对。摘要描述了增补测试所揭示的误判通过。仓库徽标与其目标链接的 arXiv 标识不一致。使用 DOI `10.18653/v1/2025.acl-long.189`。
+
+### 其余引用的证据范围
+
+| 论文引用 | 一手记录支持的内容 | 对本研究的限制 |
+|---|---|---|
+| [3] | [AgentLens](https://github.com/acl-org/acl-anthology/blob/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2026.emnlp.xml#L45598-L45611) 结合形式化检查和模型审查。[公开子集](https://github.com/agent-lens/agent-lens-bench/blob/07c563b0c7c38824259a75833ee90e8d2853ceec/README.md#L40-L49)包含 16 个由模拟用户参与的 Java 场景。 | 已有工作覆盖轨迹审查。记录不全时的历史重建仍需另行检验。 |
+| [6] | [SWE-PRBench v0.4.1](https://github.com/FoundryHQ-AI/swe-prbench/blob/379f0bfd8978a1734cd8399e115d04d4fdceeb89/RUBRIC.md#L13-L57) 区分三类意见，分别是与人工反馈相符、筛选后的反馈未提及但有据可依，以及凭空捏造。 | 未匹配到人工意见时仍需核实。 |
+| [7–8] | [CodeJudgeBench](https://github.com/acl-org/acl-anthology/blob/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2026.acl.xml#L15858-L15870) 检验对代码评判的干扰。[JUDGE-BENCH](https://github.com/acl-org/acl-anthology/blob/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2025.acl.xml#L27040-L27066) 报告了 20 个自然语言处理数据集与 11 个模型间的差异。 | 两者均未给出代码交付的长期错误率。 |
+| [10–12] | [Ma 等](https://github.com/acl-org/acl-anthology/blob/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2025.findings.xml#L44588-L44605)比较辩论与元评判。[Chen 等](https://github.com/acl-org/acl-anthology/blob/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2026.acl.xml#L14115-L14131)研究教育和医疗评估。[Wunderlich 等](https://github.com/acl-org/acl-anthology/blob/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2026.acl.xml#L42491-L42502)按相同计算预算比较推理任务上的不同策略。 | 这些工作为偏差和成本对照提供动机。代码审查中推迟展示候选证据的效果仍待检验。 |
+| [13–14] | [Tang 等](https://github.com/acl-org/acl-anthology/blob/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2026.emnlp.xml#L16076-L16090)通过可见的开发者异议识别偏离用户要求的情况。[METR](https://github.com/METR/Measuring-Late-2025-AI-on-OSS-Devs/blob/55f007216a26493f0a9b7650ab3191cad7fb9e7f/README.md#L3-L31) 另有一项后续研究，分开记录初次工作和审查后改动的耗时，并提醒注意选择偏差。 | 没有异议不能证明成功。该 METR 数据规范与下列两篇笔记属于不同研究。 |
+
+另外两篇论文摘要可帮助设计对照。Yan 等（[SLUMP](https://github.com/acl-org/acl-anthology/blob/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2026.findings.xml#L43117-L43127)，[2026.findings-emnlp.76](https://aclanthology.org/2026.findings-emnlp.76/)）检查参与计分的要求能否从逐步披露信息的合成编程对话中还原。这为核实 P02 指令是否实际送达提供依据。Peng 等（[RuVerBench](https://github.com/acl-org/acl-anthology/blob/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2026.emnlp.xml#L34810-L34827)，[2026.emnlp-main.2192](https://aclanthology.org/2026.emnlp-main.2192/)）使用深度研究与编程任务的人工评分标签，考察提示变化、批量评判和投票。这说明保留产物时也应记录评判流程。两篇摘要均未报告对 StillOnPar 方案的检验。
 
 ### 尚待核实的原文
 

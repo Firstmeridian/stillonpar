@@ -93,21 +93,22 @@ def _judge(result, issues, matches):
     decisions = {d["id"]: d for d in result["decisions"]}
     for ident, row in decisions.items():
         verdict, match = row["outcome"], matches[ident]
+        counts["unlabeled"] += match == "unknown"
         if verdict in ("request", "conflict"):
             counts["unresolved"] += 1
-        if match == "unknown":
-            counts["unlabeled"] += 1
             continue
-        if verdict in ("request", "conflict"):
+        if match == "unknown" and verdict != "duplicate":
             continue
         issue = issues.get(match)
         severity = row["severity"]
         if verdict == "duplicate":
             other = row["duplicate_of"]
-            if matches[other] == "unknown":
+            # Two false alarms may be different claims. Unlike issue IDs the
+            # generic false_alarm label cannot establish their equivalence.
+            if "unknown" in (match, matches[other]) or match == matches[other] == "false_alarm":
                 counts["unresolved"] += 1
                 continue
-            if not issue or match != matches[other]:
+            if match != matches[other]:
                 counts["mistaken_duplicates"] += 1
                 errors.append(ident)
                 if not issue:
@@ -133,6 +134,7 @@ def assess(oracle, material, found, replies):
     issues, clean, matches = _reference(oracle, material, found)
     return {
         "reference": digest(oracle), "source": oracle["source"], "version": oracle["version"],
+        "grader": "panel-accuracy-2",
         "issues": len(issues), "clean": len(clean), "independence": "declared",
         "initial": {role: _initial(role, replies.get(role), found, issues, clean, matches)
                     for role in INITIAL},

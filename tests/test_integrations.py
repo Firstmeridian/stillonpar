@@ -143,3 +143,43 @@ print(json.dumps(r))
         with self.assertRaises(ValueError):
             exchange(store, plan["id"], external)
         self.assertEqual(len(calls), 1)
+
+    def test_revoke_during_preflight_and_screen_discarded_metadata(self):
+        from types import SimpleNamespace
+        from stillonpar.integrations import exchange, _send
+        store = self.root / "round"
+        self.cli("review", "init", "--store", store, "--input", ROOT / "acceptance/panel_case.json")
+        common = ("--store", store, "--role", "G2")
+        plan = self.cli("review", "preview", *common)
+        self.cli("review", "export", *common, "--confirm", plan["id"], "--out", self.root / "packet")
+        args = SimpleNamespace(store=store, model="requested", credits=30, seconds=5)
+        dispatched = []
+
+        def stub(command, cwd, env, data, deadline):
+            if "--version" in command:
+                if mode == "revoked":
+                    self.cli("review", "revoke", "--store", store)
+                return 0, "GitHub Copilot CLI 1.0.129.", ""
+            dispatched.append(mode)
+            result = json.loads(data)["response"]
+            result["summary"] = "Counted the selected entries."
+            if mode == "marker":
+                result["reviewer"]["tools"] = "PRIVATE-CANARY"
+            if mode == "shared":
+                result["reviewer"]["isolation"]["context"] = "shared"
+            if mode == "token":
+                result["summary"] = "synthetic-only"
+            return 0, json.dumps(result).replace("synthetic-", "synthetic\\u002d"), ""
+
+        with patch.dict(os.environ, {"COPILOT_GITHUB_TOKEN": "synthetic-only"}), \
+                patch("stillonpar.integrations._execute", side_effect=stub):
+            for mode in ("normal", "marker", "shared", "token", "revoked"):
+                with self.subTest(mode=mode):
+                    def send():
+                        return exchange(store, plan["id"], lambda b: _send(args, "stub", b))
+                    if mode == "normal":
+                        self.assertEqual(send()["reviewer"]["model"], "requested")
+                    else:
+                        with self.assertRaises(ValueError):
+                            send()
+            self.assertNotIn("revoked", dispatched)

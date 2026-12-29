@@ -11,7 +11,7 @@ import stat
 from .evaluate import loads
 from .panel_accuracy import assess, reference_template
 from .panel_material import (ABSENCES, INITIAL, ROLES, SEVERITY, digest, encoded, fields, material,
-                             packet, require, screen_process, slug, text)
+                             packet, require, screen_disclosure, screen_process, slug, text)
 from .panel_results import (anonymize, comparisons, decision, findings, slate_template,
                             validate, verify_duplicate)
 from .report import safe
@@ -36,7 +36,10 @@ def _write_new(path, data):
 class _Round:
     """Rebuild state from immutable, ordered records. Fail closed on invalid transitions."""
 
-    def __init__(self, case, nonce):
+    def __init__(self, case, nonce, protocol=2):
+        require(type(protocol) is int and protocol in (1, 2), "unsupported review protocol")
+        self.protocol = protocol
+        self.legacy_gaps = {}
         self.case = case
         self.public = material(case)
         self.material_id = digest(self.public)
@@ -64,7 +67,7 @@ class _Round:
         require(eligible, "no initial candidates to adjudicate")
         return eligible
 
-    def preview(self, role, slate=None):
+    def preview(self, role, slate=None, *, replay=False):
         require(role in ROLES and self.roles[role]["status"] == "missing",
                 "unknown role or initial response already retained")
         require(role != "G2" or self.external, "external sharing unavailable or revoked")
@@ -77,15 +80,17 @@ class _Round:
                                    self.replies, slate)
         else:
             require(slate is None, "only the G3 follow-up receives anonymous candidates")
-        return packet(self.case, digest(self.nonce), role, candidates)
+        if not replay or self.protocol >= 2:
+            screen_disclosure([self.public, candidates])
+        return packet(self.case, digest(self.nonce), role, candidates, protocol=self.protocol)
 
-    def issued(self, role):
-        view = self.preview(role)
+    def issued(self, role, *, replay=False):
+        view = self.preview(role, replay=replay)
         require(self.exports.get(role) == view["id"], "confirm and export this packet first")
         return view
 
-    def check_reply(self, role, data):
-        unchecked = validate(data, self.issued(role), self.replies)
+    def check_reply(self, role, data, *, replay=False):
+        unchecked = validate(data, self.issued(role, replay=replay), self.replies)
         if role != "G1A":
             screen_process(self.case, data)
         return unchecked
@@ -97,11 +102,11 @@ class _Round:
             outcomes[d["id"]].add((d["outcome"], d["severity"], d["duplicate_of"]))
         return outcomes
 
-    def accept(self, event, data, at):
+    def accept(self, event, data, at, *, replay=False):
         if event == "export":
             fields(data, "role packet slate", "export record")
             role = data["role"]
-            view = self.preview(role, data["slate"])
+            view = self.preview(role, data["slate"], replay=replay)
             require(view["id"] == data["packet"], "wrong export receipt")
             if role == "G3-check" and self.slate is None:
                 self.slate = data["slate"]
@@ -110,7 +115,7 @@ class _Round:
         elif event == "import":
             require(isinstance(data, dict), "expected a review response")
             role = data.get("role")
-            unchecked = self.check_reply(role, data)
+            unchecked = self.check_reply(role, data, replay=replay)
             self.replies[role] = data
             self.roles[role] = dict(at=at, status=data["status"], result=data,
                                     unchecked=unchecked, digest=digest(data))
@@ -125,14 +130,14 @@ class _Round:
             text(data["reason"], "absence reason")
             self.roles[role] = dict(at=at, status=data["status"], reason=data["reason"])
         elif event == "append":
-            self._append(data, at)
+            self._append(data, at, legacy=replay and self.protocol == 1)
         elif event == "revoke":
             require(data == {} and self.external, "external sharing already unavailable")
             self.external = False
         else:
             raise ValueError("unknown review ledger event")
 
-    def _append(self, data, at):
+    def _append(self, data, at, *, legacy=False):
         amendment = isinstance(data, dict) and data.get("format") == "review-amendment-1"
         fields(data, "format author material decision" +
                (" packet supersedes" if amendment else ""), "review note")
@@ -148,10 +153,25 @@ class _Round:
             levels = [found[key]["severity"], *(s for _, s, _ in prior if s)]
             found[key]["severity"] = max(levels, key=SEVERITY.index)
         decision(d, found)
+        severity = d["severity"]
         if d["outcome"] == "duplicate":
             outcomes = dispositions[d["duplicate_of"]]
             target = next(iter(outcomes)) if len(outcomes) == 1 else None
             verify_duplicate(d, target, found[d["id"]])
+            severity = target[1]
+        # A duplicate inherits a confirmed severity even though its own
+        # severity field is null. Preserve v1 records with a visible warning.
+        inherited = [s for _, _, other in dispositions[d["id"]] if other
+                     for _, s, _ in dispositions[other] if s]
+        gap = None
+        if severity and not d["counterevidence"] and any(
+                SEVERITY.index(severity) < SEVERITY.index(level) for level in inherited):
+            gap = "downgrade from a linked confirmation requires counterevidence"
+        if amendment and d["duplicate_of"] and d["duplicate_of"] not in self.latest:
+            gap = "G3 duplicate target outside the frozen slate"
+        if gap:
+            require(legacy, gap)
+            self.legacy_gaps[d["id"]] = gap
         require(not any(n["note"] == data for n in self.notes), "duplicate note")
         if amendment:
             first = self.replies.get("G3-check")
@@ -168,7 +188,8 @@ class _Round:
         found = self.found
         dispositions = self.dispositions()
         dissent = [k for k, values in dispositions.items() if len(values) > 1]
-        unresolved = [k for k, values in dispositions.items() if len(values) != 1 or
+        unresolved = [k for k, values in dispositions.items() if k in self.legacy_gaps or
+                      len(values) != 1 or
                       any(v[0] in ("conflict", "request") or v[2] in dissent for v in values)]
         inventory = {
             "clauses": {c["id"]: c["text"] for c in self.public["clauses"]},
@@ -177,6 +198,7 @@ class _Round:
         }
         return {
             "format": "review-report-1", "material": self.material_id,
+            "protocol": self.protocol, "legacy_gaps": self.legacy_gaps,
             "delivery": self.public["delivery"], "version": self.public["version"],
             "requirements": self.public["requirements"], "rules": self.public["rules"],
             "limitations": self.public["limitations"], "allow_external": self.external,
@@ -202,10 +224,11 @@ def _apply(stream, state, event, data, *, existing=None):
         require(existing == row, "altered, missing or reordered review ledger record")
     if state is None:
         require(event == "init", "missing initial review case")
-        fields(data, "case nonce", "initial record")
-        state = _Round(data["case"], data["nonce"])
+        keys = "case nonce protocol" if isinstance(data, dict) and "protocol" in data else "case nonce"
+        fields(data, keys, "initial record")
+        state = _Round(data["case"], data["nonce"], data.get("protocol", 1))
     else:
-        state.accept(event, data, at)
+        state.accept(event, data, at, replay=existing is not None)
     if existing is None:
         stream.write(encoded(row) + b"\n")
         stream.flush()
@@ -222,7 +245,7 @@ def _session(store, new=None):
     except ImportError as exc:
         raise ValueError("review stores require Linux or WSL file locking") from exc
     if new is not None:
-        material(new)
+        screen_disclosure(material(new))
         store.mkdir(mode=0o700)
     directory = os.open(store, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
     try:
@@ -248,7 +271,8 @@ def _session(store, new=None):
             fields(row, "index previous at event data digest", "ledger")
             state = _apply(stream, state, row["event"], row["data"], existing=row)
         if new is not None:
-            state = _apply(stream, None, "init", {"case": new, "nonce": secrets.token_hex(24)})
+            state = _apply(stream, None, "init", {"case": new, "nonce": secrets.token_hex(24),
+                                                  "protocol": 2})
         require(state is not None, "empty review ledger")
         yield state, stream
 
@@ -259,11 +283,29 @@ def group2_preview(store: Path) -> dict:
         return state.issued("G2")
 
 
+def screen_group2(store: Path, raw: dict) -> None:
+    """Check the full external reply before replacing adapter-owned fields."""
+    with _session(store) as (state, _):
+        state.issued("G2")
+        require(isinstance(raw, dict), "expected a G2 response object")
+        screen_process(state.case, raw)
+
+
 def validate_group2(store: Path, result: dict) -> dict:
     """Validate without importing. The operator can inspect the returned reply first."""
     with _session(store) as (state, _):
         state.check_reply("G2", result)
     return result
+
+
+def _decision_lines(author, d):
+    detail = d["severity"] or d["duplicate_of"]
+    outcome = d["outcome"] + (f"  {detail}" if detail else "")
+    yield f"{author}  {d['id']}  {outcome}  {d['reason']}"
+    if d["evidence"]:
+        yield f"  Evidence  {d['evidence']}"
+    for item in d["counterevidence"]:
+        yield f"  Counterevidence  {item}"
 
 
 def _render(data):
@@ -283,22 +325,22 @@ def _render(data):
         lines.extend([f"  Evidence  {item['evidence']}", f"  Reproduce  {item['reproduce']}"])
     followup = data["roles"]["G3-check"].get("result", {})
     for d in followup.get("decisions", []):
-        lines.append(f"G3  {d['id']}  {d['outcome']}  {d['reason']}")
+        lines.extend(_decision_lines("G3", d))
     for entry in data["notes"]:
         note = entry["note"]
-        d = note["decision"]
         label = "G3 amendment" if note["format"] == "review-amendment-1" else "Local note"
-        lines.append(f"{label}  {note['author']}  {d['id']}  {d['outcome']}  {d['reason']}")
-        lines.append(f"  Evidence  {d['evidence']}")
+        lines.extend(_decision_lines(f"{label}  {note['author']}", note["decision"]))
     for heading in ("dissent", "unresolved", "limitations"):
         if data[heading]:
             lines.append(heading + "  " + ", ".join(data[heading]))
+    for ident, gap in data["legacy_gaps"].items():
+        lines.append(f"Legacy note needs review  {ident}  {gap}")
     lines.append("No automatic suppression or downgrades.")
     if data["reliability"] is None:
         lines.append("Reliability unknown without an independent reference.")
     else:
         metrics = data["reliability"]
-        lines.append(f"Reference  {metrics['source']}  {metrics['version']}")
+        lines.append(f"Reference  {metrics['source']}  {metrics['version']}  Grader  {metrics['grader']}")
         for role, initial in metrics["initial"].items():
             if initial:
                 lines.append(f"{role}  Hits  {initial['hits']}  Misses  {initial['misses']}  "

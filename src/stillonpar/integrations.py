@@ -11,7 +11,7 @@ from typing import Protocol
 from uuid import uuid4
 
 from .evaluate import loads
-from .panel import group2_preview, validate_group2
+from .panel import group2_preview, screen_group2, validate_group2
 from .panel_material import digest, encoded, require, slug
 from .probe.records import private_file
 from .process import _execute, Stopped
@@ -121,6 +121,9 @@ def _send(args, binary, packet):
             env["COPILOT_GITHUB_TOKEN"] = token
             cmd = [*command, "--model", args.model, "--max-ai-credits", str(args.credits),
                    "-p", PROMPT]
+            # Version probing may be slow. A revocation or import during it
+            # must stop the handoff before we submit a packet to this process.
+            require(encoded(group2_preview(args.store)) == packet, "external packet changed")
             rc, out, _ = _execute(cmd, cwd, env, packet, deadline)
             require(rc == 0, "Copilot failed, record an unavailable review")
             result = loads(out)
@@ -128,11 +131,17 @@ def _send(args, binary, packet):
                     "unsafe Copilot reply")
         except Stopped as exc:
             raise ValueError("external adapter stopped: " + exc.status) from exc
-        require(isinstance(result, dict), "expected a G2 response object")
+        screen_group2(args.store, result)
+        reported = result.get("reviewer", {})
+        require(isinstance(reported, dict), "unexpected reviewer metadata")
+        isolation = reported.get("isolation", {})
+        require(isinstance(isolation, dict) and isolation.get("context", "unknown")
+                in ("unknown", "isolated"), "blind context unavailable")
         result["reviewer"] = {
             "session": "copilot-" + uuid4().hex, "provider": "github-copilot",
             "model": args.model, "tools": "tools-disabled-requested",
-            "isolation": {k: "unknown" for k in ("context", "permissions", "model", "tools")},
+            "isolation": {k: "shared" if isolation.get(k) == "shared" else "unknown"
+                          for k in ("context", "permissions", "model", "tools")},
         }
         return result
 

@@ -1,0 +1,213 @@
+"""Bind manual observations, anonymized candidates and append-only judgments."""
+
+import re
+from itertools import combinations
+
+from .panel_material import (DIMENSIONS, INITIAL, SEVERITY, digest, fields, inventory, items,
+                             require, screen_process, slug, text, unique)
+
+
+def _scope(packet, inspected):
+    fields(inspected, "clauses files process", "inspection")
+    unchecked = {}
+    for group, known in inventory(packet).items():
+        used = items(inspected[group], group)
+        require(all(name in known for name in used), "inspected item outside packet")
+        unique(used, "inspection item")
+        unchecked[group] = [name for name in known if name not in used]
+    return unchecked
+
+
+def _reviewer(role, reviewer, prior):
+    fields(reviewer, "session provider model tools isolation", "reviewer")
+    session = slug(reviewer["session"], "session")
+    require(session.casefold() != "unknown", "give each session a distinct alias")
+    for key in ("provider", "model", "tools"):
+        text(reviewer[key], key)
+    isolation = reviewer["isolation"]
+    fields(isolation, " ".join(DIMENSIONS), "isolation")
+    require(all(v in ("isolated", "shared", "unknown") for v in isolation.values()),
+            "specify isolated, shared or unknown for each isolation dimension")
+    if role != "G1A":
+        require(isolation["context"] != "shared", "shared context cannot be a blind review")
+    if role == "G3-check":
+        prep = prior["G3"]["reviewer"]
+        require(all(reviewer[k] == prep[k] for k in ("session", "provider", "model", "tools")),
+                "G3 must adjudicate in its own prepared session")
+    else:
+        require(all(r["reviewer"]["session"].casefold() != session.casefold()
+                    for r in prior.values()),
+                "initial reviews require distinct sessions")
+
+
+def _finding(finding, inspected):
+    fields(finding, "clause file severity claim evidence reproduce", "finding")
+    require(finding["clause"] in inspected["clauses"] and finding["file"] in inspected["files"],
+            "finding outside inspected scope")
+    require(finding["severity"] in SEVERITY, "expected low, medium, high or critical")
+    for key in ("claim", "evidence", "reproduce"):
+        text(finding[key], key)
+
+
+def _by_clause(response, name):
+    inspected = response["inspected"]
+    seen = set()
+    for row in items(response[name], name):
+        if name == "process_checks":
+            fields(row, "clause sources status reason", "process observation")
+            sources = items(row["sources"], "process sources")
+            require(all(s in inspected["process"] for s in sources), "uninspected process source")
+            unique(sources, "process source")
+            require(row["status"] == "uncovered" or
+                    (sources and row["status"] in ("supported", "contradicted", "conflict")),
+                    "supply inspected events or mark the clause uncovered")
+            text(row["reason"], "process evidence")
+        else:
+            fields(row, "clause interpretation observed", "independent assessment")
+            text(row["interpretation"], "independent interpretation")
+            text(row["observed"], "independent observation")
+        clause = row["clause"]
+        require(clause in inspected["clauses"] and clause not in seen,
+                "uninspected or repeated clause")
+        seen.add(clause)
+    require(seen == set(inspected["clauses"]), "address each inspected clause")
+
+
+def comparisons(replies):
+    """Visible labels and self-reports never establish actual model or tool isolation."""
+    for a, b in combinations((r for r in INITIAL if r in replies), 2):
+        left, right = (replies[r]["reviewer"] for r in (a, b))
+        labels = {}
+        for key in ("session", "provider", "model", "tools"):
+            pair = (left[key].casefold(), right[key].casefold())
+            labels[key] = ("unknown" if "unknown" in pair else
+                           "same" if pair[0] == pair[1] else "different")
+        yield {"roles": [a, b], "labels": labels, "independence_verified": False,
+               "declared": {a: left["isolation"], b: right["isolation"]}}
+
+
+def decision(entry, candidates):
+    fields(entry, "id outcome reason evidence counterevidence severity duplicate_of", "decision")
+    ident = slug(entry["id"], "finding ID")
+    require(ident in candidates, "unknown candidate")
+    verdict = entry["outcome"]
+    require(verdict in ("confirm", "dismiss", "request", "conflict", "duplicate"),
+            "unknown disposition")
+    text(entry["reason"], "decision reason")
+    text(entry["evidence"], "evidence", allow_empty=verdict in ("request", "conflict"))
+    for item in items(entry["counterevidence"], "counterevidence"):
+        text(item, "counterevidence")
+    previous = candidates[ident]
+    severity = entry["severity"]
+    if verdict == "confirm":
+        require(severity in SEVERITY, "confirmed issue needs a severity")
+    else:
+        require(severity is None, "set severity only for confirmations")
+    if verdict == "dismiss" or (severity and SEVERITY.index(severity) <
+                                SEVERITY.index(previous["severity"])):
+        require(entry["counterevidence"], "dismissals and downgrades require counterevidence")
+    if verdict == "duplicate":
+        other = slug(entry["duplicate_of"], "duplicate target")
+        require(other != ident and other in candidates and
+                candidates[other]["clause"] == previous["clause"],
+                "link a duplicate to a different candidate under the same clause")
+    else:
+        require(entry["duplicate_of"] is None, "duplicate target without a duplicate disposition")
+
+
+def verify_duplicate(row, target, original):
+    require(target is not None and target[0] == "confirm",
+            "a duplicate must refer directly to an undisputed confirmation")
+    if SEVERITY.index(target[1]) < SEVERITY.index(original["severity"]):
+        require(row["counterevidence"], "duplicate would lower severity without evidence")
+
+
+def validate(response, packet, prior):
+    """Return unchecked inventory. Never translate absence or a timeout into a pass."""
+    role = packet["role"]
+    adjudication = role == "G3-check"
+    extra = {"G1A": "process_checks", "G3": "understanding"}.get(role, "")
+    fields(response, "format packet role status reviewer inspected summary " +
+           ("decisions" if adjudication else "findings " + extra), "review response")
+    require(response["format"] == "review-result-1" and response["role"] == role and
+            response["packet"] == packet["id"], "wrong review role or packet version")
+    status = response["status"]
+    require(status in ("complete", "partial"), "use complete, partial or record absence separately")
+    _reviewer(role, response["reviewer"], prior)
+    unchecked = _scope(packet, response["inspected"])
+    require(status == "partial" or not any(unchecked.values()), "complete review omitted material")
+    text(response["summary"], "review summary")
+    if not adjudication:
+        if extra:
+            _by_clause(response, extra)
+        for finding in items(response["findings"], "findings"):
+            _finding(finding, response["inspected"])
+        return unchecked
+    candidates = {c["id"]: c for c in packet["candidates"]}
+    judgments = {}
+    for row in items(response["decisions"], "decisions"):
+        decision(row, candidates)
+        candidate = candidates[row["id"]]
+        if row["outcome"] not in ("conflict", "request"):
+            require(candidate["clause"] in response["inspected"]["clauses"] and
+                    candidate["file"] in response["inspected"]["files"],
+                    "decision outside inspected scope")
+        require(row["id"] not in judgments, "duplicate decision")
+        judgments[row["id"]] = row
+    require(judgments.keys() == candidates.keys(), "address every candidate, request if unresolved")
+    for row in judgments.values():
+        if row["outcome"] == "duplicate":
+            target = judgments[row["duplicate_of"]]
+            verify_duplicate(row, (target["outcome"], target["severity"]), candidates[row["id"]])
+    return unchecked
+
+
+def findings(nonce, replies):
+    """Opaque keyed aliases avoid carrying source labels or receipt order to G3."""
+    found = {}
+    for role in INITIAL:
+        if role not in replies:
+            continue
+        result = replies[role]
+        for number, finding in enumerate(result["findings"]):
+            ident = "C" + digest([nonce, role, result["packet"], number, finding])[7:31]
+            found[ident] = {"id": ident, "role": role, **finding}
+    return dict(sorted(found.items()))
+
+
+def slate_template(material_id, originals):
+    return {
+        "format": "review-slate-1", "material": material_id,
+        "candidates": [
+            dict(id=ident, approved=False, claim="", evidence="", reproduce="", counterevidence=[])
+            for ident in originals
+        ],
+    }
+
+
+def anonymize(case, material_id, originals, replies, slate):
+    """Only operator-written, approved paraphrases may cross the phase boundary."""
+    fields(slate, "format material candidates", "anonymous slate")
+    require(slate["format"] == "review-slate-1" and slate["material"] == material_id,
+            "stale candidate material")
+    anonymous = {}
+    for record in items(slate["candidates"], "candidate list"):
+        fields(record, "id approved claim evidence reproduce counterevidence", "candidate")
+        ident = slug(record["id"], "candidate")
+        require(ident in originals and ident not in anonymous, "unknown or repeated candidate")
+        require(record["approved"] is True, "approve each anonymized restatement")
+        original = originals[ident]
+        candidate = {key: original[key] for key in ("id", "clause", "file", "severity")}
+        for key in ("claim", "evidence", "reproduce"):
+            candidate[key] = text(record[key], key, public=True)
+        candidate["counterevidence"] = [text(s, "counterevidence", public=True)
+                                        for s in items(record["counterevidence"], "counterevidence")]
+        body = "\n".join([candidate["claim"], candidate["evidence"], candidate["reproduce"],
+                          *candidate["counterevidence"]])
+        aliases = [reply["reviewer"]["session"] for reply in replies.values()]
+        require(not any(re.search(r"(?<![a-z0-9])" + re.escape(alias) + r"(?![a-z0-9])", body, re.I)
+                        for alias in [*INITIAL, *aliases]), "remove reviewer aliases")
+        screen_process(case, candidate)
+        anonymous[ident] = candidate
+    require(anonymous.keys() == originals.keys(), "missing candidate restatement")
+    return [anonymous[key] for key in sorted(anonymous)]

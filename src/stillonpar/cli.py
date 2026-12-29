@@ -50,8 +50,9 @@ def parser():
     snap.add_argument("--out", type=Path, help="New file outside the target repository")
     snap.add_argument("--confirm", help="ID printed by preview")
     output_format(snap)
-    from . import probe
+    from . import probe, panel
     probe.register(sub)
+    panel.register(sub)
     return root
 
 

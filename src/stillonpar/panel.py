@@ -1,0 +1,380 @@
+"""Local three-group review protocol and the opt-in external adapter boundary."""
+
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import secrets
+import stat
+
+from .evaluate import loads
+from .panel_accuracy import assess, reference_template
+from .panel_material import (ABSENCES, INITIAL, ROLES, SEVERITY, digest, encoded, fields, material,
+                             packet, require, screen_process, slug, text)
+from .panel_results import (anonymize, comparisons, decision, findings, slate_template,
+                            validate, verify_duplicate)
+from .report import safe
+
+
+def _read(path):
+    require(path.is_file() and not path.is_symlink(), "select a regular local JSON file")
+    data = loads(path.read_text(encoding="utf-8"))
+    require(isinstance(data, dict), "expected a JSON object")
+    return data
+
+
+def _write_new(path, data):
+    body = json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+    fd = os.open(path, os.O_WRONLY | os.O_EXCL | os.O_CREAT, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as stream:
+        stream.write(body)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+class _Round:
+    """Rebuild state from immutable, ordered records. Fail closed on invalid transitions."""
+
+    def __init__(self, case, nonce):
+        self.case = case
+        self.public = material(case)
+        self.material_id = digest(self.public)
+        self.nonce = slug(nonce, "round")
+        self.external = case["allow_external"]
+        self.exports = {}
+        self.replies = {}
+        self.roles = {role: {"status": "missing"} for role in ROLES}
+        self.slate = None
+        self.anonymous = []
+        self.latest = {}
+        self.notes = []
+        self.events = []
+
+    @property
+    def found(self):
+        return findings(self.nonce, self.replies)
+
+    def candidates(self):
+        require(all(self.roles[role]["status"] != "missing" for role in INITIAL),
+                "collect all first reviews or explicitly record unavailable reviews")
+        require(self.roles["G3"]["status"] == "complete",
+                "G3 must complete its independent review first")
+        eligible = {k: f for k, f in self.found.items() if f["role"] != "G3"}
+        require(eligible, "no initial candidates to adjudicate")
+        return eligible
+
+    def preview(self, role, slate=None):
+        require(role in ROLES and self.roles[role]["status"] == "missing",
+                "unknown role or initial response already retained")
+        require(role != "G2" or self.external, "external sharing unavailable or revoked")
+        candidates = None
+        if role == "G3-check":
+            require(slate is None or self.slate is None or self.slate == slate,
+                    "anonymous candidates already frozen")
+            slate = self.slate if slate is None else slate
+            candidates = anonymize(self.case, self.material_id, self.candidates(),
+                                   self.replies, slate)
+        else:
+            require(slate is None, "only the G3 follow-up receives anonymous candidates")
+        return packet(self.case, digest(self.nonce), role, candidates)
+
+    def issued(self, role):
+        view = self.preview(role)
+        require(self.exports.get(role) == view["id"], "confirm and export this packet first")
+        return view
+
+    def check_reply(self, role, data):
+        unchecked = validate(data, self.issued(role), self.replies)
+        if role != "G1A":
+            screen_process(self.case, data)
+        return unchecked
+
+    def dispositions(self):
+        decisions = self.replies.get("G3-check", {}).get("decisions", [])
+        outcomes = {k: set() for k in self.found}
+        for d in [*decisions, *(n["note"]["decision"] for n in self.notes)]:
+            outcomes[d["id"]].add((d["outcome"], d["severity"], d["duplicate_of"]))
+        return outcomes
+
+    def accept(self, event, data, at):
+        if event == "export":
+            fields(data, "role packet slate", "export record")
+            role = data["role"]
+            view = self.preview(role, data["slate"])
+            require(view["id"] == data["packet"], "wrong export receipt")
+            if role == "G3-check" and self.slate is None:
+                self.slate = data["slate"]
+                self.anonymous = view["candidates"]
+            self.exports[role] = data["packet"]
+        elif event == "import":
+            require(isinstance(data, dict), "expected a review response")
+            role = data.get("role")
+            unchecked = self.check_reply(role, data)
+            self.replies[role] = data
+            self.roles[role] = dict(at=at, status=data["status"], result=data,
+                                    unchecked=unchecked, digest=digest(data))
+            if role == "G3-check":
+                for d in data["decisions"]:
+                    self.latest[d["id"]] = dict(at=at, decision=d, digest=self.roles[role]["digest"])
+        elif event == "absent":
+            fields(data, "role status reason", "absence")
+            role = data["role"]
+            require(role in ROLES and self.roles[role]["status"] == "missing" and
+                    data["status"] in ABSENCES, "invalid or repeated absence")
+            text(data["reason"], "absence reason")
+            self.roles[role] = dict(at=at, status=data["status"], reason=data["reason"])
+        elif event == "append":
+            self._append(data, at)
+        elif event == "revoke":
+            require(data == {} and self.external, "external sharing already unavailable")
+            self.external = False
+        else:
+            raise ValueError("unknown review ledger event")
+
+    def _append(self, data, at):
+        amendment = isinstance(data, dict) and data.get("format") == "review-amendment-1"
+        fields(data, "format author material decision" +
+               (" packet supersedes" if amendment else ""), "review note")
+        require((amendment or data["format"] == "review-note-1") and
+                data["material"] == self.material_id, "wrong note material")
+        slug(data["author"], "author")
+        d = data["decision"]
+        # Compare with the highest previously asserted severity, including any
+        # intervening escalation. The original findings remain unchanged.
+        found = self.found
+        dispositions = self.dispositions()
+        for key, prior in dispositions.items():
+            levels = [found[key]["severity"], *(s for _, s, _ in prior if s)]
+            found[key]["severity"] = max(levels, key=SEVERITY.index)
+        decision(d, found)
+        if d["outcome"] == "duplicate":
+            outcomes = dispositions[d["duplicate_of"]]
+            target = next(iter(outcomes)) if len(outcomes) == 1 else None
+            verify_duplicate(d, target, found[d["id"]])
+        require(not any(n["note"] == data for n in self.notes), "duplicate note")
+        if amendment:
+            first = self.replies.get("G3-check")
+            prior = self.latest.get(d["id"])
+            require(first and prior and data["packet"] == first["packet"] and
+                    data["author"] == first["reviewer"]["session"] and
+                    data["supersedes"] == prior["digest"], "stale or unbound G3 amendment")
+            require(d != prior["decision"], "unchanged G3 amendment")
+            screen_process(self.case, data)
+            self.latest[d["id"]] = dict(at=at, decision=d, digest=digest(data))
+        self.notes.append(dict(at=at, note=data, digest=digest(data)))
+
+    def report(self, reference):
+        found = self.found
+        dispositions = self.dispositions()
+        dissent = [k for k, values in dispositions.items() if len(values) > 1]
+        unresolved = [k for k, values in dispositions.items() if len(values) != 1 or
+                      any(v[0] in ("conflict", "request") or v[2] in dissent for v in values)]
+        inventory = {
+            "clauses": {c["id"]: c["text"] for c in self.public["clauses"]},
+            "files": {f["name"]: digest(f) for f in self.public["files"]},
+            "checks": self.public["checks"],
+        }
+        return {
+            "format": "review-report-1", "material": self.material_id,
+            "delivery": self.public["delivery"], "version": self.public["version"],
+            "requirements": self.public["requirements"], "rules": self.public["rules"],
+            "limitations": self.public["limitations"], "allow_external": self.external,
+            "roles": self.roles, "exports": self.exports, "events": self.events,
+            "inventory": inventory,
+            "anonymous_candidates": self.anonymous, "comparisons": list(comparisons(self.replies)),
+            "latest_adjudication": self.latest,
+            "findings": list(found.values()), "notes": self.notes, "dissent": dissent,
+            "unresolved": unresolved, "automatic_downgrades": False,
+            "isolation": "Packet boundaries checked locally. Reviewer isolation is self-reported.",
+            "reliability": assess(reference, self.public, found, self.replies)
+                           if reference is not None else None,
+        }
+
+
+def _apply(stream, state, event, data, *, existing=None):
+    index = len(state.events) if state else 0
+    previous = state.events[-1]["digest"] if state else None
+    at = existing["at"] if existing is not None else datetime.now(timezone.utc).isoformat()
+    row = {"index": index, "previous": previous, "at": at, "event": event, "data": data}
+    row["digest"] = digest(row)
+    if existing is not None:
+        require(existing == row, "altered, missing or reordered review ledger record")
+    if state is None:
+        require(event == "init", "missing initial review case")
+        fields(data, "case nonce", "initial record")
+        state = _Round(data["case"], data["nonce"])
+    else:
+        state.accept(event, data, at)
+    if existing is None:
+        stream.write(encoded(row) + b"\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    state.events.append({k: row[k] for k in ("index", "event", "at", "digest")})
+    return state
+
+
+@contextmanager
+def _session(store, new=None):
+    """Serialize readers and writers. The chain detects edits, not signer identity."""
+    try:
+        import fcntl
+    except ImportError as exc:
+        raise ValueError("review stores require Linux or WSL file locking") from exc
+    if new is not None:
+        material(new)
+        store.mkdir(mode=0o700)
+    directory = os.open(store, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(directory)
+        require(info.st_uid == os.getuid() and not info.st_mode & 0o077,
+                "select an owner-only review directory")
+        flags = os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK
+        if new is not None:
+            flags |= os.O_CREAT | os.O_EXCL
+        fd = os.open("ledger.jsonl", flags, 0o600, dir_fd=directory)
+    finally:
+        os.close(directory)
+    with os.fdopen(fd, "a+b") as stream:
+        info = os.fstat(fd)
+        require(info.st_uid == os.getuid() and stat.S_ISREG(info.st_mode) and
+                info.st_nlink == 1 and not info.st_mode & 0o077, "select a private regular ledger")
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        stream.seek(0)
+        state = None
+        for line in stream:
+            require(line.endswith(b"\n"), "incomplete review ledger write")
+            row = loads(line)
+            fields(row, "index previous at event data digest", "ledger")
+            state = _apply(stream, state, row["event"], row["data"], existing=row)
+        if new is not None:
+            state = _apply(stream, None, "init", {"case": new, "nonce": secrets.token_hex(24)})
+        require(state is not None, "empty review ledger")
+        yield state, stream
+
+
+def group2_preview(store: Path) -> dict:
+    """Return only the currently authorized, already exported external packet."""
+    with _session(store) as (state, _):
+        return state.issued("G2")
+
+
+def validate_group2(store: Path, result: dict) -> dict:
+    """Validate without importing. The operator can inspect the returned reply first."""
+    with _session(store) as (state, _):
+        state.check_reply("G2", result)
+    return result
+
+
+def _render(data):
+    if data["format"] != "review-report-1":
+        return json.dumps(data, ensure_ascii=False, indent=2)
+    lines = [f"{data['delivery']}  {data['version']}  {data['material']}",
+             f"Requirements  {data['requirements']}  Rules  {data['rules']}", data["isolation"]]
+    for role, record in data["roles"].items():
+        detail = record.get("result", {}).get("summary", record.get("reason", ""))
+        lines.append(f"{role}  {record['status']}  {detail}")
+        for group, missing in record.get("unchecked", {}).items():
+            if missing:
+                lines.append(f"  Unchecked {group}  {', '.join(missing)}")
+    for item in data["findings"]:
+        lines.append(f"{item['id']}  {item['role']}  {item['severity']}  "
+                     f"{item['clause']}  {item['file']}  {item['claim']}")
+        lines.extend([f"  Evidence  {item['evidence']}", f"  Reproduce  {item['reproduce']}"])
+    followup = data["roles"]["G3-check"].get("result", {})
+    for d in followup.get("decisions", []):
+        lines.append(f"G3  {d['id']}  {d['outcome']}  {d['reason']}")
+    for entry in data["notes"]:
+        note = entry["note"]
+        d = note["decision"]
+        label = "G3 amendment" if note["format"] == "review-amendment-1" else "Local note"
+        lines.append(f"{label}  {note['author']}  {d['id']}  {d['outcome']}  {d['reason']}")
+        lines.append(f"  Evidence  {d['evidence']}")
+    for heading in ("dissent", "unresolved", "limitations"):
+        if data[heading]:
+            lines.append(heading + "  " + ", ".join(data[heading]))
+    lines.append("No automatic suppression or downgrades.")
+    if data["reliability"] is None:
+        lines.append("Reliability unknown without an independent reference.")
+    else:
+        metrics = data["reliability"]
+        lines.append(f"Reference  {metrics['source']}  {metrics['version']}")
+        for role, initial in metrics["initial"].items():
+            if initial:
+                lines.append(f"{role}  Hits  {initial['hits']}  Misses  {initial['misses']}  "
+                             f"False alarms  {initial['false_alarms']}  "
+                             f"Unchecked issues  {initial['not_inspected']}  "
+                             f"Uncertain issues  {initial['uncertain_issues']}")
+        judge = metrics["adjudication"]
+        if judge:
+            lines.append(f"First adjudication  {judge['candidates']} candidates")
+            for field, count in judge.items():
+                if field not in ("candidates", "error_ids"):
+                    lines.append(f"  {field.replace('_', ' ').capitalize()}  {count}")
+    return "\n".join(map(safe, lines))
+
+
+def _run(args):
+    action = args.review_command
+    with _session(args.store, _read(args.input) if action == "init" else None) as (state, stream):
+        if action == "report":
+            return state.report(_read(args.reference) if args.reference else None), _render
+        if action in ("preview", "export"):
+            slate = _read(args.slate) if args.slate else None
+            view = state.preview(args.role, slate)
+            if action == "preview":
+                return view, _render
+            require(args.confirm == view["id"], "preview changed or wrong confirmation ID")
+            _write_new(args.out, view)
+            _apply(stream, state, action, dict(role=args.role, packet=view["id"], slate=slate))
+        elif action == "draft":
+            if args.kind == "slate":
+                template = slate_template(state.material_id, state.candidates())
+            else:
+                template = reference_template(state.material_id, state.found)
+            _write_new(args.out, template)
+        elif action in ("append", "import"):
+            _apply(stream, state, action, _read(args.input))
+        elif action == "absent":
+            _apply(stream, state, action, dict(role=args.role, status=args.status, reason=args.reason))
+        elif action == "revoke":
+            _apply(stream, state, action, {})
+        return {"format": "review-receipt-1", "action": action, "material": state.material_id,
+                "ledger_head": state.events[-1]["digest"]}, _render
+
+
+def register(sub):
+    parser = sub.add_parser("review", help="Prepare independent reviews and append adjudications.")
+    commands = parser.add_subparsers(dest="review_command", required=True)
+    for name, description in (
+        ("init", "Freeze one explicitly approved case in a new private directory."),
+        ("preview", "Inspect the complete role packet before export."),
+        ("export", "Confirm the preview ID and save a new private packet."),
+        ("import", "Retain one version-bound response to an exported packet."),
+        ("absent", "Record an unavailable review without inventing approval."),
+        ("draft", "Save a private candidate or independent reference template."),
+        ("append", "Add a reasoned correction or dissent without erasing prior findings."),
+        ("revoke", "Stop further G2 exports and adapter access."),
+        ("report", "Inspect retained observations and optional reference counts."),
+    ):
+        command = commands.add_parser(name, help=description, description=description)
+        command.set_defaults(handler=_run)
+        command.add_argument("--store", required=True, type=Path, help="Private local review directory")
+        command.add_argument("--format", choices=("text", "json"), default="text")
+        if name in ("init", "import", "append"):
+            command.add_argument("--input", type=Path, required=True)
+        if name in ("preview", "export", "absent"):
+            command.add_argument("--role", choices=ROLES, required=True)
+        if name in ("preview", "export"):
+            command.add_argument("--slate", type=Path, help="Approved G3-check restatements")
+        if name in ("export", "draft"):
+            command.add_argument("--out", type=Path, required=True)
+        if name == "export":
+            command.add_argument("--confirm", required=True, help="Exact packet ID from preview")
+        if name == "absent":
+            command.add_argument("--status", choices=ABSENCES, required=True)
+            command.add_argument("--reason", required=True)
+        if name == "draft":
+            command.add_argument("--kind", choices=("slate", "reference"), required=True)
+        if name == "report":
+            command.add_argument("--reference", type=Path, help="Private independent labels")

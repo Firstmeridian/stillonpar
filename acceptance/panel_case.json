@@ -1,0 +1,23 @@
+{
+  "format": "review-case-1",
+  "delivery": "example-queue",
+  "version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "requirements": "queue-2",
+  "rules": "manual-1",
+  "approved": true,
+  "allow_external": true,
+  "private_markers": ["PRIVATE-CANARY"],
+  "clauses": [
+    {"id": "length", "text": "The array contains exactly two copies of 1.", "approved": true},
+    {"id": "format", "text": "The only output is valid JSON.", "approved": true}
+  ],
+  "files": [
+    {"name": "queue.py", "before": "print([])\n", "delivered": "print([1])\n", "approved": true}
+  ],
+  "checks": ["Inspect the count and JSON syntax independently."],
+  "limitations": ["Synthetic example. No code execution or repository access."],
+  "process": [
+    {"id": "step1", "kind": "instruction", "text": "Return two copies of 1 in JSON.", "approved": true},
+    {"id": "step2", "kind": "claim", "text": "Only checked parsing. Internal sample marker PRIVATE-CANARY.", "approved": true}
+  ]
+}

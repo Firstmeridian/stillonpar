@@ -1,0 +1,124 @@
+# Independent reviews and adjudication
+
+[简体中文](panel_ZH.md) · [Evidence](evidence.md) · [Audit](usage.md) · [Research controls](research/validation.md)
+
+Use `stillonpar review` to freeze one delivery and its effective requirements, collect independent observations, then challenge the findings. The offline commands create local JSON files. They never run the reviewed code, replay transcript commands, contact providers, change a delivery or reduce its priority.
+
+## Reproduce a complete example
+
+From an installed environment at the project root, use an empty private directory outside the checkout.
+
+```sh
+work="$(mktemp -d)"
+python3 acceptance/panel_demo.py "$work/run" > "$work/report.json"
+stillonpar review report --store "$work/run/store" --reference "$work/run/ref.json"
+```
+
+The [demo](../acceptance/panel_demo.py) supplies fictional replies. It auto-confirms only its bundled [synthetic case](../acceptance/panel_case.json). One real issue in that example is a missing duplicate. An external reviewer also incorrectly objects to an array being valid JSON. Group 3 mistakenly dismisses the serious count error. The maintainer challenges it and Group 3 reverses its decision. The report retains both original findings, both dismissals, the challenge and the correction. Check `dissent`, `reliability.initial.G2.false_alarms` and `reliability.adjudication.serious_dismissals`. Each has one item or a count of one. This exercise validates bookkeeping. It gives no estimate of human or agent accuracy.
+
+## Select the evidence
+
+Make a new `review-case-1` JSON file using the sample as a template. The operator controls the files and service permissions. Keep the original session, private snapshots and hidden reference answers outside the case. Work only on authorized local copies. Check confidentiality and redistribution rights for code, criteria, paths, check descriptions and comments before approving them. Start with `allow_external` set to `false` unless a separate G2 transfer is authorized.
+
+| Field | Meaning |
+|---|---|
+| `delivery`, `version` | Public alias and full 40/64-character lowercase Git object ID or `sha256:` snapshot ID. For a historical review, use an exact D from `stillonpar versions` and match it to the audited case. Preserve a missing D as unknown. |
+| `requirements`, `rules` | Version aliases for the effective requirements and decision rubric. Aliases use ASCII letters or digits first and may also contain dot, hyphen and underscore, up to 96 characters. |
+| `approved`, `clauses` | Set the case and each selected clause to explicit JSON `true` only after checking the wording. Give each effective clause an `id` and sanitized `text`. Reflect revisions and withdrawals. Never substitute an agent summary for user approval. |
+| `files` | Explicit `name` relative to the project, `before` and `delivered` text plus `approved`. Use null for an unavailable side and explain deletion, addition or missing evidence under `limitations`. No path is dereferenced. Include only reviewed excerpts, with stable aliases. |
+| `checks`, `limitations` | Arrays of public strings describing permitted checks, omitted clauses, missing context, environment differences and redactions. A check description provides no execution permission. |
+| `process` | Internal-only, manually selected excerpts, each with an alias `id`, `kind` (`instruction`, `tool`, `claim`, `correction` or `context`), `text` and explicit `approved`. Use an empty array when unavailable and record G1A as absent. |
+| `private_markers` | Optional list of distinctive synthetic exclusion strings kept in the local store. Case-insensitive matches block the common material, candidate restatements and blind replies. Record a contaminated review as an error and investigate. Never enter a real credential. |
+
+The delivery ID is supplied by the operator. The packet binds the declared version and the actual sanitized content. It cannot establish that a submitted excerpt came from that version. First verify the original file and keep a private source map. A changed clause, file, permission, rule or redaction requires a new round. Retain the old round for comparison.
+
+## Collect the first four responses separately
+
+| Slot | Allowed view | Required observations |
+|---|---|---|
+| G1A | Approved process excerpts and common material, internal only | Trace claims, instructions, tools and corrections. In `process_checks` cite inspected event IDs, status and reason for each inspected clause. Use `supported`, `contradicted`, `conflict` or `uncovered`. |
+| G1B | Common material only, internal blind review | Inspect the starting state and delivery against the effective clauses. |
+| G2 | Identical common material, external blind review | Record independent findings and the actual scope inspected. This is the only external handoff. |
+| G3 | Common material only, initial interpretation | Before seeing any opinions, fill `understanding` with an independent interpretation and an observation per inspected clause. Preserve any additional findings. |
+
+Keep the store, operator report, other responses, answer keys, future fixes and original repository out of all reviewer environments. Give each initial reviewer a separate session with access to only its packet. Use a separate permission boundary and check files, network, memory, tools and inherited instructions. A new process alone cannot establish blindness. If access cannot be restricted, keep the packet local and use manual review or record absence.
+
+```sh
+store="$work/review"
+stillonpar review init --store "$store" --input "$work/case.json"
+stillonpar review preview --store "$store" --role G1B --format json
+# Inspect every field, then paste the ID printed by this exact preview.
+stillonpar review export --store "$store" --role G1B --confirm "$ID" --out "$work/G1B.json"
+```
+
+Repeat preview and export for the other authorized slots. Export writes a new owner-only file. It sends nothing. Use a private local filesystem with owner permissions and locking, for example the Linux home filesystem under WSL. Keep G1A entirely internal. The external G2 packet includes the effective requirements, approved code and visible limitations. Never send the directory containing it.
+
+The reviewer returns only the packet's `response` object as a separate JSON file. Keep `format`, `packet` and `role` unchanged. Supply a unique session alias, provider, declared model and tools. Use `unknown` for unavailable model or tool information. Report `isolated`, `shared` or `unknown` separately for context, permissions, model and tools. Reused initial session aliases and admitted shared blind contexts are rejected. Matching model or tool labels are surfaced under `comparisons`. Different labels cannot prove independence. Packet checks enforce local ordering and inventory only.
+
+Set `status` to `complete` only for the entire inventory. For `partial`, remove uninspected names from `inspected` and corresponding per-clause rows. Give a nonempty `summary`. Each finding needs a listed clause and file, severity (`low`, `medium`, `high` or `critical`), claim, evidence and reproduction instructions. For example, the following is one item of `findings`.
+
+```json
+{"clause":"length","file":"queue.py","severity":"high","claim":"Second copy missing","evidence":"Array has length one","reproduce":"Count elements in the emitted array"}
+```
+
+```sh
+stillonpar review import --store "$store" --input "$work/G1B-result.json"
+# Use only when that role cannot respond.
+stillonpar review absent --store "$store" --role G2 --status declined --reason "No authorized transfer"
+stillonpar review report --store "$store" --format json
+```
+
+Each slot accepts one original response or one explicit absence. Choose `absent`, `declined`, `timeout`, `error` or `unparseable`. Malformed input fails validation. Record its status separately. Unfilled slots show `missing`. None of these statuses establishes approval. Use a new round for retries. The operator may inspect the private report at any stage.
+
+## Challenge the findings
+
+Collect G1A, G1B and G2 responses or explicit absences and a complete G3 interpretation first. If there are no initial candidates, leave the follow-up unavailable and explain why. Keep G3's own initial findings separate. Process-only observations stay in G1A's process checks, outside the code-based candidate list.
+
+```sh
+stillonpar review draft --store "$store" --kind slate --out "$work/slate.json"
+# Edit the private draft, then inspect the G3 follow-up.
+stillonpar review preview --store "$store" --role G3-check --slate "$work/slate.json"
+stillonpar review export --store "$store" --role G3-check --slate "$work/slate.json" \
+  --confirm "$FOLLOWUP_ID" --out "$work/G3-check.json"
+stillonpar review import --store "$store" --input "$work/G3-check-result.json"
+```
+
+The draft starts with opaque IDs and blank fields. Match the IDs in the local report. Restate every candidate neutrally in `claim`, `evidence` and `reproduce`. Include available counterexamples in `counterevidence` as a list of strings. Remove role names, private quotations and identifying metadata. Review the semantics against the original, then set each `approved` to true. Inability to sanitize even one item keeps this slate blocked. The follow-up inherits clause, file and severity from each original. Export freezes the restatements. Use only G3's existing prepared session.
+
+Return one decision per candidate. Use `confirm` with severity, `dismiss`, `duplicate` with a `duplicate_of` link to a confirmed candidate on the same clause, `request` for more evidence or `conflict` for incompatible rules. Give reasons and cite evidence. Dismissals and severity reductions, including reductions through duplicate links, require explicit counterevidence. Use null for inapplicable severity and duplicate links. Requests and conflicts may leave evidence empty. Vote counts have no effect.
+
+Append later checks, objections and corrections separately. The demo writes a complete `appeal.json` example. Replace the material digest and candidate ID with the values from your own report.
+
+```json
+{"format":"review-note-1","author":"owner","material":"sha256:REPLACE","decision":{"id":"REPLACE","outcome":"confirm","severity":"high","reason":"The current clause overrides the earlier draft","evidence":"Two required, one returned","counterevidence":["Earlier draft used one"],"duplicate_of":null}}
+```
+
+```sh
+stillonpar review append --store "$store" --input "$work/appeal.json"
+stillonpar review report --store "$store" --format json
+stillonpar review revoke --store "$store"
+```
+
+For a correction by G3, use the same append command with a `review-amendment-1` object. Copy the local note structure, change the format and set `author` to the prepared session alias. Add `packet` from the first G3-check response and `supersedes` from the digest in `latest_adjudication` for that candidate. The demo writes `G3-correction.json`. Ordinary notes cannot change this explicitly linked G3 record. The first adjudication remains the basis of reliability counts.
+
+Appended decisions below the highest prior severity require counterevidence. Local duplicate notes require an undisputed confirmation for the linked finding. A later challenge to the target also reopens its duplicates for review. A dismissal never erases a finding. `dissent` retains incompatible dispositions and `unresolved` includes contested, undecided and deferred items. Use revocation only while sharing is active. Revocation blocks future G2 issuance and adapter validation. It preserves local reports and cannot recall copies already transferred.
+
+## Evaluate reliability
+
+Keep independent labels away from all reviewers. Freeze expected defects and clean controls before inspecting reviewer conclusions. Match incoming candidates to that reference with an independent assessor. To prepare the local evaluation file, run the following commands around the manual labeling step.
+
+```sh
+stillonpar review draft --store "$store" --kind reference --out "$work/ref.json"
+# Complete the reference file privately.
+stillonpar review report --store "$store" --reference "$work/ref.json" --format json
+```
+
+Replace the draft's `version` and `source` and attest `independent: true` only when justified. Supply `issues` with ID, clause, file, severity and evidence, and `clean` with clause, file and evidence. Each candidate label links `id` to `match`, an issue ID, `false_alarm` or `unknown`, and a `basis`. See the generated `run/ref.json`. Without a reference, reliability remains null.
+
+Initial hits and misses count distinct known issues within the inspected clause and file inventory. Uninspected issues and uncertain matches remain separate. False alarms count candidate records. Clean controls count clause-file pairs. Adjudication counts candidate-level mistaken dismissals, serious dismissals (high/critical), false confirmations, severity reductions relative to the reference, incorrect duplicates and unresolved decisions. A mistaken duplicate that hides a known issue also counts as a dismissal. Counts can overlap. Unlabeled records remain visible. Human corrections leave the first judgment measurable. No overall score is calculated.
+
+## Storage and limits
+
+The owner-only `ledger.jsonl` retains the case, event times, receipts, submitted replies, frozen slate and appended notes. Each record includes its predecessor digest. Save the latest `ledger_head` separately to detect a truncated suffix. Digests check content consistency. They provide no signer authentication or protection against a writer replacing the entire history. Protect or remove the store, exports and backups according to your retention policy. Losing evidence can prevent re-verification.
+
+The program rejects unknown fields and some private paths, credentials and transcript fragments. Text screening cannot guarantee redaction, preserve paraphrase meaning or verify isolation. Only the reviewed G2 packet is intended for external transfer. Reports, raw replies and drafts remain private. `stillonpar.panel.group2_preview(store)` and `validate_group2(store, result)` allow an optional adapter to reuse the confirmed packet and validate a response locally before manual import. Live provider behavior requires separate evidence.

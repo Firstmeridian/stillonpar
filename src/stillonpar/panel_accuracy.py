@@ -1,0 +1,140 @@
+"""Score fixed first reviews and adjudication against a separate local reference."""
+
+from .panel_material import INITIAL, SEVERITY, digest, fields, items, require, slug, text
+
+
+def reference_template(material_id, found):
+    return {
+        "format": "review-reference-1", "material": material_id,
+        "version": "", "independent": False, "source": "",
+        "issues": [], "clean": [],
+        "labels": [{"id": ident, "match": "unknown", "basis": ""} for ident in found],
+    }
+
+
+def _pair(row):
+    return row["clause"], row["file"]
+
+
+def _reference(oracle, material, found):
+    fields(oracle, "format material version independent source issues clean labels", "reference")
+    require(oracle["format"] == "review-reference-1" and oracle["material"] == digest(material),
+            "wrong reference material or format")
+    require(oracle["independent"] is True, "reference independence must be explicitly attested")
+    text(oracle["version"], "reference version")
+    text(oracle["source"], "reference source")
+    clauses = [c["id"] for c in material["clauses"]]
+    names = [f["name"] for f in material["files"]]
+    issues, clean, matches = {}, set(), {}
+    for key in ("issues", "clean"):
+        for row in items(oracle[key], key):
+            fields(row, "clause file evidence" + (" id severity" if key == "issues" else ""),
+                   "reference item")
+            require(row["clause"] in clauses and row["file"] in names,
+                    "reference outside material scope")
+            text(row["evidence"], "reference evidence")
+            if key == "issues":
+                ident = slug(row["id"], "issue")
+                require(ident not in issues and ident not in ("false_alarm", "unknown")
+                        and row["severity"] in SEVERITY, "invalid issue ID or severity")
+                issues[ident] = row
+            else:
+                pair = _pair(row)
+                require(pair not in clean and all(pair != _pair(i) for i in issues.values()),
+                        "conflicting or repeated clean reference")
+                clean.add(pair)
+    require(issues or clean, "an empty reference cannot measure reliability")
+    for label in items(oracle["labels"], "labels"):
+        fields(label, "id match basis", "reference label")
+        ident = slug(label["id"], "candidate")
+        require(ident in found and ident not in matches, "unknown or repeated reference candidate")
+        text(label["basis"], "reference basis")
+        match = slug(label["match"], "match")
+        require(match in ("unknown", "false_alarm") or
+                (match in issues and _pair(issues[match]) == _pair(found[ident])),
+                "reference match outside finding scope")
+        require(not (match == "unknown" and _pair(found[ident]) in clean),
+                "resolve labels in known clean controls")
+        matches[ident] = match
+    require(matches.keys() == found.keys(), "reference needs one label per finding")
+    return issues, clean, matches
+
+
+def _initial(role, result, found, issues, clean, matches):
+    if not result:
+        return None
+    inspected = result["inspected"]
+
+    def covered(pair):
+        return pair[0] in inspected["clauses"] and pair[1] in inspected["files"]
+
+    relevant = {ident: _pair(f) for ident, f in found.items() if f["role"] == role}
+    hits = {matches[ident] for ident in relevant if matches[ident] in issues}
+    unknown = [p for ident, p in relevant.items() if matches[ident] == "unknown"]
+    inspected_issues = {ident for ident, issue in issues.items() if covered(_pair(issue))}
+    unsure = {ident for ident in inspected_issues - hits if _pair(issues[ident]) in unknown}
+    inspected_clean = {p for p in clean if covered(p)}
+    return {
+        "hits": len(hits), "misses": len(inspected_issues - hits - unsure),
+        "uncertain_issues": len(unsure), "not_inspected": len(issues) - len(inspected_issues),
+        "false_alarms": sum(matches[ident] == "false_alarm" for ident in relevant),
+        "unlabeled": len(unknown), "clean_inspected": len(inspected_clean),
+        "clean_with_alert": len(inspected_clean.intersection(relevant.values())),
+        "clean_not_inspected": len(clean - inspected_clean),
+    }
+
+
+def _judge(result, issues, matches):
+    if not result:
+        return None
+    counts = dict(mistaken_dismissals=0, serious_dismissals=0, false_confirmations=0,
+                  severity_reductions=0, mistaken_duplicates=0, unresolved=0, unlabeled=0)
+    errors = []
+    decisions = {d["id"]: d for d in result["decisions"]}
+    for ident, row in decisions.items():
+        verdict, match = row["outcome"], matches[ident]
+        if verdict in ("request", "conflict"):
+            counts["unresolved"] += 1
+        if match == "unknown":
+            counts["unlabeled"] += 1
+            continue
+        if verdict in ("request", "conflict"):
+            continue
+        issue = issues.get(match)
+        severity = row["severity"]
+        if verdict == "duplicate":
+            other = row["duplicate_of"]
+            if matches[other] == "unknown":
+                counts["unresolved"] += 1
+                continue
+            if not issue or match != matches[other]:
+                counts["mistaken_duplicates"] += 1
+                errors.append(ident)
+                if not issue:
+                    continue
+                verdict = "dismiss"
+            else:
+                severity = decisions[other]["severity"]
+        if verdict == "dismiss":
+            if issue:
+                counts["mistaken_dismissals"] += 1
+                counts["serious_dismissals"] += issue["severity"] in ("high", "critical")
+                errors.append(ident)
+        elif not issue:
+            counts["false_confirmations"] += 1
+            errors.append(ident)
+        elif SEVERITY.index(severity) < SEVERITY.index(issue["severity"]):
+            counts["severity_reductions"] += 1
+            errors.append(ident)
+    return {**counts, "candidates": len(decisions), "error_ids": sorted(set(errors))}
+
+
+def assess(oracle, material, found, replies):
+    issues, clean, matches = _reference(oracle, material, found)
+    return {
+        "reference": digest(oracle), "source": oracle["source"], "version": oracle["version"],
+        "issues": len(issues), "clean": len(clean), "independence": "declared",
+        "initial": {role: _initial(role, replies.get(role), found, issues, clean, matches)
+                    for role in INITIAL},
+        "adjudication": _judge(replies.get("G3-check"), issues, matches),
+    }

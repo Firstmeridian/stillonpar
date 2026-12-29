@@ -4,7 +4,7 @@
 
 StillOnPar is a tool for continuous evaluation and retrospective auditing of AI coding agents.
 
-[简体中文](README_ZH.md) · [Usage](docs/usage.md) · [Development](docs/index.md) · [WSL](docs/implementation/wsl.md) · [Changes](CHANGELOG.md)
+[简体中文](README_ZH.md) · [Usage](docs/usage.md) · [Review](docs/panel.md) · [Development](docs/index.md) · [WSL](docs/implementation/wsl.md) · [Changes](CHANGELOG.md)
 
 **Offline audit preview · 0.1.0.dev0 · Unreleased**
 

@@ -33,3 +33,7 @@ Exclude unavailable responses, late evidence, lossy numbers and ambiguous snapsh
 ### T05 · Fixed trials
 
 [Probe](docs/probe.md) imports and regrades worker, reviewer and judge attempts. Freeze a baseline and compare matched periods. The opt-in Codex adapter remains experimental.
+
+### T06 · Reviews
+
+[Collect independent reviews](docs/panel.md), preview restricted packets, append disputes and measure reviewer errors against separate references.

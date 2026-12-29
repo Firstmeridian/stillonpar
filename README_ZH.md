@@ -13,6 +13,7 @@ T01 已能从明确标注的证据生成离线报告。首个支持对象是 Cod
 ```sh
 python3 -m pip install .
 stillonpar audit --input acceptance/synthetic/evidence.json
+stillonpar history --index acceptance/synthetic/codex/index.json
 ```
 
 ## 哪些工作需要回头检查？

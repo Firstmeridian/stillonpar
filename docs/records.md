@@ -13,7 +13,7 @@ The public repository `Firstmeridian/stillonpar` started on `main` with only the
 | Name and scope | Accepted | Follow [ADR-0001](decisions/0001-name.md). |
 | Acceptance data | Checked | Use the [four synthetic Git cases](../acceptance/README.md) as product test inputs. |
 | T01 · Offline audit | Verified offline | Compare D and N independently from supplied JSON evidence. |
-| T02 · Codex import | Pending | After T01 passes, verify event order, gaps and duplicate handling in synthetic exports. |
+| T02 · Codex import | Verified offline | Inspect saved Codex pages and select declared deliveries by local date. |
 | T03 · Git reconstruction | Pending | After T02 passes, verify version mappings, missing deliveries and read-only access to sources. |
 | T04 · Historical review | Pending | After T03 passes, exercise the full report on repositories in two programming languages and rerun all offline checks. |
 | T05–T07 | Planned, outside this goal | Leave active probes, external review and release evaluation for later work under the [plan](implementation/plan.md). |
@@ -64,3 +64,9 @@ Keep the English and Chinese logs aligned. Preserve the first failing result and
 The first four CLI tests failed because the product had no entry point. An empty active set also lacked a gap reason. Added the installed command, strict checks and explicit unknowns. All 13 tests passed in a new environment. An isolated run without external commands matched all four pairs of verdicts. No real sessions or provider calls. Next, exercise the page importer.
 
 `python3 tools/verify.py` · `src` `67274f07b4ab025ae24fab4f54191a73881538df` · `tests` `898569d52549d00f320afb137b309318e17c7e4f`
+
+### T02 · 2026-12-30
+
+Initial imports lacked the history module and command. A further test caught unknown items without IDs. With the importer and window selection in place all 28 tests passed. Covered repeated and incomplete pages, revisions, interrupted work, later edits and cross-thread time windows. The supported format is the bundled saved page envelope. No live App Server or private sessions were used. Next, verify read-only Git resolution.
+
+`python3 tools/verify.py` · `src` `6f304c8707c1f4c900c2e6d179f5e2d4376b2407` · `tests` `556c2ed55c832e81b6c4f071a7ecfaf74e746229`

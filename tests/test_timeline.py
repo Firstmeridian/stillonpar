@@ -1,0 +1,79 @@
+import json
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+
+from test_command import ROOT, invoke
+
+
+class TimelineTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        for folder in ("first", "second"):
+            shutil.copytree(ROOT / "acceptance/synthetic/codex", self.root / folder)
+        index = self.root / "second/index.json"
+        data = json.loads(index.read_text())
+        for page in data["pages"]:
+            self.thread = page["params"]["threadId"]
+            page["params"]["threadId"] = "rework"
+        index.write_text(json.dumps(data))
+        self.old = json.loads((self.root / "first/page-2.json").read_text())["data"][0]["id"]
+        self.latest = json.loads((self.root / "first/page-1.json").read_text())["data"][0]["id"]
+        turns = [{"id": "ask", "thread": self.thread, "turn": self.old},
+                 {"id": "send", "thread": self.thread, "turn": self.latest}]
+        more = turns + [{"id": "again", "thread": "rework", "turn": self.latest}]
+        self.entries = [
+            dict(task="export", id="one", turns=turns, source="send", kind="delivery",
+                 at="2026-12-29T00:01:10+08:00"),
+            dict(task="export", id="two", turns=more, source="again", kind="delivery",
+                 at="2026-12-30T00:00:00+08:00"),
+            dict(task="other", id="near", turns=turns, source="send", kind="candidate",
+                 at="2026-12-29T00:02:00+08:00"),
+        ]
+
+    def history(self, *args, fmt="json"):
+        (self.root / "links.json").write_text(json.dumps({"format": "review-1", "entries": self.entries}))
+        return invoke(self.root, "history", "--index", "first/index.json", "--index",
+                      "second/index.json", "--index", "first/index.json",
+                      "--links", "links.json", "--format", fmt, *args)
+
+    def test_window_is_half_open_on_explicit_delivery_in_local_time(self):
+        cmd = ("--since", "2026-12-29", "--until", "2026-12-30")
+        local = self.history(*cmd, "--timezone", "Asia/Taipei")
+        self.assertEqual(local.returncode, 0, local.stderr)
+        data = json.loads(local.stdout)
+        self.assertEqual([v["id"] for v in data["links"]], ["one"])
+        self.assertEqual([v["id"] for v in data["candidates"]], ["near"])
+        self.assertEqual(data["links"][0]["related"], ["two"])
+        self.assertEqual(len(data["turns"]), 4)
+        self.assertNotIn("python3 -m", local.stdout)
+        utc = json.loads(self.history(*cmd).stdout)
+        self.assertEqual([v["id"] for v in utc["links"]], ["two"])
+        self.assertEqual(len(utc["links"][0]["turns"]), 3)
+
+    def test_invalid_dates_and_ambiguous_inputs(self):
+        for args in [("--since", "yesterday"), ("--timezone", "no-such-zone"),
+                     ("--since", "2026-12-30", "--until", "2026-12-30")]:
+            self.assertEqual(self.history(*args).returncode, 2)
+        self.entries[0]["at"] = "2026-12-29T00:01:10"
+        self.assertEqual(self.history().returncode, 2)
+
+    def test_no_guessing_and_display_opt_in(self):
+        bare = invoke(self.root, "history", "--index", "first/index.json", "--format", "json")
+        self.assertEqual(json.loads(bare.stdout)["links"], [])
+        view = self.history("--include-text", fmt="text")
+        self.assertIn("python3 -m unittest", view.stdout)
+        self.assertIn("exit=0", view.stdout)
+        self.assertIn("fileChange", view.stdout)
+        self.assertIn("delivery", view.stdout)
+        self.assertIn("edit after command", view.stdout)
+        self.assertNotIn("test_export", self.history(fmt="text").stdout)
+
+    def test_unresolved_links_are_distinct_from_completed_or_cancelled(self):
+        self.entries[0]["turns"][0]["turn"] = "missing"
+        result = json.loads(self.history().stdout)
+        self.assertTrue(result["links"][0]["gaps"])
+        self.assertIsNone(result["links"][0]["turns"][0]["revision"])

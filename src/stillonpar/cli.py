@@ -5,11 +5,20 @@ from pathlib import Path
 import sys
 
 from .evaluate import evaluate, loads
+from .timeline import render_timeline, timeline
 from .report import render, report, safe
 
 
 def output_format(parser):
     parser.add_argument("--format", choices=("text", "json"), default="text")
+
+
+def history_options(command, *, required):
+    command.add_argument("--index", type=Path, action="append", required=required,
+                         help="Saved Codex page index. Repeat for multiple threads.")
+    command.add_argument("--since", metavar="YYYY-MM-DD", help="First included delivery date")
+    command.add_argument("--until", metavar="YYYY-MM-DD", help="First excluded delivery date")
+    command.add_argument("--timezone", default="UTC", help="IANA name, default UTC")
 
 
 def parser():
@@ -18,10 +27,18 @@ def parser():
     audit = sub.add_parser("audit", help="Compare delivered and current observations.")
     audit.add_argument("--input", type=Path, required=True, help="Explicit JSON evidence file")
     output_format(audit)
+    history = sub.add_parser("history", help="Inspect selected Codex pages and gaps.")
+    history_options(history, required=True)
+    history.add_argument("--links", type=Path, help="review-1 file with dated declarations")
+    history.add_argument("--include-text", action="store_true",
+                         help="Display texts and commands from already sanitized fixtures.")
+    output_format(history)
     return root
 
 
 def run(args):
+    if args.command == "history":
+        return timeline(args), render_timeline
     data = loads(args.input.read_text(encoding="utf-8"))
     result = report(evaluate(data))
     return result, render

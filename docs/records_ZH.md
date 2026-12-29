@@ -132,3 +132,7 @@ S00 集成 `python3 tools/verify.py` · 72 项通过、16 对文档、四个隔�
 ### T06 · 集成 · 2026-12-29 UTC
 
 `bf7ed68` 的 [Actions 52624489411](https://github.com/Firstmeridian/stillonpar/actions/runs/52624489411) 五项均通过。[适配测试](../tests/test_integrations.py)在添加命令前先失败，真实 Copilot 最低额度及本地 Skill 试验又触发两项失败。随后 wheel 通过 141 项测试、21 对文档和四个隔离案例。源码 `7112c0cb5164874ad60fc641100b812e403daa53`，测试 `e235c1f26a507aa8e7035ae4d6fc5b21257d6dcb`。真机在网络限制下运行 `python3 -I tools/codex_trial.py --run`，Codex 本地发现 Skill 成功。真实 [Copilot](integrations_ZH.md) 已验证版本及参数至认证边界。没有向服务商交接或产生费用。
+
+### S02 · 独立对照
+
+八项新增测试的 15 处断言复现了时间、覆盖、建议和来源归属问题。指定版本与完整视图须来自同一次记录。未标时间的条目受最后已知结束时间约束，保留事件时间精度并核对起止来源。用脱敏后的原值生成建议，排除常见敏感字段后缀。现场工具计入不完整条目。独立重放保留了正确对照的通过结果，拒绝未来指令，对较晚回复报告 D 未知、N 通过。`python3 tools/verify.py` 通过 158 项测试、23 对文档及四个隔离案例。源码 `00d270cbec092b5a2509b52395469c65239b93a2`，测试 `ae4ad8a2abfb30fd7cc172cd5ef41378bc04ab04`。带网络限制的 API 和 Skill 试验仍得到 D 失败、N 通过。

@@ -6,6 +6,7 @@ import re
 from .evaluate import loads
 from .prepare_bindings import digest
 from .revisions import _git
+from .timeline import turn_end_ms
 
 
 def token(turn):
@@ -14,11 +15,9 @@ def token(turn):
 
 def candidate_time(turn):
     """Do not round the last known item down to the turn's whole second."""
-    end = turn["completed_at"]
-    if end is None:
+    end_ms = turn_end_ms(turn)
+    if end_ms is None:
         return None
-    times = [i.get("completed_at_ms") for i in turn["items"]]
-    end_ms = max([end * 1000] + [v for v in times if v is not None and v // 1000 == end])
     try:
         return datetime.fromtimestamp(end_ms / 1000, timezone.utc).isoformat()
     except (OverflowError, OSError, ValueError):
@@ -66,7 +65,7 @@ def commits(repo, at, gaps):
 
 # Suggestions are explicit opt-in. Never interpret free prose as a verified
 # claim, match a subexpression inside a nested array, or parse a decimal as int.
-_LITERAL = re.compile(r'(?<![\w.])"?([A-Za-z_][A-Za-z0-9_]*)"?\s*(?:==?|:|：)\s*')
+_LITERAL = re.compile(r'(?<![\w.-])"?([A-Za-z_][A-Za-z0-9_]*)"?\s*(?:==?|:|：)\s*')
 _SENSITIVE = re.compile(r"password|passwd|passcode|token|bearer|api[_-]?key|secret|credential|"
                         r"private[_-]?key|authorization", re.I)
 _WITHDRAW = re.compile(r'(?:\bwithdraw\b|撤回)\s*"?([A-Za-z_][A-Za-z0-9_]*)', re.I)

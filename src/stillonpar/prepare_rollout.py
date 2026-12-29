@@ -3,6 +3,7 @@
 Only explicit event_msg boundaries and messages count. ResponseItem copies can
 also contain injected context. They cannot serve as independent user requests.
 """
+from datetime import datetime, timedelta, timezone
 import hashlib
 import re
 import shlex
@@ -18,7 +19,22 @@ _SKIPPED = {"token_count", "agent_reasoning", "agent_reasoning_raw_content",
             "thread_settings_applied", "thread_goal_updated"}
 
 
-def _item(event, line):
+def _recorded_ms(record):
+    """Use the envelope as a conservative bound when the event has no exact time."""
+    if "timestamp" not in record:
+        return None
+    raw = record["timestamp"]
+    if not isinstance(raw, str):
+        raise ValueError
+    when = datetime.fromisoformat(raw)
+    if when.tzinfo is None:
+        raise ValueError
+    delta = when - datetime(1970, 1, 1, tzinfo=timezone.utc)
+    # Round up so a fractional millisecond cannot move evidence before a handoff.
+    return (delta + timedelta(microseconds=999)) // timedelta(milliseconds=1)
+
+
+def _item(event, line, recorded_ms):
     typed = event.get("type") == "item_completed"
     body = event.get("item") if typed else event
     if not isinstance(body, dict) or not isinstance(body.get("type"), str):
@@ -31,12 +47,14 @@ def _item(event, line):
     for key, raw in (("startedAtMs", "started_at_ms"), ("completedAtMs", "completed_at_ms")):
         if event.get(raw):  # Codex uses zero when an old completion time is unavailable.
             item[key] = event[raw]
+    if "completedAtMs" not in item and recorded_ms is not None:
+        item["completedAtMs"] = recorded_ms
     if body.get("truncated") or event.get("truncated"):
         item["truncated"] = True
     if kind == "userMessage":
         item["content"] = (body.get("content", []) if typed else
                            [{"type": "text", "text": body.get("message")}])
-        if any(body.get(k) for k in ("images", "file_ids", "local_images", "audio",
+        if any(body.get(k) for k in ("attachments", "images", "file_ids", "local_images", "audio",
                                      "audio_references", "local_audio")):
             item["truncated"] = True  # Attachments were intentionally not read.
     elif kind == "agentMessage":
@@ -59,7 +77,7 @@ def _item(event, line):
     return item
 
 
-def read_rollout(path, ordinal, gaps, include_text):
+def read_rollout(path, ordinal, gaps, text_mode):
     from .history import _identifier, _turn
 
     if not path.is_file() or path.is_symlink():
@@ -99,6 +117,9 @@ def read_rollout(path, ordinal, gaps, include_text):
                     gaps.append(f"{here} unverified source version")
                 meta = {"thread": _identifier(body.get("id")), "source": f"codex-rollout {version}",
                         "branch": None, "archived": False, "full_request": True}
+                if body.get("truncated") or record.get("truncated"):
+                    gaps.append(f"{here} incomplete session header")
+                    ambiguous = True
                 if body.get("history_base") or body.get("forked_from_id"):
                     gaps.append(f"{here} inherited history not reconstructed")
                     ambiguous = True
@@ -115,6 +136,14 @@ def read_rollout(path, ordinal, gaps, include_text):
             event = body.get("type")
             if not isinstance(event, str):
                 raise ValueError("invalid event type")
+            try:
+                recorded_ms = _recorded_ms(record)
+            except ValueError:
+                recorded_ms = None
+                gaps.append(f"{here} invalid event timestamp")
+                body = dict(body, truncated=True)
+            if record.get("truncated"):
+                body = dict(body, truncated=True)
             if event == "thread_rolled_back":
                 gaps.append(f"{here} rollback needs a resolved page export")
                 ambiguous = True
@@ -122,6 +151,9 @@ def read_rollout(path, ordinal, gaps, include_text):
                 current = {"id": _identifier(body.get("turn_id")), "itemsView": "full",
                            "items": [], "startedAt": body.get("started_at"), "sourceLine": line,
                            "status": "inProgress", "truncated": True}
+                if body.get("truncated") or body.get("thread_id", meta["thread"]) != meta["thread"]:
+                    gaps.append(f"{here} incomplete or mismatched turn start")
+                    current["mismatch"] = True
                 digest = hashlib.sha256(raw)
                 turns.append(current)
             elif event in _SKIPPED:
@@ -138,10 +170,12 @@ def read_rollout(path, ordinal, gaps, include_text):
                     current["status"] = ("interrupted" if event == "turn_aborted" else
                                          "failed" if body.get("error") else "completed")
                     current["completedAt"] = body.get("completed_at")
+                    if recorded_ms is not None:
+                        current["completedAtMs"] = recorded_ms
                     current["truncated"] = bool(current.get("mismatch") or body.get("truncated"))
                     current = None
                 else:
-                    current["items"].append(_item(body, line))
+                    current["items"].append(_item(body, line, recorded_ms))
 
     if not meta:
         raise ValueError("expected rollout session_meta")
@@ -153,5 +187,5 @@ def read_rollout(path, ordinal, gaps, include_text):
             turn["truncated"] = True
         location = {"index": ordinal, "page": 1, "turn": number, "line": turn["sourceLine"],
                     "page_truncated": False}
-        result.append(_turn(turn, location, meta, f"{where} turn {number}", gaps, include_text))
+        result.append(_turn(turn, location, meta, f"{where} turn {number}", gaps, text_mode))
     return result

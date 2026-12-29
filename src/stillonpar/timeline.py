@@ -4,7 +4,7 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .evaluate import loads
-from .history import load_histories
+from .history import full_sources, load_histories
 from .report import safe
 
 
@@ -47,9 +47,22 @@ def window(since=None, until=None, timezone="UTC"):
     return includes
 
 
-def _available(turn, item, cutoff):
+def turn_end_ms(turn):
+    """Bound untimed items by the same latest known end used for listing."""
+    end = turn["completed_at"]
+    if end is None:
+        return None
+    exact = turn.get("completed_at_ms")
+    if exact is not None:
+        return exact if exact // 1000 == end else None
+    times = (item.get(field) for item in turn["items"] for field in ("started_at_ms", "completed_at_ms"))
+    return max((v for v in times if v is not None and v // 1000 == end), default=end * 1000)
+
+
+def _available(turn, item, cutoff, end_ms):
     """An undated item is bounded by the end of its turn, never by its start."""
     start, end = turn["started_at"], turn["completed_at"]
+
     def milliseconds(name):
         ms, seconds = item.get(name + "_ms"), item.get(name)
         if seconds is None:
@@ -61,10 +74,13 @@ def _available(turn, item, cutoff):
     began, done = milliseconds("started_at"), milliseconds("completed_at")
     # Turn timestamps have second resolution. An item with a millisecond
     # timestamp may be in the last fractional second of that same turn.
-    bounds = [v for v in (None if start is None else start * 1000, began, done,
-                          None if end is None else end * 1000 + 999) if v is not None]
-    if done is None and end is not None:
-        done = end * 1000 + (999 if item.get("started_at_ms") is not None else 0)
+    upper = turn.get("completed_at_ms")
+    if upper is None and end is not None:
+        upper = end * 1000 + 999
+    if done is None:
+        done = upper if item.get("started_at_ms") is not None else end_ms
+    bounds = [v for v in (None if start is None else start * 1000, began, done, upper)
+              if v is not None]
     return done is not None and done / 1000 <= cutoff and bounds == sorted(bounds)
 
 
@@ -81,9 +97,10 @@ def bind(entry, by_turn):
             raise ValueError("duplicate turn alias")
         aliases.add(alias)
         key = label(ref.get("thread"), "thread"), label(ref.get("turn"), "turn")
+        version = label(ref["source_version"], "source version") if "source_version" in ref else None
         choices = [turn for turn in by_turn.get(key, ())
                    if all(k not in ref or ref[k] == turn[k] for k in ("branch", "revision"))
-                   and ("source_version" not in ref or ref["source_version"] in turn["sources"])]
+                   and (version is None or version in full_sources(turn))]
         found = choices[0] if len(choices) == 1 else None
         excluded = []
         if found and found["started_at"] is not None and found["started_at"] > cutoff:
@@ -104,8 +121,9 @@ def bind(entry, by_turn):
                 raise ValueError("list bound turns in chronological order")
             if when is not None:
                 previous_start = when
+            end_ms = turn_end_ms(found)
             for item in found["items"]:
-                if not _available(found, item, cutoff):
+                if not _available(found, item, cutoff, end_ms):
                     excluded.append(item["position"])
                     continue
                 if item["type"] == "commandExecution":

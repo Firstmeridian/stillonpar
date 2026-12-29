@@ -88,7 +88,9 @@ def trial(args, directory):
     start = time.perf_counter()
     history = load_histories(args.index)
     turns = history["turns"]
-    result.update(turns=len(turns), incomplete_turns=sum(not t["complete"] for t in turns),
+    incomplete = sum(not t["complete"] or any(not i["complete"] for i in t["items"])
+                     for t in turns)
+    result.update(turns=len(turns), incomplete_turns=incomplete,
                   sessions=len({(t["thread"], t["branch"]) for t in turns}),
                   history_gaps=len(history["gaps"]), deliveries=None, missing_D=None,
                   missing_N=None, missing_version_fraction=None, unknown_verdicts=None,

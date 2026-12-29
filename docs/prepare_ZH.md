@@ -17,7 +17,7 @@ stillonpar prepare list --index selected.jsonl --since 2026-12-29 --until 2026-1
   --timezone Asia/Taipei --contains export --format json
 ```
 
-结果列出会话和轮次标识、计数、命令位置和候选结束时间。仅在材料已脱敏时使用 `--include-text` 预览正文。文本筛选在本地执行，对可显示消息进行不区分大小写的匹配。候选日期按轮次结束时间筛选，并计入已知的最后毫秒。审计窗口只依据已声明的交付时间。选择范围时请纳入较早的指令。跨会话按时间顺序重复使用 `--turn TOKEN`，最后一个轮次指向交付来源。只有全部文件中所有轮次均属于同一范围时，才使用 `--all-turns`。标识绑定线程、分支、来源版本和轮次修订。材料变化后请重新列出。
+结果列出会话和轮次标识、计数、命令位置和候选结束时间。仅在材料已脱敏时使用 `--include-text` 预览正文。文本筛选在本地执行，对可显示消息进行不区分大小写的匹配。候选日期按轮次结束时间筛选，并计入已知的最后毫秒。审计窗口只依据已声明的交付时间。选择范围时请纳入较早的指令。跨会话按时间顺序重复使用 `--turn TOKEN`，最后一个轮次指向交付来源。只有全部文件中所有轮次均属于同一范围时，才使用 `--all-turns`。标识绑定线程、分支、来源版本和轮次修订。完整分页必须来自绑定的版本，不能用其他版本的完整副本补齐当前版本的部分记录。材料变化后请重新列出。
 
 提供 `--repo` 时，按提交时间与最新列出的结束时间或拟议交付时间之间的绝对距离排序，最多列出五条候选。搜索范围为从所选仓库 HEAD 可达的最多 5,000 个提交。时间差为负表示较早。其他分支、时钟偏差和未提交修改都可能使这一方法失效。候选不会自动绑定版本或证明作者身份。用 `--map B=...`、`--map T=...`、`--map D=...` 和 `--map N=...` 提供已核实的完整 ID。缺少证据的阶段请省略。`START..END` 区间仍属不确定。选择快照时，使用其 `sha256:...` 标识，并在每个需要解析版本的阶段重复提供 `--snapshot FILE`。
 
@@ -50,7 +50,7 @@ stillonpar prepare approve --index "$index" --repo "$repo" --input draft.json --
 
 审计自己的项目时，用选定证据替换生成的数据。草稿只代表候选。请将其中的 `at` 与实际交接时间核对，或用 `--at` 给出带时区偏移的时间。返工沿用同一 `--task`，每次交付使用不同的 `--id`。命令位置在每个已选轮次中从 1 开始。可用 `--test U2:2` 和 `--assertion` 标注自测。该记录与 T 的版本及独立验收观察值分开。
 
-* 未使用 `--rules` 或 `--suggest` 时，手工补齐占位条款。使用 `--suggest` 后，私有草稿可包含暂定的整数相等和有序 JSON 数组相等要求，例如 `size=1` 或 `tags=["a","a"]`。简单的 `withdraw size` 或 `撤回 size` 可结束一条对应的较早提议。含义不清、否定句、遮蔽文本或一句多项要求均需人工复核。即便多条建议看似正确也要检查遗漏。过滤不能保证移除所有敏感值。
+* 未使用 `--rules` 或 `--suggest` 时，手工补齐占位条款。使用 `--suggest` 后，私有草稿可包含暂定的整数相等和有序 JSON 数组相等要求，例如 `size=1` 或 `tags=["a","a"]`。自动生成的建议会保留数组值中的 Unicode 字符。带连字符的字段名请手工转录。简单的 `withdraw size` 或 `撤回 size` 可结束一条对应的较早提议。含义不清、否定句、遮蔽文本或一句多项要求均需人工复核。即便多条建议看似正确也要检查遗漏。过滤不能保证移除所有敏感值。
 * 每条要求包含 `id`、来源别名 `from`、按字面取值的字段名、检查方法和适用的期望值。可选的 `until` 必须指向更晚的指令。请添加遗漏要求并移除空占位条款。没有自动判据时，可用字段名和 `manual` 保留该要求，结论维持未知。已撤回的条件无需可执行的检查器。请独立检查原文和撤回指令。
 * 按[使用说明](usage_ZH.md)向草稿追加版本映射更正，保留此前的文件和报告。核准时可重复使用 `--input` 合并多份候选草稿。任何修改后都应重新预览。确认前请对照私有文件检查具体值。预览摘要绑定拟议交付、条款、轮次修订、版本引用和已计算的检查结果。核准同时声明交付并确认全部转录条款。
 
@@ -105,13 +105,13 @@ python3 -I tools/wsl_trial.py --index "$SELECTED_COPY" --repo "$TARGET" --input 
 
 请在选择证据前开始计时，统计人工准备步骤和修改次数，在输入核准后停止。再计量辅助复核时间，含独立验证。以同样预算和范围安排一次独立人工审查，避免复用答案。用整数填写 `--preparation-seconds`、`--manual-steps`、`--corrections`、`--correction-seconds`（已包含在准备时间中）、`--review-seconds` 和 `--manual-total-seconds`。只有在核查建议后，才填写 `--reviewed-actions`、`--useful-actions` 和 `--false-alarms`。
 
-只有获准分享时，才回传人工检查过的 `stillonpar-field-1` JSON。原始文件、路径、命令输出与终端日志均留在本地。脚本没有上传功能，只输出计数、用时和 WSL 检测标记。小样本汇总也可能暴露个案。`selected` 模式不能证明输入来自真实历史。未知值保留为 null。`missing_version_fraction` 是 D、N 缺失映射数之和除以交付数的两倍。`processing_ms` 不含样例生成和人工时间。`seconds_saved` 为人工总时间减去辅助准备和复核时间，保留负数。
+只有获准分享时，才回传人工检查过的 `stillonpar-field-1` JSON。原始文件、路径、命令输出与终端日志均留在本地。脚本没有上传功能，只输出计数、用时和 WSL 检测标记。小样本汇总也可能暴露个案。`selected` 模式不能证明输入来自真实历史。未知值保留为 null。`incomplete_turns` 统计条目列表不完整或至少有一个条目不完整的轮次，每轮只计一次。`missing_version_fraction` 是 D、N 缺失映射数之和除以交付数的两倍。`processing_ms` 不含样例生成和人工时间。`seconds_saved` 为人工总时间减去辅助准备和复核时间，保留负数。
 
 ## 5. 兼容性与实测边界
 
 [Codex App Server](https://developers.openai.com/codex/app-server/) 可用 `thread/read` 读取元数据，用 `thread/turns/list` 按游标分页。本地从 `codex-cli 0.172.0-alpha.2` 生成的协议默认降序并仅返回摘要。请显式请求 `itemsView: "full"`，逐页跟随 `nextCursor` 至 null。[请求处理代码](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/app-server/src/request_processors/thread_processor.rs) 将完整加载描述为过渡兼容路径。[官方协议说明](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/app-server/README.md) 详述了条目锚点、可选的毫秒时间戳与延迟返回的输出。在支持的情况下，`thread/items/list` 默认升序，可能还需单独分页。StillOnPar 会标记延迟或不完整记录，不会主动补取、自动发现线程。默认列表可能遗漏归档或 exec 线程，也可能更新索引。旧服务端可能忽略 ID 筛选。只读工作优先采用明确选定的文件。
 
-实验性的 rollout 导入器依据[记录器](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/rollout/src/recorder.rs)、[持久化策略](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/rollout/src/policy.rs)和[类型化条目](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/protocol/src/items.rs)实现。它从 `event_msg` 提取明确的轮次边界、消息、命令完成记录及文件变更，支持 `item_completed`。`response_item` 中重复的模型上下文不可作为用户核准证据。事件缺失、文件不完整、版本不明和不支持的工具都会限制覆盖。导入器不能回放经过压缩、继承或回退的历史，不能补出缺失工具记录，也不能从文件名推断归档状态。遇到这些情况，请提供已还原的分页导出。本地试验中，复制带连续序号的分页 rollout 后，在没有预先生成的历史数据库时，可获取元数据，但轮次和条目均为零。空结果意味着覆盖未知。参见[历史投影实现](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/thread-store/src/local/thread_history_materialization.rs)。
+实验性的 rollout 导入器依据[记录器](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/rollout/src/recorder.rs)、[持久化策略](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/rollout/src/policy.rs)和[类型化条目](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/protocol/src/items.rs)实现。它从 `event_msg` 提取明确的轮次边界、消息、命令完成记录及文件变更，支持 `item_completed`。`response_item` 中重复的模型上下文不可作为用户核准证据。起始记录截断或指向其他线程时，该轮次视为不完整。事件缺少完成时间时，导入器会使用所在 rollout 行的时间戳（若有）。无时间戳的条目使用轮次结束时间，计入已知的最后毫秒。核准前请对照交付时刻检查这些时间。事件缺失、文件不完整、版本不明和不支持的工具都会限制覆盖。导入器不能回放经过压缩、继承或回退的历史，不能补出缺失工具记录，也不能从文件名推断归档状态。遇到这些情况，请提供已还原的分页导出。本地试验中，复制带连续序号的分页 rollout 后，在没有预先生成的历史数据库时，可获取元数据，但轮次和条目均为零。空结果意味着覆盖未知。参见[历史投影实现](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/thread-store/src/local/thread_history_materialization.rs)。
 
 [可选的本地 API 试验](../tools/codex_trial.py)仅用合成的旧格式 rollout。先运行 `python3 -I tools/codex_trial.py` 预览，再加 `--run`，使用临时主目录和最小环境启动可信的 `codex app-server --stdio`。需要 Linux 的 libseccomp.so.2。若无法启用套接字限制，工具会拒绝启动。该限制只适用于本试验，不能证明一般性的进程隔离。
 

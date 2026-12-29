@@ -37,13 +37,15 @@ def _digest(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def _display(text):
-    """Extra safeguards for opted-in, already sanitized synthetic inputs."""
-    # Do not silently collapse ordinary spaces inside proposed JSON strings.
-    text = "".join(c if c.isprintable() else " " for c in text)
+def _masked(text):
+    """Mask common paths and credentials without rewriting other JSON literals."""
     text = re.sub(r"[^\w\s]*(?:/|~[/\\]|[A-Za-z]:\\)\S+", "[path]", text)
-    text = re.sub(r"(?i)\b(token|password|secret|api[_-]?key|bearer)[= :]+\S+", "[hidden]", text)
-    return "".join(c for c in text if c.isprintable())
+    return re.sub(r"(?i)\b(token|password|secret|api[_-]?key|bearer)[= :]+\S+", "[hidden]", text)
+
+
+def _display(text):
+    """Extra safeguards for opted-in, already sanitized previews."""
+    return _masked("".join(c if c.isprintable() else " " for c in text))
 
 
 def _incomplete(data):
@@ -52,7 +54,7 @@ def _incomplete(data):
     ))
 
 
-def _item(raw, position, where, gaps, include_text):
+def _item(raw, position, where, gaps, text_mode):
     if not isinstance(raw, dict):
         raise ValueError("expected an item object")
     before = len(gaps)
@@ -85,7 +87,7 @@ def _item(raw, position, where, gaps, include_text):
         command = raw.get("command")
         if isinstance(command, str) and command:
             item["command_sha256"] = _digest(command)
-            if include_text:
+            if text_mode == "preview":
                 item["command"] = _display(command)
         else:
             gaps.append(f"{where} missing command")
@@ -110,22 +112,26 @@ def _item(raw, position, where, gaps, include_text):
             text = " ".join(parts)
         if not isinstance(text, str) or not text.strip():
             gaps.append(f"{where} missing message text")
-        elif include_text:
+        elif text_mode == "preview":
             item["text"] = _display(text)
+        elif text_mode == "suggest" and kind == "userMessage":
+            item["text"] = _masked(text)
     else:
         gaps.append(f"{where} unknown item {kind}")
     item["complete"] = len(gaps) == before
     return item
 
 
-def _turn(raw, location, metadata, where, gaps, include_text):
+def _turn(raw, location, metadata, where, gaps, text_mode):
     if not isinstance(raw, dict):
         raise ValueError("expected a turn object")
     status = _identifier(raw.get("status") or "unknown")
     started, ended = _number(raw.get("startedAt")), _number(raw.get("completedAt"))
+    ended_ms = _number(raw.get("completedAtMs"))
+    inconsistent_end = ended_ms is not None and ended_ms // 1000 != ended
     if status not in _STATUSES:
         gaps.append(f"{where} missing or unknown turn status")
-    if started is None or ended is None or ended < started:
+    if started is None or ended is None or ended < started or inconsistent_end:
         gaps.append(f"{where} incomplete or inconsistent times")
     view = _identifier(raw.get("itemsView") or "unknown")
     if view != "full" or _incomplete(raw):
@@ -137,10 +143,10 @@ def _turn(raw, location, metadata, where, gaps, include_text):
     if not isinstance(events, list):
         raise ValueError("expected an item list")
     items, identifiers = [], set()
-    unambiguous = True
+    unambiguous = not inconsistent_end
     edit_after_command = seen_command = False
     for pos, event in enumerate(events, 1):
-        item = _item(event, pos, f"{where} item {pos}", gaps, include_text)
+        item = _item(event, pos, f"{where} item {pos}", gaps, text_mode)
         if item["id"] and item["id"] in identifiers:
             unambiguous = False
             gaps.append(f"{where} item {pos} duplicate item ID")
@@ -158,6 +164,7 @@ def _turn(raw, location, metadata, where, gaps, include_text):
         "locations": [dict(location, source=metadata["source"], archived=metadata["archived"],
                            full_request=metadata["full_request"])],
         "started_at": started, "completed_at": ended, "items": items,
+        "completed_at_ms": ended_ms,
         "edit_after_command": edit_after_command,
     }
 
@@ -168,10 +175,10 @@ def _cursor(value):
     return value
 
 
-def _read_index(index, ordinal, gaps, include_text):
+def _read_index(index, ordinal, gaps, text_mode):
     if index.suffix == ".jsonl":
         from .prepare_rollout import read_rollout
-        return read_rollout(index, ordinal, gaps, include_text)
+        return read_rollout(index, ordinal, gaps, text_mode)
     manifest = _read(index)
     production = manifest.get("format") == "stillonpar-codex-pages-1"
     fixture = "format" not in manifest and manifest.get("fixture") == "stillonpar-synthetic-pages-1"
@@ -232,7 +239,7 @@ def _read_index(index, ordinal, gaps, include_text):
                         "page_truncated": bool(page.get("truncated"))}
             metadata = {"full_request": params.get("itemsView") == "full", "source": source, "thread": thread, "archived": archived, "branch": branch}
             turns.append(_turn(raw, location, metadata, f"{where} turn {turn_number}",
-                               gaps, include_text))
+                               gaps, text_mode))
         if direction == "desc":
             turns.reverse()
         response = following, tuple(turn["revision"] for turn in turns)
@@ -272,11 +279,18 @@ def _sort_keys(turns):
         position -= 1
 
 
-def load_histories(indexes: Iterable[Path], *, include_text=False) -> dict:
+def full_sources(turn):
+    """One occurrence must supply both the requested source and a full page."""
+    return {loc["source"] for loc in turn["locations"]
+            if loc["full_request"] and not loc["page_truncated"]}
+
+
+def load_histories(indexes: Iterable[Path], *, include_text=False, for_suggestions=False) -> dict:
     """Merge explicitly selected exports. A completed turn makes no delivery claim."""
+    text_mode = "suggest" if for_suggestions else "preview" if include_text else None
     gaps, revisions, turns, occurrences = [], {}, [], []
     for ordinal, index in enumerate(indexes, 1):
-        occurrences.extend(_sort_keys(_read_index(index, ordinal, gaps, include_text)))
+        occurrences.extend(_sort_keys(_read_index(index, ordinal, gaps, text_mode)))
     occurrences.sort(key=lambda pair: pair[0])
     for _, turn in occurrences:
         key = turn["thread"], turn["branch"], turn["id"]
@@ -295,11 +309,12 @@ def load_histories(indexes: Iterable[Path], *, include_text=False) -> dict:
         locations.sort(key=lambda loc: (loc["index"], loc["page"], loc["turn"]))
         turn["location"] = {key: locations[0][key] for key in ("index", "page", "turn")}
         turn["full_request"] = any(loc["full_request"] for loc in locations)
-        turn["complete"] &= any(loc["full_request"] and not loc["page_truncated"]
-                                for loc in locations)
+        available = full_sources(turn)
+        turn["complete"] &= bool(available)
         turn["archived"] = all(loc["archived"] for loc in locations)
         turn["sources"] = sorted({loc["source"] for loc in locations})
-        turn["source"] = _SOURCE if _SOURCE in turn["sources"] else turn["sources"][0]
+        preferred = available or turn["sources"]
+        turn["source"] = _SOURCE if _SOURCE in preferred else min(preferred)
     return {"turns": turns, "gaps": gaps}
 
 

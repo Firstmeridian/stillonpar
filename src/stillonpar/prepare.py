@@ -54,8 +54,8 @@ def _listing(args):
                                      for i in turn["items"]):
             continue
         rows.append(describe(turn, args.include_text))
-    anchor = next((instant(r["candidate_at"]).timestamp() for r in reversed(rows)
-                   if r["candidate_at"]), None)
+    anchor = max((instant(r["candidate_at"]).timestamp() for r in rows
+                  if r["candidate_at"]), default=None)
     return {"turns": rows, "gaps": history["gaps"],
             "git_candidates": commits(args.repo, anchor, history["gaps"]),
             "next": "Choose tokens for prepare draft. Turn ends and Git times are candidates only."}
@@ -82,7 +82,7 @@ def _maps(args):
 
 
 def _draft(args):
-    history = load_histories(args.index, include_text=args.suggest)
+    history = load_histories(args.index, for_suggestions=args.suggest)
     turns = history["turns"]
     if args.turn:
         by_token = {token(t): t for t in turns}

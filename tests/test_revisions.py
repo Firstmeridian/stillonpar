@@ -138,6 +138,54 @@ class RevisionTests(unittest.TestCase):
             self.assertEqual(revisions.preview(self.repo, self.scope), first)
         self.assertEqual(self.state(), original)
 
+    def test_local_graft_does_not_rewrite_range_ancestry(self):
+        unrelated = self.git("commit-tree", "HEAD^{tree}", "-m", "separate root")
+        interval = {"kind": "range", "start": self.before, "end": unrelated}
+        self.assertEqual(revisions.resolve(self.repo, interval)["kind"], "unknown")
+        graft = self.repo / ".git/info/grafts"
+        graft.parent.mkdir(exist_ok=True)
+        graft.write_text(f"{unrelated} {self.before}\n")
+        original = self.state()
+        self.assertEqual(revisions.resolve(self.repo, interval)["kind"], "unknown")
+        self.assertEqual(self.state(), original)
+
+    def test_intent_to_add_cannot_stand_in_for_a_staged_empty_file(self):
+        self.new.write_bytes(b"")
+        self.git("add", "src/new")
+        self.new.write_bytes(b"unstaged")
+        token = revisions.preview(self.repo, ["src/new"])["id"]
+        self.git("rm", "-q", "--cached", "-f", "src/new")
+        self.git("add", "-N", "src/new")
+        original = self.state()
+        with self.assertRaisesRegex(ValueError, "intent-to-add"):
+            revisions.capture(self.repo, ["src/new"], token, self.output)
+        self.assertFalse(self.output.exists())
+        self.assertEqual(self.state(), original)
+
+    def test_gitlink_ancestor_rejected_without_a_nested_git_directory(self):
+        self.git("update-index", "--add", "--cacheinfo", f"160000,{self.now},src/mod")
+        child = self.repo / "src/mod/dir/file"
+        child.parent.mkdir(parents=True)
+        child.write_bytes(b"local")
+        self.assertEqual(revisions.preview(self.repo, self.scope)["scope"], sorted(self.scope))
+        with self.subTest(layer="index"), self.assertRaisesRegex(ValueError, "submodule"):
+            revisions.preview(self.repo, ["src/mod/dir/file"])
+        self.git("commit", "-qm", "gitlink")
+        self.git("update-index", "--force-remove", "src/mod")
+        original = self.state()
+        with self.subTest(layer="base"), self.assertRaisesRegex(ValueError, "submodule"):
+            revisions.preview(self.repo, ["src/mod/dir/file"])
+        # Captures produced before the scope check still need validation.
+        old = {"format": "stillonpar-snapshot-1", "base": self.git("rev-parse", "HEAD"),
+               "files": [{"path": "src/mod/dir/file", "base": None, "index": None,
+                          "working": {"mode": "100644", "data": "bG9jYWw="}}]}
+        raw = json.dumps(old, sort_keys=True, separators=(",", ":")).encode()
+        self.output.write_bytes(raw)
+        ref = {"kind": "snapshot", "id": "sha256:" + hashlib.sha256(raw).hexdigest(),
+               "path": self.output}
+        self.assertEqual(revisions.resolve(self.repo, ref)["kind"], "unknown")
+        self.assertEqual(self.state(), original)
+
     def test_invalid_root_never_falls_back_to_enclosing_repository(self):
         nested = self.repo / "src"
         (nested / ".git").mkdir()

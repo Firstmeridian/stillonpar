@@ -92,3 +92,7 @@ python3 acceptance/check_example.py
 远程分支和 PR 引用均为 `f75057c`。干净检出执行 `python3 tools/verify.py`，环境为 Python 3.12.14、pip 25.0.1、setuptools 84.2.1、wheel 0.48.0、IANA 时区、系统 Git 2.47.3、终端 Git 2.56.1 和 Node 24.22.3。安装后的 wheel 通过 60 项测试、16 对文档及四组隔离判定。另用 `acceptance/demo.py` 运行 Python 和 JavaScript 示例，五类处置一致，Python 输出和 `acceptance/example.txt` 逐字节一致。
 
 独立对照发现误通过。T01 把序列内的 `1e-999` 与 `0.0` 判为相等，修复前三个精度用例失败。现在拒绝 JSON 往返后数值改变的小数，出现在观察值中时视为证据损坏。`test_precision_loss_is_not_an_exact_match` 同时核对等价写法。重测全部 13 项判定测试通过。
+
+独立对照 `tests/test_matrix.py` 核对了 25,000 组配对（50,000 个阶段判定），均一致。该一致性检查使用生成数据且样本重复，不能估算真实准确率。
+
+T03 · 本地 grafts 可把无祖先关系的提交变成表面区间。子模块缺少嵌套检出标记时仍可捕获内部文件。计划添加占位项和已暂存空文件的预览相同。原版本在 `test_revisions` 三个新增测试中出现五处失败。现忽略 grafts，拒绝不支持的索引项与路径，旧快照中的已提交子模块内部路径也不予采信。Git 2.47.3 和 2.56.1 的 13 项版本测试均通过。

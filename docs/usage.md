@@ -79,7 +79,7 @@ stillonpar versions --repo repo --input review.json --snapshot capture.json
 
 To use this capture, supply `{"kind":"snapshot","id":"sha256:..."}` for the corresponding stage, supply separately bound observations, and pass `--snapshot capture.json`. The example manifest initially has no such mapping. The auditor ignores paths embedded in mappings.
 
-A capture includes selected paths, base blob IDs, index bytes and working bytes. Keep this private file outside the repository. Remove it when no longer needed. A changed preview or a difference between scans cancels capture. This cannot provide an atomic filesystem freeze. Only ordinary Git roots with an existing commit and selected regular files are supported. Snapshot capture excludes linked worktrees, split indexes, symlinks, submodules and conflicts. Files outside the scope remain unverified.
+A capture includes selected paths, base blob IDs, index bytes and working bytes. Keep this private file outside the repository. Remove it when no longer needed. A changed preview or a difference between scans cancels capture. This cannot provide an atomic filesystem freeze. Only ordinary Git roots with an existing commit and selected regular files are supported. Snapshot capture excludes linked worktrees, split indexes, intent-to-add placeholders, symlinks, submodules and conflicts. Files outside the scope remain unverified.
 
 ## Interpret the result
 

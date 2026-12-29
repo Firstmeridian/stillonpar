@@ -27,7 +27,8 @@ def _git(repo, *args):
              "--no-optional-locks", "--literal-pathspecs",
              "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", *args],
             env={"PATH": os.defpath, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
-                 "GIT_ALLOW_PROTOCOL": "", "GIT_NO_LAZY_FETCH": "1"},
+                 "GIT_ALLOW_PROTOCOL": "", "GIT_NO_LAZY_FETCH": "1",
+                 "GIT_GRAFT_FILE": os.devnull},
             cwd=repo, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             check=True,
         ).stdout
@@ -138,10 +139,31 @@ def _working(repo, name):
         os.close(parent)
 
 
-def _entry(repo, name, base=None):
+def _check_ancestors(repo, names, base, *, check_index):
+    # A gitlink can exist without a .git marker in the working directory.
+    # Query only metadata. A staged gitlink and a deleted one both matter.
+    parents = {str(p) for name in names for p in Path(name).parents if p.parts}
+    if not parents:
+        return
+    paths = {os.fsencode(p) for p in parents}
+    commands = [("ls-tree", "-z", base)]
+    if check_index:
+        commands.append(("ls-files", "--stage", "-z"))
+    for command in commands:
+        for row in _git(repo, *command, "--", *sorted(parents)).split(b"\0"):
+            if row.startswith(b"160000 ") and row.partition(b"\t")[2] in paths:
+                raise ValueError("files inside submodules are outside the selected project")
+
+
+def _ordinary_index(repo):
     # Git can refresh a shared index's mtime even with optional locks off.
-    if not base and any((repo / ".git").glob("sharedindex.*")):
+    if any((repo / ".git").glob("sharedindex.*")):
         raise ValueError("manual snapshots do not support split index files")
+
+
+def _entry(repo, name, base=None):
+    if not base:
+        _ordinary_index(repo)
     args = ("ls-tree", "-z", base) if base else ("ls-files", "--stage", "-z")
     row = _git(repo, *args, "--", name)
     if not row:
@@ -154,12 +176,23 @@ def _entry(repo, name, base=None):
         return {"mode": mode, "id": last}
     if last != "0":
         raise ValueError("unmerged index entry")
-    return _encode(mode, _git(repo, "cat-file", "blob", middle))
+    data = _git(repo, "cat-file", "blob", middle)
+    if not data:
+        # ls-files represents intent-to-add as an empty blob. Compare Git's
+        # two index views to distinguish it from a genuinely staged empty file.
+        args = ("--cached", "--raw", "--no-renames", "--no-ext-diff",
+                "--no-textconv", "-z", "HEAD", "--", name)
+        if (_git(repo, "diff-index", "--ita-invisible-in-index", *args) !=
+                _git(repo, "diff-index", "--ita-visible-in-index", *args)):
+            raise ValueError("manual snapshots do not support intent-to-add entries")
+    return _encode(mode, data)
 
 
 def _scan(repo, scope):
     names = _scope(scope)
     base = _git(repo, "rev-parse", "--verify", "HEAD^{commit}").decode("ascii").strip()
+    _ordinary_index(repo)
+    _check_ancestors(repo, names, base, check_index=True)
     files = []
     for name in names:
         working = _working(repo, name)
@@ -245,6 +278,7 @@ def _resolve_snapshot(repo, ref):
         paths = [item["path"] for item in snapshot["files"]]
         if _scope(paths) != paths or _bytes(snapshot) != data:
             raise ValueError
+        _check_ancestors(repo, paths, base, check_index=False)
         for item in snapshot["files"]:
             if set(item) != {"path", "base", "index", "working"}:
                 raise ValueError

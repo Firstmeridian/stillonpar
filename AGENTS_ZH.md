@@ -2,7 +2,7 @@
 
 [English](AGENTS.md)
 
-开始修改前先读[计划](docs/implementation/plan_ZH.md)中的对应任务、验收要求和[交接记录](docs/records_ZH.md)，检查工作树。首次在 WSL 中开发时，使用 [T01–T04 目标](docs/implementation/goal_ZH.md)与 [T01 任务单](docs/implementation/first-task_ZH.md)。每一项验收通过后再进入下一项，保留各任务的变更边界。
+修改前先读[交接记录](docs/records_ZH.md)，检查工作树并确认对应的[验收条件](docs/implementation/plan_ZH.md)。独立复核时可使用[本地验证目标](docs/implementation/goal_ZH.md)。[最初的 T01 任务单](docs/implementation/first-task_ZH.md)保留了样例的具体验收要求。保留各任务的变更边界。
 
 ## 产品边界
 

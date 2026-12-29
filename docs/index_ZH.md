@@ -2,18 +2,19 @@
 
 [English](index.md) · [StillOnPar](../README_ZH.md)
 
-本地开发先看[最新交接](records_ZH.md)，再按 [WSL Ubuntu 指南](implementation/wsl_ZH.md)准备环境，启动[一个 Codex CLI 目标](implementation/goal_ZH.md)。按顺序逐项验收 T01、T02、T03 和 T04。每项通过后直接继续，无需等待批准。T04 完成后停止。
+`dev/audit-t01-t04` 分支已实现 T01–T04 的审计功能。先读[使用说明](usage_ZH.md)和[示例报告](../acceptance/example.txt)。复现离线测试时，先看[最新交接](records_ZH.md)，再按 [WSL 指南](implementation/wsl_ZH.md)操作。也可选用[本地 Codex 目标](implementation/goal_ZH.md)。本轮复验不含 T05 或后续任务。
 
 ## 需要查阅和更新的文档
 
 | 需要回答的问题 | 主记录 | 何时更新 |
 |---|---|---|
+| 如何运行审计和解读结果？ | [使用说明](usage_ZH.md) · [示例报告](../acceptance/example.txt) | 输入、命令选项、输出或限制变化 |
 | 项目叫什么？ | [命名决议](decisions/0001-name_ZH.md) | 决议变化时新建后继决议，并标注承接关系 |
 | 做什么，怎样验收？ | [产品需求](spec_ZH.md) | 产品范围、约束、验收条件变化 |
 | 证据如何解释？ | [证据与架构](evidence_ZH.md) | 格式、状态、判据、权限或适配行为变化 |
 | 开发顺序和投入如何安排？ | [开发计划](implementation/plan_ZH.md) | 调整依赖、取舍、估算或里程碑 |
 | 怎样准备本地仓库？ | [WSL Ubuntu 环境准备](implementation/wsl_ZH.md) | 前置条件、准备命令或本地检查变化 |
-| 怎样连续完成 T01–T04？ | [Codex CLI 目标](implementation/goal_ZH.md) | 目标范围、任务顺序、必需的检查或停止条件变化 |
+| 怎样独立复验 T01–T04？ | [Codex CLI 目标](implementation/goal_ZH.md) | 目标范围、任务顺序、必需的检查或停止条件变化 |
 | T01 具体要做什么？ | [第一项任务](implementation/first-task_ZH.md) | 首项变更或验收完成。保留原始目标 |
 | 如何开发和交接？ | [工作流](workflow_ZH.md) · [开发约束译本](../AGENTS_ZH.md) | 工作习惯或硬约束变化 |
 | 任务真实进度与问题在哪里？ | [开发记录](records_ZH.md) | 每次交接、缺陷、争议与验证结果 |
@@ -26,4 +27,4 @@
 
 项目 Page 用于双语浏览、查看示例和讨论，仓库文档保留与代码版本一起核验的细节。
 
-将来随代码增加 `src/stillonpar/`、`tests/`、`pyproject.toml`、分发用的 Skill 及持续集成文件。只有存在实际实现时才添加对应目录。项目根目录的指令用于指导开发 StillOnPar，面向用户的 `stillonpar` Skill 另行交付。
+代码位于 [src/stillonpar](../src/stillonpar/)，另有[打包配置](../pyproject.toml)、[测试](../tests/)和 [wheel 验证脚本](../tools/verify.py)。面向用户的 Skill 计划另行交付。

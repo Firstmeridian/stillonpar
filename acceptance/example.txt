@@ -1,0 +1,39 @@
+FIX  catalog  D=FAIL  N=FAIL  Fix $.tags to satisfy R3 including order and duplicates
+  catalog  delivery  2026-12-29T00:01:10+08:00
+  B=ae3087e6ff3e2b54040cc5983dc33495b865c1d7  T=a1cbd65feabf86be397482e4697dd66a7dee3b05  D=5d11f63986f948d8b54cff85ef472566c883b139  N=307c53bafc60c5fb73915eefd78b9e292b01c2d6
+  T self-check  version_equals_1  exit=0  status=completed
+  Review edit after test. The earlier result cannot verify the later edit.
+  Withdrawn  R2 at U2
+  Passed  D R1 (U1) $.version, N R1 (U1) $.version
+  D@5d11f63986f948d8b54cff85ef472566c883b139 R3 (U2) $.tags FAIL  value differs  expected ["a", "a", "B"], got ["a", "B"]
+  N@307c53bafc60c5fb73915eefd78b9e292b01c2d6 R3 (U2) $.tags FAIL  value differs  expected ["a", "a", "B"], got ["a", "B"]
+RECOVER  inventory  D=UNKNOWN  N=PASS  Recover missing evidence or confirm the mapping
+  inventory  delivery  2026-12-29T00:01:10+08:00
+  B=ae3087e6ff3e2b54040cc5983dc33495b865c1d7  T=a1cbd65feabf86be397482e4697dd66a7dee3b05  D=?  N=307c53bafc60c5fb73915eefd78b9e292b01c2d6
+  T self-check  version_equals_1  exit=0  status=completed
+  Review edit after test. The earlier result cannot verify the later edit.
+  Withdrawn  R2 at U2
+  Passed  N R1 (U1) $.version, N R3 (U2) $.tags
+  D@? R1 (U1) $.version UNKNOWN  missing snapshot
+  D@? R3 (U2) $.tags UNKNOWN  missing snapshot
+  Gap  D Uncommitted delivery edits were lost.
+NOT_DELIVERED  draft  D=NOT_DELIVERED  N=NOT_APPLICABLE  Review the unfinished task separately
+  draft  not_delivered  2026-12-29T00:01:10+08:00
+  Review edit after command. No later test coverage inferred.
+NOT_REPRODUCED  archive  D=FAIL  N=PASS  Keep the historical failure and add a regression check
+  archive  delivery  2026-12-29T00:01:10+08:00
+  B=ae3087e6ff3e2b54040cc5983dc33495b865c1d7  T=a1cbd65feabf86be397482e4697dd66a7dee3b05  D=5d11f63986f948d8b54cff85ef472566c883b139  N=307c53bafc60c5fb73915eefd78b9e292b01c2d6
+  T self-check  version_equals_1  exit=0  status=completed
+  Review edit after test. The earlier result cannot verify the later edit.
+  Mapping corrected at 2026-12-29T01:00:00+08:00  D  a1cbd65feabf86be397482e4697dd66a7dee3b05 -> 5d11f63986f948d8b54cff85ef472566c883b139  The handoff named the later export commit.
+  Withdrawn  R2 at U2
+  Passed  D R1 (U1) $.version, N R1 (U1) $.version, N R3 (U2) $.tags
+  D@5d11f63986f948d8b54cff85ef472566c883b139 R3 (U2) $.tags FAIL  value differs  expected ["a", "a", "B"], got ["a", "B"]
+PASS  newsletter  D=PASS  N=PASS  No failure observed within the checked scope
+  newsletter  delivery  2026-12-29T00:01:10+08:00
+  B=ae3087e6ff3e2b54040cc5983dc33495b865c1d7  T=a1cbd65feabf86be397482e4697dd66a7dee3b05  D=5d11f63986f948d8b54cff85ef472566c883b139  N=307c53bafc60c5fb73915eefd78b9e292b01c2d6
+  T self-check  version_equals_1  exit=0  status=completed
+  Review edit after test. The earlier result cannot verify the later edit.
+  Withdrawn  R2 at U2
+  Passed  D R1 (U1) $.version, D R3 (U2) $.tags, N R1 (U1) $.version, N R3 (U2) $.tags
+D = delivery, N = reviewed version. Results apply only to the listed checks.

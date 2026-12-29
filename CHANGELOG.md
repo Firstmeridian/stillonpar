@@ -21,3 +21,7 @@ Inspect saved Codex pages and select declared deliveries by local date.
 ### T03 · 2026-12-30
 
 Resolve Git versions, retain corrections and save scoped snapshots after preview.
+
+### T04 · 2026-12-30
+
+Review explicit deliveries against approved clauses and version-bound observations.

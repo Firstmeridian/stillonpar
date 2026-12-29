@@ -1,119 +1,95 @@
-# 在 WSL Ubuntu 启动 StillOnPar 开发
+# 在 WSL Ubuntu 中复验 StillOnPar
 
-[English](wsl.md) · [粘贴目标](goal_ZH.md) · [四项验收](plan_ZH.md#t01) · [开发记录](../records_ZH.md)
+[English](wsl.md) · [使用说明](../usage_ZH.md) · [可选的 Codex 目标](goal_ZH.md) · [开发记录](../records_ZH.md)
 
-本指南按 2026-12-30 的[初始提交](https://github.com/Firstmeridian/stillonpar/commit/dbcd804c85692234302fd6729982ab8e35450cba)编写。仓库已有 Apache-2.0 的 `LICENSE`，开发包不包含该文件或 `.git`，不会替你推送。后续若仓库已合入本包，克隆后核对现有文档，直接从环境准备继续。
+`dev/audit-t01-t04` 分支已实现 T01–T04。请在自己的 WSL 环境中新克隆一份仓库，独立复现离线检查。旧版 WSL 压缩包已停用。保留 `main` 和已有工作区。本指南不代表已在你的机器上验证、已测试在线模型或已发布。
 
-## 1　检查本机
+## 1. 检查工具
 
-在 Windows Terminal 打开 Ubuntu。以下代码块在 **WSL Bash** 逐段执行，遇错先处理。`/goal` 只粘贴进交互式 Codex。代码放在 WSL 的 `~/src` 以便 Linux 工具直接读写。
+在 Windows Terminal 中打开 Ubuntu，逐段在 WSL Bash 中运行命令，遇错先处理。需要 Python 3.11 或更高版本及其 `venv` 模块、系统安装的 Git 2.28 或更高版本，以及系统时区数据库。完整测试还需用 `node` 运行 JavaScript 样例。审计命令本身无需 Node.js 或 Codex。
 
-```bash
-git --version
-python3 --version
-type -a codex
-codex --version
-codex login status
-codex features list | grep -w goals
-```
-
-- 本轮开发要求 Python 3.11+。Git 2.28+。样例自检单独只需 Python 3.9+ 和 Git。优先复用现有 WSL 内的 Codex CLI。登录状态不正常时运行 `codex login`。如找不到 Codex，按[官方说明](https://developers.openai.com/codex/cli/)在 WSL 内安装。
-- 缺少基础工具时运行下列命令。Ubuntu 的默认 Python 版本随发行版变化。若低于 3.11，请用已有的 `python3.12` 等合适解释器和对应的 venv 包，替换创建环境时的 `python3`。若已安装 uv，也可用 `uv venv --python 3.12 --seed .venv` 代替创建环境的步骤。
-- T04 的另一种编程语言可选 JavaScript 或 Bash。测试驱动可以使用本机已有的对应工具，不要求给产品引入 Node.js 依赖。无需 Docker、额外的模型账号或个人会话导出。
+如缺少工具，可安装下列 Ubuntu 软件包。
 
 ```bash
 sudo apt update
-sudo apt install -y git unzip python3 python3-venv
+sudo apt install -y git python3 python3-venv nodejs tzdata
 ```
 
-## 2　准备仓库和双语开发包
-
-在 WSL 执行下列命令，打开 Linux 下载目录。把下载好的 `StillOnPar-WSL-Kit.zip` 原样复制进去。未启用 Windows 互操作时，也可直接把下面的 `archive` 指向实际文件路径，例如挂载盘中的 Windows 下载目录。
-
 ```bash
-mkdir -p "$HOME/Downloads"
-cd "$HOME/Downloads"
-explorer.exe .
+python3 --version
+python3 -c 'import sys; assert sys.version_info >= (3, 11), "Use Python 3.11+"'
+git --version
+node --version
 ```
 
-**全新克隆**　整段执行。压缩包内自带 `stillonpar/` 顶层目录，因此解压目标是其父目录 `~/src`。若已有同名路径，克隆会停止。若上游新增了文件，脚本会在解压前停止。两种情况都按下方“已有仓库”处理。
+如果默认 Python 版本过低，请改用已安装的 Python 3.11 或更高版本和对应的 venv 包，例如 `python3.12` 与 `python3.12-venv`。检查版本和创建环境时请用该解释器。激活后，`python3` 会使用虚拟环境中的解释器。
+
+## 2. 克隆开发分支
+
+在 WSL 文件系统中使用新目录。如果已有 `~/src/stillonpar-audit`，请在克隆和切换目录的命令中另选名称。记录完整提交号，确认分支为 `dev/audit-t01-t04` 且工作树干净。
 
 ```bash
+mkdir -p "$HOME/src" &&
+cd "$HOME/src" &&
+git clone --branch dev/audit-t01-t04 https://github.com/Firstmeridian/stillonpar.git stillonpar-audit &&
+cd stillonpar-audit &&
+git status --short --branch &&
+git rev-parse HEAD
+```
+
+在仓库根目录准备构建工具。克隆和安装依赖时可能需要联网。如使用本地 wheel 目录，可在 pip 命令中加上 `--no-index --find-links /path/to/wheels`。
+
+```bash
+python3 -m venv .venv &&
+source .venv/bin/activate &&
+python3 -m pip install --upgrade 'pip>=23' 'setuptools>=77' wheel
+```
+
+## 3. 验证全新安装
+
+```bash
+python3 tools/verify.py
+```
+
+验证脚本先检查双语文档与合成样例，再重新构建 wheel，检查包内容并安装到临时环境。随后在仓库外检查两个帮助命令，运行标准库 `unittest` 测试套件，覆盖 Python 和 JavaScript 仓库。最后在隔离环境中用四个案例的输入副本执行审计。整个验证过程可离线运行。
+
+确认退出码为零，末行包含 `Isolated audit matched all four cases.`。较早出现的 `4 synthetic cases matched. No product was tested.` 仅表示样例自检通过。失败和跳过的检查需分别记录。详见[验收条件](plan_ZH.md#t01)。
+
+## 4. 在开发环境中查看报告
+
+下列可选的可编辑安装会给当前环境添加 `stillonpar` 命令。验证脚本使用自行构建的 wheel。演示程序为每种语言新建目录，在临时仓库中提交合成文件，运行自身内置的可信样例程序收集观察结果。审计只读取生成的证据，不执行仓库代码或会话中的命令。
+
+```bash
+python3 -m pip install --no-index --no-build-isolation --no-deps -e . &&
 (
   set -eu
-  archive="$HOME/Downloads/StillOnPar-WSL-Kit.zip"
-  test -r "$archive"
-  mkdir -p "$HOME/src"
-  cd "$HOME/src"
-  git clone https://github.com/Firstmeridian/stillonpar.git stillonpar
-  cd stillonpar
-  git log -1 --oneline
-  git status --short --branch
-  test "$(git ls-files)" = "LICENSE" || { echo "Existing files detected. Compare before merging."; exit 1; }
-  git switch -c dev/audit-t01-t04
-  unzip -qn "$archive" -d "$HOME/src"
-  python3 tools/check_docs.py
-  python3 acceptance/check_example.py
-  git diff --exit-code -- LICENSE
-  git status --short --branch
+  workspace="$(mktemp -d)"
+  echo "$workspace"
+  for language in python javascript
+  do
+    run="$workspace/$language"
+    python3 acceptance/demo.py "$run" --language "$language"
+    stillonpar audit --input "$run/review.json" --repo "$run/repo" \
+      --index "$run/codex/index.json" --since 2026-12-29 --until 2026-12-30 \
+      --timezone Asia/Taipei
+  done
 )
 ```
 
-**已有仓库**　不要重复克隆或覆盖已有改动。在原仓库根目录运行以下命令，先比较文件。若是干净的初始仓库，可运行 `git switch -c dev/audit-t01-t04`，再执行 `cp -an "$stage/stillonpar/." .` 只补缺少的文件。旧包用户需逐项合并同名文件，尤其是旧的“只完成 T01”指令。已经合入双语包的仓库不必重复导入。保留既有许可证和本地改动。
+命令打印的临时目录中保留了两组样例。时间窗口覆盖台北时间 12 月 29 日全天，不含 12 月 30 日。对照[示例报告](../../acceptance/example.txt)检查处置建议。两种语言的 Git 提交号不同，但都应以 `FIX  catalog` 开头，保留 `archive` 的历史失败，并显示 `inventory` 为 `D=UNKNOWN  N=PASS`。输入约定和 JSON 输出见[使用说明](../usage_ZH.md)。
+
+## 5. 恢复工作或排查失败
+
+重新打开终端后，回到原仓库并检查本地状态。
 
 ```bash
-git status --short --branch
-stage="$(mktemp -d)"
-unzip -q "$HOME/Downloads/StillOnPar-WSL-Kit.zip" -d "$stage"
-diff -qr --exclude=.git --exclude=.venv --exclude=LICENSE "$stage/stillonpar" .
+cd "$HOME/src/stillonpar-audit" &&
+source .venv/bin/activate &&
+git status --short --branch &&
+git diff --stat &&
+git diff --check
 ```
 
-`diff` 找到差异会返回 1。合并后在仓库根运行 `python3 tools/check_docs.py` 和 `python3 acceptance/check_example.py`。首版为 15 对文档，自检末行应为 `4 synthetic cases matched. No product was tested.`。文档检查覆盖中英配对、互链、常规 Markdown 内联本地路径及任务锚点。语义一致性需人工复核。自检不代表 T01 通过。
+若复现了 T01–T04 范围内的缺陷，修改前用 `git switch -c local/verify-t01-t04` 新建本地分支。保留失败用例，修复原因并重跑 `python3 tools/verify.py`，同时检查新增文件。改动留在本地供复核。不使用个人日志，不推送、不发布、不进入 T05。
 
-## 3　开发环境和本地基线
-
-以下命令按新克隆路径编写。若使用现有仓库，请改为实际路径。先确认 Python 版本合格，再准备构建和测试依赖。安装依赖可能联网。离线环境可改用准备好的本地 wheel 目录和 `--no-index --find-links`。产品审计和离线验收不应依赖网络。首次导入开发包时尚无 `pyproject.toml`，由 T01 创建并验证本地包。
-
-```bash
-cd "$HOME/src/stillonpar"
-python3 -c 'import sys; assert sys.version_info >= (3, 11), "Use Python 3.11+"'
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install setuptools wheel build pytest
-python -m pytest --version
-```
-
-建议先提交准备材料，方便后面查看产品改动。仅在本次新建的干净开发分支上整组暂存。若有其他工作，逐个选择本次文件。检查 Git 暂存范围与空白错误。
-
-```bash
-git add -- .gitignore README*.md AGENTS*.md CHANGELOG*.md docs acceptance tools/check_docs.py
-git diff --cached --check
-git diff --cached --stat
-git status --short --branch
-```
-
-确认暂存区只有准备材料后，在本地运行以下命令。如 Git 尚未设置提交身份，先在该仓库设置 `git config user.name` 和 `git config user.email`，使用自己的姓名和希望公开的邮箱。
-
-```bash
-git commit -m "docs: prepare bilingual development plan and offline fixtures"
-git status --short --branch
-```
-
-## 4　启动、暂停和恢复
-
-在仓库根目录、已激活的虚拟环境中运行 `codex`。若 `codex features list` 显示 `goals` 存在且值为 `false`，可改用 `codex --enable goals`，只在这次启动启用。若没有此条目，先输入 `/` 查看命令列表。命令缺失时检查版本及安装来源，按对应渠道更新。不要用放宽沙箱权限来解决命令缺失。
-
-确认交互式界面的工作目录正确、当前允许修改工作区，再复制[目标文件](goal_ZH.md)中的一行。`/goal` 查看状态，`/goal pause` 暂停，`/goal edit` 修改，`/goal resume` 继续已暂停目标。一个目标可以跨多个回合。终端关闭、用量限制或权限确认都可能中断工作。
-
-关闭后用下列命令选回原会话，核对目标和进度。若启动时使用了一次性开关，恢复时相应改用 `codex --enable goals resume`。只有处于暂停状态时才需 `/goal resume`。会话无法恢复时，新开 Codex 并再次使用同一条目标，让它从记录和工作树核实已完成的阶段。不要让两个会话同时改同一工作树。
-
-```bash
-cd "$HOME/src/stillonpar"
-source .venv/bin/activate
-git status --short --branch
-codex resume
-```
-
-验收结束时检查 `git status --short`、`git diff --stat`、新增文件及两份工作记录。按交接命令重现一次真实产品报告。目标不会自动提交产品改动、推送或发布。个人历史暂不参与。
-
-[WSL 文件系统](https://learn.microsoft.com/en-us/windows/wsl/filesystems) · [Codex CLI 命令](https://developers.openai.com/codex/cli/slash-commands/) · [Codex 目标](https://developers.openai.com/cookbook/examples/codex/using_goals_in_codex)
+如使用 Codex CLI，在仓库根目录运行 `codex`，进入交互界面后粘贴[单行目标](goal_ZH.md)。用 `codex resume` 返回原会话，结合工作树确认进度。同一工作树只让一个会话写入。直接运行离线检查无需 Codex 账号。

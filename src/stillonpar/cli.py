@@ -7,6 +7,7 @@ import sys
 from .evaluate import evaluate, loads
 from .mappings import mapping_report, render_mappings, render_snapshot, snapshot
 from .timeline import render_timeline, timeline
+from .review import review
 from .report import render, report, safe
 
 
@@ -27,6 +28,9 @@ def parser():
     sub = root.add_subparsers(dest="command", required=True)
     audit = sub.add_parser("audit", help="Compare delivered and current observations.")
     audit.add_argument("--input", type=Path, required=True, help="Explicit JSON evidence file")
+    history_options(audit, required=False)
+    audit.add_argument("--repo", type=Path, help="Git checkout root for review-1")
+    audit.add_argument("--snapshot", type=Path, action="append", help="Allow a saved snapshot.")
     output_format(audit)
     history = sub.add_parser("history", help="Inspect selected Codex pages and gaps.")
     history_options(history, required=True)
@@ -57,6 +61,10 @@ def run(args):
     data = loads(args.input.read_text(encoding="utf-8"))
     if args.command == "versions":
         return mapping_report(args, data), render_mappings
+    if isinstance(data, dict) and data.get("format") == "review-1":
+        return review(args, data), render
+    if args.repo or args.snapshot or args.index or args.since or args.until or args.timezone != "UTC":
+        raise ValueError("repository, history and time options require review-1")
     result = report(evaluate(data))
     return result, render
 

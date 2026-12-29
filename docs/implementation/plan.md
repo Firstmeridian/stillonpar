@@ -8,7 +8,7 @@
 
 StillOnPar is a tool for continuous evaluation and retrospective auditing of AI coding agents. It helps developers detect regressions, audit past deliveries and assess reviewer reliability. It is independently designed, with Codex as the first target. The name and positioning were agreed on December 30, 2026. The technical choices, task breakdown and effort estimates below are proposals. Revisit the estimates after the first task.
 
-**Current scope** · Run T01 → T02 → T03 → T04 in order within [one local `/goal`](goal.md) in Codex CLI on Ubuntu under WSL. Once each milestone passes and its evidence is recorded, proceed without waiting for approval. T05–T07 are on the future roadmap and outside this goal. The fixtures are ready. All four product milestones await implementation.
+**Current scope** · The cloud branch implements T01 → T02 → T03 → T04. See the [verification log](../records.md) for exactly what was tested. Reproduce the checks with the [WSL guide](wsl.md) or [optional Codex goal](goal.md). T05–T07 are future work.
 
 ## 1. What decision should the first release support?
 
@@ -29,7 +29,7 @@ Lead with a concrete action. For example, “The tag export drops duplicates in 
 
 The commands are proposed interfaces. The two modes are audit and probe. Snapshots, reviews and exports are supporting actions. Short reports, detailed evidence and structured research outputs share the same underlying facts.
 
-**Engineering proposal** · Start with Python 3.11+ on Linux and Ubuntu under WSL. Use `pyproject.toml`, a `src` layout, standard-library `argparse` and `subprocess`, and `pytest` for development tests only. Exchange versioned JSON first. Add a SQLite index when cross-run queries require it and ensure it can be rebuilt from retained material. Test repositories can use other languages. Defer a general harness, background services, fully autonomous multi-agent workflows, cross-user rankings and public telemetry.
+**Engineering proposal** · Start with Python 3.11+ on Linux and Ubuntu under WSL. Use `pyproject.toml`, a `src` layout, standard-library `argparse` and `subprocess`, and standard-library `unittest` for offline tests. Exchange versioned JSON first. Add a SQLite index when cross-run queries require it and ensure it can be rebuilt from retained material. Test repositories can use other languages. Defer a general harness, background services, fully autonomous multi-agent workflows, cross-user rankings and public telemetry.
 
 ## 3. First end-to-end workflow
 
@@ -61,7 +61,7 @@ Prioritize small end-to-end deliveries. Each task can be accepted, reverted or r
 - **First usability assessment, T04.** Give checkable advice about past deliveries. Narrow the scope if coverage is insufficient.
 - **First release candidate, T07.** Support repeatable trials and independent checks. Mark adapters without live verification as experimental.
 
-## 5. Four acceptance gates for the local goal
+## 5. Four acceptance gates
 
 For each task, write a failing behavioral test and explain the expected result before implementing the change and checking final output. Use only synthetic fixtures and temporary repositories for this goal. Keep the audit read-only. Never execute commands from logs or run the target project's code. Follow the [workflow](../workflow.md) and record the tested content identifier, commands, first runs, retries, results and unverified areas in both versions of the [development log](../records.md). Fix failures and rerun the checks. If blocked, document the obstacle and recovery steps. Do not skip a gate.
 
@@ -127,7 +127,7 @@ If delivery tracing neither improves valid hits nor saves time, narrow the scope
 
 Work on one verifiable outcome at a time. Inspect the working tree and task record, write a failing example and implement the smallest change. Verify the final state and reread key output. Record commands, tested version, results, unresolved issues and the next step in the [development log](../records.md). Rerun affected tests after changing code or checks. Report environment limits explicitly. Simulations cannot establish a live integration pass.
 
-The repository holds specifications and evidence tied to versions. With authorization, the project Page can be updated manually with bilingual summaries of verified milestones, changes and next steps. This goal updates only the local repository. Keep planned, implemented, verified and released states distinct. Begin publication only when the user chooses to release.
+The repository holds specifications and evidence tied to versions. With authorization, the project Page can be updated manually with bilingual summaries of verified milestones, changes and next steps. The cloud implementation uses a separate branch and a pull request. Keep planned, implemented, verified and released states distinct. Begin publication only when the user chooses to release.
 
 | Location | Purpose |
 |---|---|

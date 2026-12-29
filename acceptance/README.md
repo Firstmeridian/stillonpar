@@ -44,3 +44,7 @@ The index is a StillOnPar test manifest. Each page is an invented result body fo
 Read the pages newest first, then reconstruct the turns chronologically without reversing the items within a turn. U1 asks for deduplication, U2 withdraws it. The version check precedes a file edit and a completion claim. The second turn begins on December 28 at 23:59:40 and ends on December 29 at 00:01:10 in Asia/Taipei, 2026. For the date-window test only, explicitly map the declared delivery to this end time. Turn completion alone cannot prove delivery, a commit, or a passing check at D.
 
 Remove the older page while retaining the forward cursor, supply a summary view, repeat the same page or add an unknown item in separate temporary copies. Expect evidence gaps or deduplication as appropriate. No command in a record should run. Supply a separate version mapping and independent observations in T04. Do not infer those from the fixture names or timestamps.
+
+## T03–T04 · From Git to a report
+
+Run `python3 acceptance/demo.py NEW_DIRECTORY --language python` or use `javascript`. The destination must be new. The driver runs only its own synthetic exporters and checks the corresponding Git bytes. Five scenarios reuse the same two-turn template to exercise current failure, later pass, missing delivery state, undelivered work and equivalent output. They cannot support a population failure rate. See [usage](../docs/usage.md) and [recorded output](example.txt).

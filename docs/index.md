@@ -2,18 +2,19 @@
 
 [简体中文](index_ZH.md) · [StillOnPar](../README.md)
 
-For local development, check the [latest handoff](records.md), prepare [WSL Ubuntu](implementation/wsl.md) and start [one Codex CLI goal](implementation/goal.md). Verify T01, T02, T03 and T04 in order. Continue after each successful check without waiting for approval. Stop after T04.
+For the implemented T01–T04 audit on `dev/audit-t01-t04`, start with the [usage guide](usage.md) and [sample report](../acceptance/example.txt). To reproduce the offline tests, read the [latest handoff](records.md) and follow the [WSL guide](implementation/wsl.md). The [local Codex goal](implementation/goal.md) is optional. T05 and later tasks remain outside this verification.
 
 ## What to read and update
 
 | Question | Primary reference | When to update it |
 |---|---|---|
+| How do I run an audit and read the results? | [Usage](usage.md) · [Sample report](../acceptance/example.txt) | Inputs, command options, output or limitations change. |
 | What is the project called? | [Naming decision](decisions/0001-name.md) | Record a change in a successor decision and link both decisions. |
 | What should the product do? | [Product requirements](spec.md) | Scope, constraints or acceptance criteria change. |
 | How do we interpret evidence? | [Evidence and architecture](evidence.md) | Formats, states, rules, permissions or adapter behavior change. |
 | What comes next and how much work is involved? | [Implementation plan](implementation/plan.md) | Dependencies, tradeoffs, estimates or milestones change. |
 | How do I prepare the local checkout? | [WSL Ubuntu setup](implementation/wsl.md) | Prerequisites, setup commands or local checks change. |
-| How do I run T01–T04 together? | [Codex CLI goal](implementation/goal.md) | The goal, task order, required checks or stopping conditions change. |
+| How do I independently verify T01–T04? | [Codex CLI goal](implementation/goal.md) | The goal, task order, required checks or stopping conditions change. |
 | What does T01 require? | [First task](implementation/first-task.md) | The first task changes or passes acceptance. Preserve the original objective. |
 | How do I develop and hand off work? | [Workflow](workflow.md) · [Contributor instructions](../AGENTS.md) | Working practices or mandatory constraints change. |
 | What has actually been verified? | [Development log](records.md) | Record every handoff, defect, dispute and verification result. |
@@ -26,4 +27,4 @@ Maintain one primary record per topic in two languages. Pair each English `*.md`
 
 The project Page supports bilingual browsing, examples and discussion. Keep the details that can be verified against a specific code version in this repository.
 
-Add `src/stillonpar/`, `tests/`, `pyproject.toml`, the distributable Skill and CI files as their implementations arrive. The root instructions guide development of StillOnPar. The user-facing `stillonpar` Skill is a separate deliverable.
+The package lives in [src/stillonpar](../src/stillonpar/) with [packaging metadata](../pyproject.toml), [tests](../tests/) and a [wheel verifier](../tools/verify.py). The planned user-facing Skill is a separate deliverable.

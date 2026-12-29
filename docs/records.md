@@ -8,17 +8,17 @@ See the table and evidence below for each milestone. No release has been publish
 
 The public repository `Firstmeridian/stillonpar` started on `main` with only the Apache-2.0 `LICENSE` in commit `dbcd804`. This identifies the initial repository state. Check the current working tree before editing.
 
-| Scope | Status | Next action |
+| Scope | Status | Result or next action |
 |---|---|---|
 | Name and scope | Accepted | Follow [ADR-0001](decisions/0001-name.md). |
 | Acceptance data | Checked | Use the [four synthetic Git cases](../acceptance/README.md) as product test inputs. |
 | T01 · Offline audit | Verified offline | Compare D and N independently from supplied JSON evidence. |
 | T02 · Codex import | Verified offline | Inspect saved Codex pages and select declared deliveries by local date. |
 | T03 · Git reconstruction | Verified offline | Resolve Git versions, retain corrections and save scoped snapshots after preview. |
-| T04 · Historical review | Pending | After T03 passes, exercise the full report on repositories in two programming languages and rerun all offline checks. |
+| T04 · Historical review | Verified offline | Review explicit deliveries against approved clauses and version-bound observations. |
 | T05–T07 | Planned, outside this goal | Leave active probes, external review and release evaluation for later work under the [plan](implementation/plan.md). |
 
-Follow the [WSL setup guide](implementation/wsl.md). Use [one Codex CLI goal](implementation/goal.md) for T01 → T02 → T03 → T04. Record each task's evidence here and in the Chinese log, then continue after its required checks pass without waiting for approval. If a check remains blocked, keep the last verified state and name the next check. Stop after T04.
+Use the [WSL guide](implementation/wsl.md) or [local verification goal](implementation/goal.md) to reproduce the results. The cloud suite runs on synthetic evidence without private accounts. Windows and WSL were not tested. The source and test identifiers below are Git tree IDs, verifiable with `git rev-parse HEAD:src HEAD:tests` at the corresponding commit.
 
 ## Verified preparation
 
@@ -76,3 +76,13 @@ Initial imports lacked the history module and command. A further test caught unk
 Initial tests failed without the resolver and snapshot commands. A counterexample showed a split index can change timestamps even during a read. Snapshotting now rejects this configuration. All 40 tests passed including change detection, preservation of index and tree, stale preview refusal and correcting a delivery while retaining its original link. Regular checkout only. Two scans cannot ensure an atomic freeze. Next, integrate the review queue.
 
 `python3 tools/verify.py` · `src` `85d3a7d5862feeeaee6def9c66086d754ff13a98` · `tests` `e1d9aeda14f2c5324c48e7a52a8df6254d0d8c49`
+
+### Independent review · T01–T03
+
+A fresh reviewer tested the installed T02 wheel, including 13 additional CLI scenarios. Additional counterexamples found contradictory equalities, omitted passing paths and item statuses, an edit after a test in a different turn, archive metadata lost to deduplication, and a cursor-ordered turn misplaced when its time was absent. The fixes passed 49 tests on the isolated intermediate checkout at [0eb8f3e](https://github.com/Firstmeridian/stillonpar/commit/0eb8f3e7b03b697072dec1016b0c95c5b3713e16). The CLI retains conflicts, item statuses and per-occurrence evidence.
+
+### T04 · 2026-12-30
+
+Both language journeys first failed because audit lacked the review inputs. Independent review then reproduced missing or truncated instructions accepted as evidence, future instructions counted too early, lost correction provenance and a missing delivery source affecting N. These were fixed and independently retested on a newly installed wheel. Final cloud checks passed all 60 tests, the four isolated observations and 16 bilingual document pairs. The Python and JavaScript fixtures yielded the same five actions, preserved source bytes, and covered an all-pass batch. See [the recorded report](../acceptance/example.txt). Linux, Python 3.12.16, system Git 2.47.3 for the resolver, shell Git 2.56.1, Node 24.24.0. No live imports, private code, WSL or provider evaluation. Next, reproduce locally before considering fixed-task probes.
+
+`python3 tools/verify.py` · `src` `8987dabe6f758507e8bf6a0da7dea8af46131e71` · `tests` `307142211767efcf68c5c5a147dc8a1843fcf6dc`

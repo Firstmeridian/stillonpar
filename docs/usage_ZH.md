@@ -1,0 +1,88 @@
+# 复核一次历史交付
+
+[English](usage.md) · [安装](../README_ZH.md) · [实际输出](../acceptance/example.txt) · [证据约定](evidence_ZH.md)
+
+## 从合成案例开始
+
+按 README 安装 CLI。前两条命令在 StillOnPar 仓库内执行，其余命令在新建的临时示例目录中执行。将语言改为 `--language javascript` 即可用 Node.js 生成同一组场景。
+
+```bash
+work="$(mktemp -d)"
+python3 acceptance/demo.py "$work/sample" --language python
+cd "$work/sample"
+stillonpar history --index codex/index.json --format json
+stillonpar history --index codex/index.json --links review.json --include-text
+stillonpar versions --repo repo --input review.json
+stillonpar audit --repo repo --index codex/index.json --input review.json \
+  --since 2026-12-29 --until 2026-12-30 --timezone Asia/Taipei --format json
+```
+
+对照 `review.json` 和导出的两页记录。在 catalog 案例中，作者只测了版本号，之后再次修改导出器。R3 要求保留两个相同标签，独立观察却只看到了一个。删掉这一项的 D 映射，历史结论将变为未知，N 的失败仍可指导修复。试验变体时请只修改临时副本。
+
+示例脚本先核对 Git 中的字节，再运行自身预置的合成程序采集观察值。审计程序不启动这些程序。它核对本地对象标识并比较提供的记录，结论的可靠性仍取决于观察值的采集者和采集方式。
+
+## 四个命令
+
+| 命令 | 必要输入 | 行为 |
+|---|---|---|
+| `history` | 一个或多个 `--index` 路径 | 整理回合顺序并列出缺口。添加 `--links review.json` 可查看显式交付声明。 |
+| `versions` | `--repo` 和 `--input review.json` | 核对版本、区间和修订。可重复使用 `--snapshot FILE` 指定允许读取的快照文件。 |
+| `snapshot` | `--repo` 及一个或多个 `--file` 路径 | 预览选定范围。只有同时指定 `--confirm` 与 `--out` 才会保存。 |
+| `audit` | `--input`，若为 `review-1` 还需 `--index` 和 `--repo` | 按建议优先级生成报告。可重复指定 `--index` 选取多个线程，或重复指定 `--snapshot` 选取多个快照。 |
+
+全部命令都支持 `--format text`（默认）或 `--format json`。退出码 0 表示操作完成，仍可能发现问题。2 表示输入或用法错误，1 表示程序内部失败。做决定前检查报告计数。所有命令均不编辑被审来源，不回退代码。
+
+## 准备证据
+
+### 1. 选择分页导出
+
+以[示例索引](../acceptance/synthetic/codex/index.json)为模板。这是 StillOnPar 为已保存的 [Codex App Server](https://developers.openai.com/codex/app-server/) `thread/turns/list` 返回体定义的封装。每页单独保存在索引同目录文件中，省略 JSON-RPC 外层。每个线程和排序方向使用一个索引。保留实际来源版本、线程 ID、游标和请求、返回中的 `itemsView`。需要时添加 `archived` 布尔值或 `branch` 分支标识。只使用明确选择且已脱敏的本地副本。
+
+兼容性参照是合成的 `codex-cli 0.172.0-alpha.2` 样例，其他版本会标注提示。程序不登录账号、不自动扫描历史，不假设原始 rollout 或 `history.jsonl` 遵循此格式。同一记录重复出现时保留各来源位置，内容不同的修订单独提示。未知、截断或只有摘要的内容会限制验收覆盖。默认不显示原文或命令正文。`--include-text` 仅供已经脱敏的导出使用，简单的显示过滤无法保证移除所有敏感材料。
+
+### 2. 标注工作与核准要求
+
+生成的 `review.json` 是完整的可编辑样例。顶层为 `{"format":"review-1","entries":[...]}`。每项对应一个已声明的事件。事件 ID 重复会报错。
+
+| 字段 | 含义 |
+|---|---|
+| `id`、`task`、`kind` | 唯一事件 ID、稳定任务 ID 与类型。类型可为 `delivery`、`candidate`、`not_delivered`、`cancelled` 或 `interrupted`。返工复用任务 ID。只有显式交付计入交付数。 |
+| `at` | 带时区偏移的 ISO 8601 事件时间。按 `--timezone`（默认 UTC）从 `--since` 当日开始，到 `--until` 当日之前结束。关联的早期要求和后续工作保留为上下文。 |
+| `turns` 与 `source` | 按时间排列的 `{id, thread, turn}` 列表。每个 `id` 只在本项内充当别名。必要时用历史 JSON 中的 `branch` 或 `revision` 区分歧义。列表应以 `source` 指向的回合结束。仅时间相近时只能列为候选。 |
+| `requirements` | 人工转写的条款，含 ID、`from` 别名、可选的后续撤回别名 `until`、`field`、`check`、`value` 及 `approved`。先核对来源和撤回记录，再将 `approved` 设置为 JSON 布尔值 true。 |
+| `test` | 可选的 `{source, item, assertion}` 标明历史命令与声明的覆盖范围。退出码无法替代独立检查。 |
+| `versions` | 分别标注 B、T、D、N。各版本按下节方式填写。 |
+| `corrections` | 按时间追加 `{stage, ref, at, reason}` 更正映射。报告保留前后映射。保留原文件以便溯源。 |
+| `observations` | D、N 各自接受 `{version, checker, environment, output_json}`。填写带版本的检查器说明、实际运行环境和字符串形式的原始 JSON 输出。版本必须与生效映射完全一致。 |
+
+以下是一条已核准的要求。
+
+```json
+{"id":"R3","from":"U2","approved":true,"field":"tags","check":"sequence_equals","value":["a","a","B"]}
+```
+
+判据针对字面顶层字段，比较整数（`integer_equals`）或有序 JSON 数组（`sequence_equals`），区分布尔值与整数。未知判据、缺失或未核准的指令形成证据缺口。对同一字段的矛盾要求会被标记，其他字段上已确认的失败仍有效。D 和 N 都使用交付时的有效要求。若当前规范已改变，请另外按现行要求进行一次明确标识的检查并保留两份报告。
+
+精简的 `example-1` [观察文件](../acceptance/synthetic/evidence.json)含预先转写的回合、要求和案例，使用给定版本标识，不访问 Git。`review-1` 增加了人工核准、来源关联、版本核对和证据出处。
+
+### 3. 绑定版本
+
+精确提交用 `{"kind":"commit","id":"FULL_OBJECT_ID"}`，祖先区间用 `{"kind":"range","start":"FULL_ID","end":"FULL_ID"}`，证据缺口用 `{"kind":"unknown","reason":"lost workspace edits"}`。将占位符换成本地不可变对象的完整 ID。区间、含未保存改动的提交、缺失对象或不可核验的快照，都无法给出精确版本。N 是指定的复查版本，不自动取今天的 HEAD。
+
+如需保留未提交内容，先预览。核对范围后，在第二条命令前把 `ID` 设为预览返回的完整 `sha256:...` 标识。
+
+```bash
+stillonpar snapshot --repo repo --file catalog.py --format json
+stillonpar snapshot --repo repo --file catalog.py --confirm "$ID" --out capture.json
+stillonpar versions --repo repo --input review.json --snapshot capture.json
+```
+
+使用这份快照时，在对应阶段填写 `{"kind":"snapshot","id":"sha256:..."}`，另行提供与之绑定的观察值，并传入 `--snapshot capture.json`。示例初始文件中尚无快照映射。审计程序忽略映射中内嵌的文件路径。
+
+保存内容包括所选文件路径、基准 Git blob 标识、暂存和工作区文件字节。私有快照保存在仓库外，用完后可自行删除。若预览已过期或两次扫描结果不同，保存会取消。两次扫描无法原子冻结整个文件系统。仅支持已有提交的普通 Git 仓库和选定的常规文件。快照不支持关联 worktree、split index、符号链接、子模块或冲突项。范围外文件均未验证。
+
+## 解读结论
+
+`stillonpar-report-1` 分开呈现事实与建议。`FIX` 表示当前存在反例。`NOT_REPRODUCED` 表示保留历史失败，同一案例在复查时通过。`RECOVER` 提示补证，`CONFLICT` 要求先解决判据矛盾，`NOT_DELIVERED` 单独列出未交付的情形。`PASS` 只对本次输入成立。版本明确但没有独立检查时可标为 `UNCHECKED`，证据缺失或无法信任时为 `UNKNOWN`。未交付任务不适用当前检查。即使某条通过，也应查看总体和各项证据缺口。
+
+报告可能包含参与比较的值、标识符、文件名和填写的理由。分享前请检查。当前预览不提供服务级退化估计、模型路由识别、主动复测或自动审查者。

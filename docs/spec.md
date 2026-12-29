@@ -4,7 +4,7 @@
 
 [ADR-0001](decisions/0001-name.md) records the agreed name, three areas of work and limits on what the evidence can establish. The scope below is proposed. Start with the smallest useful result and add an execution framework only when it offers a clear benefit.
 
-The current WSL goal covers T01 → T02 → T03 → T04 in order. Pass each task’s acceptance checks and record the results before starting the next. The [development plan](implementation/plan.md) reserves T05–T07 for later work.
+T01–T04 support offline auditing with selected Codex exports and independent observations. See [usage](usage.md) for the supported contracts and [the plan](implementation/plan.md) for T05–T07.
 
 ## Who will use StillOnPar?
 

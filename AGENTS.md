@@ -2,7 +2,7 @@
 
 [简体中文](AGENTS_ZH.md)
 
-Read the relevant task in [the plan](docs/implementation/plan.md), its acceptance checks, [the handoff](docs/records.md) and the current working tree before editing. For the first WSL run, use [the T01–T04 goal](docs/implementation/goal.md) and [the T01 brief](docs/implementation/first-task.md). Verify each milestone before moving to the next. Keep changes attributable to one task at a time.
+Before editing, read [the handoff](docs/records.md), inspect the working tree and identify the applicable [acceptance gate](docs/implementation/plan.md). Use the [local verification goal](docs/implementation/goal.md) for independent checks. The [original T01 brief](docs/implementation/first-task.md) preserves the exact fixture requirements. Keep changes attributable to one task at a time.
 
 ## Product boundaries
 

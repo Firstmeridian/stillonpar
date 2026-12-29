@@ -54,6 +54,7 @@ def _incomplete(data):
 def _item(raw, position, where, gaps, include_text):
     if not isinstance(raw, dict):
         raise ValueError("expected an item object")
+    before = len(gaps)
     kind = _identifier(raw.get("type") or "unknown")
     identifier = raw.get("id")
     if identifier is None:
@@ -99,12 +100,13 @@ def _item(raw, position, where, gaps, include_text):
             if len(parts) != len(content):
                 gaps.append(f"{where} unknown user content")
             text = " ".join(parts)
-        if not isinstance(text, str) or not text:
+        if not isinstance(text, str) or not text.strip():
             gaps.append(f"{where} missing message text")
         elif include_text:
             item["text"] = _display(text)
     else:
         gaps.append(f"{where} unknown item {kind}")
+    item["complete"] = len(gaps) == before
     return item
 
 
@@ -127,10 +129,12 @@ def _turn(raw, location, metadata, where, gaps, include_text):
     if not isinstance(events, list):
         raise ValueError("expected an item list")
     items, identifiers = [], set()
+    unambiguous = True
     edit_after_command = seen_command = False
     for pos, event in enumerate(events, 1):
         item = _item(event, pos, f"{where} item {pos}", gaps, include_text)
         if item["id"] and item["id"] in identifiers:
+            unambiguous = False
             gaps.append(f"{where} item {pos} duplicate item ID")
         identifiers.add(item["id"])
         items.append(item)
@@ -141,7 +145,10 @@ def _turn(raw, location, metadata, where, gaps, include_text):
     return {
         **metadata, "id": _identifier(raw.get("id")), "status": status,
         "revision": _digest(json.dumps(raw, sort_keys=True, separators=(",", ":"))),
-        "location": location, "locations": [location], "items_view": view,
+        "items_view": view,
+        "complete": view == "full" and not _incomplete(raw) and unambiguous,
+        "locations": [dict(location, source=metadata["source"], archived=metadata["archived"],
+                           full_request=metadata["full_request"])],
         "started_at": started, "completed_at": ended, "items": items,
         "edit_after_command": edit_after_command,
     }
@@ -171,7 +178,7 @@ def _read_index(index, ordinal, gaps, include_text):
         raise ValueError("expected a boolean archive flag")
     if branch is not None:
         _identifier(branch)
-    cursors, turns = {}, []
+    cursors, by_cursor = {}, {}
     thread = direction = None
     for page_number, entry in enumerate(pages, 1):
         where = f"index {ordinal} page {page_number}"
@@ -205,52 +212,75 @@ def _read_index(index, ordinal, gaps, include_text):
         following = _cursor(page.get("nextCursor"))
         if page.get("truncated") or "nextCursor" not in page:
             gaps.append(f"{where} truncated or missing cursor")
-        if cursor in cursors and cursors[cursor] != following:
-            gaps.append(f"{where} inconsistent pagination")
-        cursors[cursor] = following
+        turns = []
         for turn_number, raw in enumerate(data, 1):
             location = {"index": ordinal, "page": page_number, "turn": turn_number}
-            metadata = {"source": source, "thread": thread, "archived": archived, "branch": branch}
+            metadata = {"full_request": params.get("itemsView") == "full", "source": source, "thread": thread, "archived": archived, "branch": branch}
             turns.append(_turn(raw, location, metadata, f"{where} turn {turn_number}",
                                gaps, include_text))
+        if direction == "desc":
+            turns.reverse()
+        response = following, tuple(turn["revision"] for turn in turns)
+        if cursors.setdefault(cursor, response) != response:
+            gaps.append(f"{where} inconsistent pagination")
+        by_cursor.setdefault(cursor, []).extend(turns)
 
-    # Check the entire forward chain. Backwards cursors do not imply missing pages.
-    seen, cursor = set(), None
+    # Use the forward chain, independent of the order of files in the index.
+    chain, seen, cursor = [], set(), None
     while cursor in cursors and cursor not in seen:
         seen.add(cursor)
-        cursor = cursors[cursor]
+        chain.append(cursor)
+        cursor, _ = cursors[cursor]
         if cursor is None:
             break
     if cursor is not None or len(seen) != len(cursors) or not seen:
         gaps.append(f"index {ordinal} missing, disconnected or cyclic pages")
+        chain.extend(c for c in cursors if c not in seen)
     if direction == "desc":
-        turns.reverse()
-    return turns
+        chain.reverse()
+    return [turn for c in chain for turn in by_cursor[c]]
+
+
+def _sort_keys(turns):
+    # Walk back from the next dated turn. A negative position keeps its undated
+    # predecessors ahead of every copy of that turn, even across partial imports.
+    # These keys order the display only and never supply an event timestamp.
+    anchor, position = None, 0
+    for turn in reversed(turns):
+        when = turn["started_at"] if turn["started_at"] is not None else turn["completed_at"]
+        if when is not None and when != anchor:
+            anchor, position = when, 0
+        yield (anchor is None, anchor, position), turn
+        position -= 1
 
 
 def load_histories(indexes: Iterable[Path], *, include_text=False) -> dict:
     """Merge explicitly selected exports. A completed turn makes no delivery claim."""
-    gaps, revisions, turns = [], {}, []
+    gaps, revisions, turns, occurrences = [], {}, [], []
     for ordinal, index in enumerate(indexes, 1):
-        for turn in _read_index(index, ordinal, gaps, include_text):
-            key = turn["thread"], turn["branch"], turn["id"]
-            previous = revisions.setdefault(key, {})
-            revision = turn["revision"]
-            if revision in previous:
-                previous[revision]["locations"].extend(turn["locations"])
-                continue
-            if previous:
-                gaps.append(f"multiple revisions for thread {key[0]} turn {key[2]}")
-            previous[revision] = turn
-            turns.append(turn)
+        occurrences.extend(_sort_keys(_read_index(index, ordinal, gaps, include_text)))
+    occurrences.sort(key=lambda pair: pair[0])
+    for _, turn in occurrences:
+        key = turn["thread"], turn["branch"], turn["id"]
+        previous = revisions.setdefault(key, {})
+        revision = turn["revision"]
+        if revision in previous:
+            previous[revision]["locations"].extend(turn["locations"])
+            continue
+        if previous:
+            gaps.append(f"multiple revisions for thread {key[0]} turn {key[2]}")
+        previous[revision] = turn
+        turns.append(turn)
 
-    def chronological(turn):
-        when = turn["started_at"]
-        if when is None:
-            when = turn["completed_at"]
-        return (when is None, when)
-
-    return {"turns": sorted(turns, key=chronological), "gaps": gaps}
+    for turn in turns:
+        locations = turn["locations"]
+        locations.sort(key=lambda loc: (loc["index"], loc["page"], loc["turn"]))
+        turn["location"] = {key: locations[0][key] for key in ("index", "page", "turn")}
+        turn["full_request"] = any(loc["full_request"] for loc in locations)
+        turn["archived"] = all(loc["archived"] for loc in locations)
+        turn["sources"] = sorted({loc["source"] for loc in locations})
+        turn["source"] = _SOURCE if _SOURCE in turn["sources"] else turn["sources"][0]
+    return {"turns": turns, "gaps": gaps}
 
 
 def load_history(index: Path, *, include_text=False) -> dict:

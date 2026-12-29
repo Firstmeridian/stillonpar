@@ -127,10 +127,10 @@ def _same(a, b):
     return a == b
 
 
-def _check(rule, stage, version, obj, gap):
+def _criterion(rule):
     field, op, expected = rule.get("field"), rule.get("check"), rule.get("value")
     check = {
-        "stage": stage, "version": version, "requirement": rule["id"], "source": rule["from"],
+        "requirement": rule["id"], "source": rule["from"],
         "path": _path(field), "check": op if isinstance(op, str) else None,
         "status": "UNKNOWN",
     }
@@ -141,39 +141,70 @@ def _check(rule, stage, version, obj, gap):
     required_type = int if op == "integer_equals" else list
     if type(expected) is not required_type:
         return dict(check, reason="invalid expected value")
-    check["expected"] = expected
+    return dict(check, expected=expected)
+
+
+def _criteria(active):
+    """Find contradictory, valid equalities before consulting any observation."""
+    criteria = [(rule.get("field"), _criterion(rule)) for rule in active]
+    first, conflicts = {}, set()
+    for field, check in criteria:
+        if "expected" not in check:
+            continue
+        if field not in first:
+            first[field] = check["expected"]
+        elif not _same(first[field], check["expected"]):
+            conflicts.add(field)
+    for field, check in criteria:
+        if "expected" in check and field in conflicts:
+            check.update(status="CONFLICT", reason="active requirements conflict on this field")
+    return criteria, sorted(_path(field) for field in conflicts)
+
+
+def _check(field, criterion, stage, version, obj, gap):
+    check = dict(criterion, stage=stage, version=version)
+    if "reason" in check:
+        return check
     if gap:
         return dict(check, reason=gap)
     if not isinstance(obj, dict) or field not in obj:
         return dict(check, status="FAIL", reason="required field missing")
     actual = obj[field]
+    expected = check["expected"]
     if _same(actual, expected):
         return dict(check, status="PASS", reason="value matches")
-    reason = "wrong value type" if type(actual) is not required_type else "value differs"
+    reason = "wrong value type" if type(actual) is not type(expected) else "value differs"
     return dict(check, status="FAIL", reason=reason, actual=actual)
 
 
-def _evaluate_case(case, active, withdrawn):
+def _evaluate_case(case, criteria, conflicts, withdrawn):
     snapshots = case.get("snapshots", {})
     if not isinstance(snapshots, dict):
         raise ValueError("snapshots must be an object")
     versions = {stage: _version(snapshots.get(stage)) for stage in ("B", "T", "D", "N")}
     checks, verdicts = [], {}
+    gaps = [f"Conflicting requirements for {path}" for path in conflicts]
+    if not criteria:
+        gaps.append("No active requirements")
     for stage in ("D", "N"):
         version = versions[stage]
         obj, gap = _observation(snapshots.get(stage), version)
-        findings = [_check(rule, stage, version, obj, gap) for rule in active]
+        findings = [_check(field, c, stage, version, obj, gap) for field, c in criteria]
+        if gap and not any(f["reason"] == gap for f in findings):
+            gaps.append(f"{stage} {gap}")
         checks.extend(findings)
         statuses = {finding["status"] for finding in findings}
         if "FAIL" in statuses:
             verdicts[stage] = "FAIL"
+        elif "CONFLICT" in statuses:
+            verdicts[stage] = "CONFLICT"
         else:
             verdicts[stage] = "PASS" if statuses == {"PASS"} else "UNKNOWN"
     return {
-        "id": case["id"], "active": [r["id"] for r in active], "withdrawn": withdrawn,
+        "id": case["id"], "active": [c["requirement"] for _, c in criteria], "withdrawn": withdrawn,
         "versions": versions, "self_check": _self_check(case.get("self_check"), versions),
         "checks": checks, "verdicts": verdicts,
-        "gaps": [] if active else ["No active requirements"],
+        "gaps": gaps,
     }
 
 
@@ -182,5 +213,6 @@ def evaluate(data: dict) -> list[dict]:
     if not isinstance(data, dict) or data.get("format") != "example-1":
         raise ValueError("unsupported input format, expected example-1")
     active, withdrawn = _requirements(data)
+    criteria, conflicts = _criteria(active)
     cases = _index(data, "cases")
-    return [_evaluate_case(case, active, withdrawn) for case in cases.values()]
+    return [_evaluate_case(case, criteria, conflicts, withdrawn) for case in cases.values()]

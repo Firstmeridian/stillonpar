@@ -50,6 +50,9 @@ def window(since=None, until=None, timezone="UTC"):
 def bind(entry, by_turn):
     """Resolve ordered, human-assigned aliases without discarding missing links."""
     aliases, gaps, refs = set(), [], []
+    saw_command = edit_after_command = False
+    previous_start = None
+    selected = set()
     for ref in records(entry.get("turns", []), "turns"):
         alias = label(ref.get("id"), "turn alias")
         if alias in aliases:
@@ -59,18 +62,40 @@ def bind(entry, by_turn):
         choices = [turn for turn in by_turn.get(key, ())
                    if all(k not in ref or ref[k] == turn[k] for k in ("branch", "revision"))]
         found = choices[0] if len(choices) == 1 else None
+        if (found and found["started_at"] is not None
+                and found["started_at"] > instant(entry["at"]).timestamp()):
+            gaps.append(f"{alias} starts after the declaration")
+            found = None
         if not found:
-            reason = "missing" if not choices else "ambiguous"
+            reason = "missing or future" if len(choices) < 2 else "ambiguous"
             gaps.append(f"{alias} has a {reason} turn reference")
+        else:
+            identity = (*key, found["branch"], found["revision"])
+            if identity in selected:
+                raise ValueError("duplicate resolved turn in one declaration")
+            selected.add(identity)
+            when = found["started_at"]
+            if when is not None and previous_start is not None and when < previous_start:
+                raise ValueError("list bound turns in chronological order")
+            if when is not None:
+                previous_start = when
+            for item in found["items"]:
+                if item["type"] == "commandExecution":
+                    saw_command = True
+                if saw_command and item["type"] == "fileChange" and item["status"] == "completed":
+                    edit_after_command = True
         refs.append({"id": alias, "thread": key[0], "turn": key[1],
                      "revision": found["revision"] if found else None,
                      "branch": found["branch"] if found else None})
     source = entry.get("source")
     if source is not None and label(source, "delivery source") not in aliases:
         raise ValueError("unknown delivery source alias")
+    if source is not None and source != refs[-1]["id"]:
+        raise ValueError("end each declaration with its source turn")
     if source is None:
         gaps.append("no explicit source for this declaration")
     return {"id": entry["id"], "task": entry["task"], "kind": entry["kind"],
+            "edit_after_command": edit_after_command,
             "at": entry["at"], "source": source, "turns": refs, "gaps": gaps}
 
 
@@ -119,6 +144,8 @@ def render_timeline(result):
                      + ("  archived" if turn["archived"] else ""))
         for item in turn["items"]:
             line = f"  {item['position']}  {item['type']}  {item['id']}"
+            if "status" in item:
+                line += f"  status={item['status']}"
             if item["type"] == "commandExecution":
                 line += f"  exit={item['exitCode']}  {item.get('command', '[hidden]')}"
             elif "text" in item:
@@ -128,6 +155,8 @@ def render_timeline(result):
             lines.append("  Review edit after command before relying on the result.")
     for link in [*result["links"], *result["candidates"]]:
         lines.append(f"{link['at']}  {link['kind']}  {link['task']}  {link['id']}")
+        if link["edit_after_command"]:
+            lines.append("  Review edit after command in the linked turns.")
         lines.extend("  Gap  " + gap for gap in link["gaps"])
     lines.extend("Gap  " + gap for gap in result["gaps"])
     lines.append(f"Declared deliveries in window  {result['deliveries']}")

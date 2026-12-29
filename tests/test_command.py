@@ -78,3 +78,42 @@ class TestAuditCLI(unittest.TestCase):
         for data in [{"format": "unsupported"}, {**self.sample, "cases": self.sample["cases"] * 2}]:
             (self.root / "bad").write_text(json.dumps(data))
             self.assertEqual(invoke(self.root, "audit", "--input", "bad").returncode, 2)
+
+    def test_conflicting_rules_do_not_prescribe_an_impossible_fix(self):
+        self.sample["cases"] = self.sample["cases"][-1:]
+        self.sample["requirements"].append(
+            dict(self.sample["requirements"][0], id="second", value=2))
+        self.assertEqual(self.audit()["counts"], {"CONFLICT": 1})
+        report = self.audit("text")
+        self.assertIn("CONFLICT", report)
+        self.assertIn("$.tags", report)
+        self.assertNotIn("FIX", report)
+
+    def test_installed_variants_match_in_both_views(self):
+        correct = self.sample["cases"][-1]["snapshots"]["T"]
+        self.sample["cases"][0]["snapshots"]["N"] = correct
+        self.sample["cases"][1]["snapshots"].pop("D")
+        self.sample["cases"][2]["snapshots"]["N"].pop("output_json")
+        self.sample["cases"][3]["snapshots"]["N"] = {
+            "commit": "changed", "output_json": '{"tags":["a","a","B"],"version":true}'}
+        self.sample["requirements"][-1]["value"] = ["Z", "Z", "new"]
+        for case in self.sample["cases"]:
+            for snap in case["snapshots"].values():
+                if snap and "output_json" in snap:
+                    parsed = json.loads(snap["output_json"])
+                    if parsed.get("tags") == ["a", "a", "B"]:
+                        parsed["tags"] = ["Z", "Z", "new"]
+                    snap["output_json"] = json.dumps(parsed, indent=5, sort_keys=True)
+        self.sample["cases"].reverse()
+        expected = [("PASS", "FAIL"), ("UNKNOWN", "UNKNOWN"),
+                    ("UNKNOWN", "PASS"), ("FAIL", "PASS")]
+        for idx, case in enumerate(self.sample["cases"]):
+            case["id"] = str(idx)
+        data, text = self.audit(), self.audit("text")
+        for entry in data["cases"]:
+            d, n = expected[int(entry["id"])]
+            self.assertEqual(entry["verdicts"], {"D": d, "N": n})
+            self.assertIn(f"{entry['id']}  D={d}  N={n}", text)
+        self.sample["requirements"][-1]["check"] = "unsupported"
+        self.assertIn("unsupported check", self.audit("text"))
+        self.assertIn("unsupported check", json.dumps(self.audit()))

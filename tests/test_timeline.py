@@ -77,3 +77,17 @@ class TimelineTests(unittest.TestCase):
         result = json.loads(self.history().stdout)
         self.assertTrue(result["links"][0]["gaps"])
         self.assertIsNone(result["links"][0]["turns"][0]["revision"])
+
+    def test_bound_turns_flag_later_edit_and_display_failures(self):
+        first = self.root / "first"
+        old, new = (json.loads((first / f"page-{i}.json").read_text()) for i in (2, 1))
+        test = new["data"][0]["items"].pop(1)
+        test["status"] = "failed"
+        old["data"][0]["items"].insert(1, test)
+        for i, content in enumerate((new, old), start=1):
+            (first / f"page-{i}.json").write_text(json.dumps(content))
+        result = self.history()
+        self.assertTrue(json.loads(result.stdout)["links"][0]["edit_after_command"])
+        view = self.history(fmt="text")
+        self.assertIn("status=failed", view.stdout)
+        self.assertIn("edit after command", view.stdout)

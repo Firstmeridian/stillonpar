@@ -1,10 +1,11 @@
 """Apply explicitly supplied mapping corrections in order, retaining prior evidence."""
 import hashlib
+import re
 from pathlib import Path
 
 from .revisions import capture, preview, resolve
 from .timeline import instant, label, records
-from .report import safe
+from .report import ref_label, safe
 
 
 def snapshot_paths(paths):
@@ -23,7 +24,16 @@ def mappings(repo: Path, entry, snapshots):
             # The manifest cannot select external files. Only the CLI can.
             key = label(ref.get("id"), "snapshot ID")
             ref = {**ref, "path": snapshots.get(key)}
-        return resolve(repo, ref)
+        result = resolve(repo, ref)
+        if result["kind"] == "unknown" and isinstance(ref, dict):
+            # Preserve declared IDs even when the corresponding object is no
+            # longer available. Never copy arbitrary paths or opaque extras.
+            fields = {k: v for k, v in ref.items() if k in ("id", "start", "end")
+                      and isinstance(v, str) and re.fullmatch(
+                          r"(?:[0-9a-f]{40}|(?:sha256:)?[0-9a-f]{64})", v)}
+            if fields:
+                result["supplied"] = fields
+        return result
 
     original = entry.get("versions", {})
     if not isinstance(original, dict) or original.keys() - set("BTDN"):
@@ -69,7 +79,7 @@ def render_mappings(report):
             lines.append(f"  {stage}  {ref['kind']}  {detail}")
         for change in entry["corrections"]:
             lines.append(f"  {change['at']}  {change['stage']}  "
-                         f"{change['before']['id']} -> {change['after']['id']}  {change['reason']}")
+                         f"{ref_label(change['before'])} -> {ref_label(change['after'])}  {change['reason']}")
     return "\n".join(map(safe, lines))
 
 

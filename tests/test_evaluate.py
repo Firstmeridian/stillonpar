@@ -119,6 +119,48 @@ class EvaluationTests(unittest.TestCase):
                 self.assertEqual([c["status"] for c in case["checks"]],
                                  ["UNKNOWN", "FAIL", "UNKNOWN", "PASS"])
 
+    def test_conflicting_clauses_do_not_hide_an_unrelated_failure(self):
+        self.rules.append(dict(self.rules[0], id="revision-3", value=3))
+        self.snapshots["N"]["output_json"] = '{"revision":"PRIVATE","items":["A","A","b"]}'
+        case = self.result()
+        self.assertEqual(case["verdicts"], {"D": "FAIL", "N": "CONFLICT"})
+        self.assertEqual([c["status"] for c in case["checks"]],
+                         ["CONFLICT", "FAIL", "CONFLICT", "CONFLICT", "PASS", "CONFLICT"])
+        for check in case["checks"]:
+            if check["status"] == "CONFLICT":
+                self.assertIn("conflict", check["reason"].lower())
+                self.assertNotIn("actual", check)
+        self.assertNotIn("PRIVATE", json.dumps(case))
+        self.assertTrue(any("$.revision" in gap for gap in case["gaps"]))
+
+    def test_conflicts_compare_typed_values_and_preserve_missing_evidence(self):
+        self.snapshots["D"] = None
+        self.rules[2]["value"] = [True]
+        self.rules.append(dict(self.rules[2], id="another", value=[1]))
+        self.rules.append(dict(self.rules[2], id="same"))
+        for alternate in ({"value": [1]}, {"check": "integer_equals", "value": 1}):
+            with self.subTest(alternate=alternate):
+                self.rules[3].update(alternate)
+                case = self.result()
+                self.assertEqual(case["verdicts"], {"D": "CONFLICT", "N": "CONFLICT"})
+                self.assertEqual([c["status"] for c in case["checks"] if c["path"] == "$.items"],
+                                 ["CONFLICT"] * 6)
+                self.assertEqual(case["checks"][0]["reason"], "missing snapshot")
+        del self.rules[0]
+        self.assertIn("D missing snapshot", self.result()["gaps"])
+
+    def test_compatible_withdrawn_and_invalid_clauses_do_not_conflict(self):
+        self.rules.extend([
+            dict(self.rules[0], id="same"),
+            dict(self.rules[0], id="past", value=3, until="change"),
+            dict(self.rules[0], id="bad", value=True),
+            dict(self.rules[0], id="unsupported", check="more_than", value=8),
+        ])
+        case = self.result()
+        self.assertEqual(case["verdicts"], {"D": "FAIL", "N": "UNKNOWN"})
+        self.assertEqual([c["status"] for c in case["checks"] if c["stage"] == "N"],
+                         ["PASS", "PASS", "PASS", "UNKNOWN", "UNKNOWN"])
+
     def test_missing_field_and_wrong_types_fail(self):
         self.rules[0]["value"] = 1
         for raw in ['{}', '{"revision":true}', '{"revision":1.0}', '{"revision":"1"}']:

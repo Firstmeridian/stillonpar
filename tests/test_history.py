@@ -116,6 +116,59 @@ class HistoryTests(unittest.TestCase):
         self.assertTrue(result["gaps"])
         self.assertEqual(len(result["turns"]), 2)
 
+    def test_cursor_order_preserves_undated_turn_even_if_index_pages_are_shuffled(self):
+        old = json.loads(self.older.read_text(encoding="utf-8"))
+        old["data"][0].pop("startedAt")
+        old["data"][0].pop("completedAt")
+        self.write(self.older, old)
+        for old_page in (2, 1):
+            with self.subTest(old_page=old_page):
+                self.write(self.index, self.manifest)
+                result = load_history(self.index)
+                first, second = result["turns"]
+                self.assertTrue(result["gaps"])
+                self.assertEqual([first["items"][0]["id"], second["items"][0]["id"]], ["u1", "u2"])
+                self.assertEqual(first["location"]["page"], old_page)
+                self.assertIsNone(first["started_at"])
+                self.assertIsNone(first["completed_at"])
+                self.manifest["pages"].reverse()
+
+        partial = self.write(self.pages / "partial.json",
+                             dict(self.manifest, pages=self.manifest["pages"][:1]))
+        result = load_histories([partial, self.index])
+        self.assertEqual([t["items"][0]["id"] for t in result["turns"]], ["u1", "u2"])
+
+    def test_same_cursor_with_conflicting_pages_preserves_events_and_flags_gap(self):
+        extra = self.write(self.pages / "extra.json",
+                           dict(self.page, data=[dict(self.turn, id="different")]))
+        self.manifest["pages"].append(dict(self.manifest["pages"][0], file=extra.name))
+        self.write(self.index, self.manifest)
+        result = load_history(self.index)
+        self.assertEqual(len(result["turns"]), 3)
+        self.assertTrue(any("inconsistent pagination" in gap for gap in result["gaps"]))
+
+    def test_archive_metadata_follows_each_occurrence_in_either_import_order(self):
+        archived = self.write(self.pages / "archive.json", dict(self.manifest, archived=True))
+        for order in ((archived, self.index), (self.index, archived)):
+            with self.subTest(archive_first=order[0] == archived):
+                result = load_histories(order)
+                self.assertFalse(result["gaps"])
+                self.assertEqual(len(result["turns"]), 2)
+                for turn in result["turns"]:
+                    self.assertFalse(turn["archived"])
+                    self.assertEqual([loc["archived"] for loc in turn["locations"]],
+                                     [index == archived for index in order])
+        other = self.write(archived, dict(self.manifest, archived=True, source="codex-cli 99"))
+        for order in ((other, self.index), (self.index, other)):
+            result = load_histories(order)
+            self.assertTrue(result["gaps"])
+            for turn in result["turns"]:
+                self.assertEqual(turn["sources"], [self.manifest["source"], "codex-cli 99"])
+                self.assertEqual(turn["source"], self.manifest["source"])
+                for loc in turn["locations"]:
+                    expected = "codex-cli 99" if loc["archived"] else self.manifest["source"]
+                    self.assertEqual(loc["source"], expected)
+
     def test_repeated_pages_and_exports_keep_sources_branches_and_revisions(self):
         self.manifest["pages"].append(self.manifest["pages"][0])
         self.write(self.index, self.manifest)

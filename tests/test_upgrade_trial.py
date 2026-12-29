@@ -1,5 +1,7 @@
 """Check the upgrade verifier without any project history or build tooling."""
+from copy import deepcopy
 import io
+import json
 import os
 from pathlib import Path
 import runpy
@@ -14,6 +16,90 @@ SCRIPT = Path(__file__).resolve().parents[1] / "tools/upgrade_trial.py"
 
 
 class UpgradeTests(unittest.TestCase):
+    def test_rc1_archive_pins_the_synthetic_review_driver_and_case(self):
+        tool = runpy.run_path(str(SCRIPT))
+        ref = "710559d1d062e3983bea31c3d11fc9ebc805b84d"
+        self.assertIn(ref, tool["BASES"])
+
+        def missing(*args):
+            for item in (ref, "acceptance/panel_demo.py", "acceptance/panel_case.json",
+                         "--no-replace-objects", "protocol.allow=never"):
+                self.assertIn(item, args)
+            raise subprocess.CalledProcessError(1, args)
+
+        with self.assertRaisesRegex(RuntimeError, ref):
+            tool["archive"](missing, ref)
+
+    def test_regrading_must_preserve_the_receipt_first_attempt_retry_and_old_grades(self):
+        check = runpy.run_path(str(SCRIPT))["check_probe"]
+        grades = ["checks-3", "checks-1", "checks-2"]
+        attempts = [{"trial": key, "attempt": n, "grader": "checks-3",
+                     "evaluated_with": "checks-3", "available": grades, "outcome": "PASS"}
+                    for n, key in enumerate(("first", "retry"), 1)]
+        old = {"baseline": {"receipt": "frozen", "frozen": True, "attempts": attempts}}
+        for grader in grades:
+            old[grader] = {"attempts": [dict(a, evaluated_with=grader) for a in attempts]}
+        current = deepcopy(old)
+        for report in current.values():
+            for attempt in report["attempts"]:
+                attempt["available"] = grades + ["checks-4"]
+        current["checks-4"] = {
+            "frozen": True, "first": {"UNKNOWN": 1}, "additional": {"PASS": 1},
+            "attempts": [dict(a, outcome=outcome, evaluated_with="checks-4",
+                              turns=[{"status": outcome}, {"status": "PASS"}])
+                         for a, outcome in zip(current["baseline"]["attempts"], ("UNKNOWN", "PASS"))]}
+        check(old, current)
+        for key, change in (("baseline", {"receipt": "replaced"}),
+                            ("checks-1", {"attempts": []}),
+                            ("checks-2", {"attempts": list(reversed(attempts))}),
+                            ("checks-3", {"attempts": [dict(a, outcome="FAIL") for a in attempts]}),
+                            ("checks-4", {"first": {"PASS": 1}})):
+            with self.subTest(key=key), self.assertRaises(RuntimeError):
+                check(old, {**current, key: {**current[key], **change}})
+        current["checks-4"]["attempts"][0]["turns"].pop()
+        with self.assertRaises(RuntimeError):
+            check(old, current)
+
+    def test_panel_replay_regrades_without_migrating_or_replacing_evidence(self):
+        check = runpy.run_path(str(SCRIPT))["check_panel"]
+        old = {"protocol": 2, "events": [{"digest": "old"}], "notes": [{"digest": "appeal"}],
+               "reliability": {"grader": "panel-accuracy-2", "issues": 1}}
+        current = {**old, "reliability": {"grader": "panel-accuracy-3", "issues": 1}}
+        check(old, current)
+        for change in ({"protocol": 3}, {"events": [{"digest": "new"}]}, {"notes": []},
+                       {"reliability": old["reliability"]},
+                       {"reliability": dict(current["reliability"], issues=0)}):
+            with self.subTest(change=change), self.assertRaises(RuntimeError):
+                check(old, {**current, **change})
+
+    def test_different_installed_skill_must_be_refused_and_left_intact(self):
+        install = runpy.run_path(str(SCRIPT))["install_skill"]
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            target = root / "stillonpar"
+            target.mkdir()
+            original = {"SKILL.md": b"one", "SKILL_ZH.md": b"two"}
+            candidate = {**original, "SKILL.md": b"updated"}
+            for name, data in original.items():
+                (target / name).write_bytes(data)
+
+            def run(*args, **options):
+                if "--confirm" not in args:
+                    return json.dumps({"status": "preview", "id": "new", "directory": str(target),
+                                       "files": {k: v.decode() for k, v in candidate.items()}})
+                self.assertEqual(args[-1], "new")
+                if action == "overwrite":
+                    (target / "SKILL.md").write_bytes(candidate["SKILL.md"])
+                if action == "accept":
+                    return '{"status": "installed"}'
+                raise subprocess.CalledProcessError(2, args, stderr=b"existing skill differs")
+
+            action = "refuse"
+            install(run, "cli", root, candidate, original)
+            for action in ("accept", "overwrite"):
+                with self.subTest(action=action), self.assertRaises(RuntimeError):
+                    install(run, "cli", root, candidate, original)
+
     def test_legacy_json_allows_new_keys_but_preserves_existing_values_and_types(self):
         compare = runpy.run_path(str(SCRIPT))["compare"]
         old = {"cases": [{"exit": 1}, {"reason": None}]}

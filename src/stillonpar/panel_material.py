@@ -6,6 +6,7 @@ from pathlib import PurePosixPath
 import re
 
 
+CURRENT_PROTOCOL = 3
 INITIAL = ("G1A", "G1B", "G2", "G3")
 ROLES = (*INITIAL, "G3-check")
 ABSENCES = ("absent", "declined", "timeout", "error", "unparseable")
@@ -108,7 +109,13 @@ def screen_process(case, public):
             require(marker.casefold() not in visible, "remove internal marker from shared material")
 
 
-def material(case):
+def version_gap(version):
+    if not version.removeprefix("sha256:").strip("0"):
+        return "All-zero delivery version is a placeholder. Start a new round with an exact version."
+    return None
+
+
+def material(case, *, protocol=CURRENT_PROTOCOL):
     """Construct the allowlisted view, never copying unknown fields."""
     optional = " private_markers" if isinstance(case, dict) and "private_markers" in case else ""
     fields(case, "format delivery version requirements rules approved allow_external "
@@ -119,6 +126,9 @@ def material(case):
     require(isinstance(case["version"], str) and
             re.fullmatch(r"(?:[0-9a-f]{40}|(?:sha256:)?[0-9a-f]{64})", case["version"]),
             "supply a full delivery commit or snapshot ID")
+    # Earlier packets may contain a placeholder. Preserve their original IDs for replay.
+    if protocol >= 3 and (gap := version_gap(case["version"])):
+        raise ValueError(gap)
     result = {"version": case["version"]}
     for key in ("delivery", "requirements", "rules"):
         result[key] = text(slug(case[key], key), key, public=True)
@@ -176,10 +186,10 @@ _GUIDE = {
 }
 
 
-def packet(case, nonce, role, candidates=None, *, protocol=2):
+def packet(case, nonce, role, candidates=None, *, protocol=CURRENT_PROTOCOL):
     require(role in ROLES, "unknown review role")
     payload = {"format": "review-packet-1", "role": role,
-               "round": nonce, "material": material(case)}
+               "round": nonce, "material": material(case, protocol=protocol)}
     if role == "G1A":
         require(case["process"], "no approved process evidence, record G1A as absent")
         payload["process"] = case["process"]
@@ -203,6 +213,11 @@ def packet(case, nonce, role, candidates=None, *, protocol=2):
         f"Return the response object as JSON. {reviewer} "
         "For isolation declare isolated/shared/unknown per dimension. "
         "Report only what you inspected. Use partial for incomplete coverage.")
+    if protocol >= 3:
+        payload["instructions"] += (
+            " Complete means checking every clause against every file. For partial coverage, "
+            "add inspected.pairs as an array of objects with clause and file for each pair "
+            "you checked, including pairs with no findings.")
     response = {
         "format": "review-result-1", "role": role, "status": "complete",
         "reviewer": {"session": "", "provider": "", "model": "", "tools": "",

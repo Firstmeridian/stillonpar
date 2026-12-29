@@ -117,11 +117,15 @@ class PanelCounterexamples(unittest.TestCase):
             self.record("import", changed)
         self.record("import", self.reply)
 
-    def legacy_round(self, excerpt=None):
+    def legacy_round(self, excerpt=None, *, protocol=1, version=None):
         # A v1 ledger has no explicit protocol field in its initial record.
         ledger = self.store / "ledger.jsonl"
         row = json.loads(ledger.read_bytes())
         row["data"].pop("protocol", None)
+        if protocol != 1:
+            row["data"]["protocol"] = protocol
+        if version:
+            row["data"]["case"]["version"] = version
         if excerpt:
             row["data"]["case"]["files"][0]["delivered"] = excerpt
         del row["digest"]
@@ -165,6 +169,25 @@ class PanelCounterexamples(unittest.TestCase):
         self.assertEqual(self.report()["exports"]["G2"], packet["id"])
         with self.assertRaisesRegex(ValueError, "private"):
             panel.group2_preview(self.store)
+
+    def test_protocol_two_null_delivery_retains_evidence_and_blocks_new_sharing(self):
+        ledger = self.legacy_round(protocol=2, version="0" * 40)
+        data = json.loads(ledger.read_bytes())["data"]
+        packet = panel.packet(data["case"], panel.digest(data["nonce"]), "G2", protocol=2)
+        self.assertNotIn("inspected.pairs", packet["instructions"])
+        self.legacy_record(ledger, "export", dict(role="G2", packet=packet["id"], slate=None))
+        other = panel.packet(data["case"], panel.digest(data["nonce"]), "G1B", protocol=2)
+        self.legacy_record(ledger, "export", dict(role="G1B", packet=other["id"], slate=None))
+        self.legacy_record(ledger, "import", answer(other, [finding()]))
+        before = ledger.read_bytes()
+        report = self.report()
+        self.assertEqual(report["exports"]["G2"], packet["id"])
+        self.assertIn("version", report["version_gap"])
+        self.assertIn(report["version_gap"], panel._render(report))
+        self.assertEqual(report["unresolved"], [report["findings"][0]["id"]])
+        with self.assertRaisesRegex(ValueError, "version"):
+            panel.group2_preview(self.store)
+        self.assertEqual(ledger.read_bytes(), before)
 
     def test_amendments_respect_high_severity_inherited_from_duplicate(self):
         self.prepare(finding(severity="low"))

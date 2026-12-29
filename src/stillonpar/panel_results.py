@@ -7,15 +7,33 @@ from .panel_material import (DIMENSIONS, INITIAL, SEVERITY, digest, fields, inve
                              require, screen_process, slug, text, unique)
 
 
-def _scope(packet, inspected):
-    fields(inspected, "clauses files process", "inspection")
+def _covered(row, inspected, pairs=None):
+    clause, name = row["clause"], row["file"]
+    return (clause in inspected["clauses"] and name in inspected["files"]
+            and (pairs is None or (clause, name) in pairs))
+
+
+def _scope(packet, inspected, status):
+    explicit = isinstance(inspected, dict) and "pairs" in inspected
+    fields(inspected, "clauses files process" + (" pairs" if explicit else ""), "inspection")
     unchecked = {}
     for group, known in inventory(packet).items():
         used = items(inspected[group], group)
         require(all(name in known for name in used), "inspected item outside packet")
         unique(used, "inspection item")
         unchecked[group] = [name for name in known if name not in used]
-    return unchecked
+    pairs = None
+    if explicit:
+        pairs = set()
+        for row in items(inspected["pairs"], "inspected pairs"):
+            fields(row, "clause file", "inspected pair")
+            require(_covered(row, inspected), "pair outside inspected scope")
+            pair = row["clause"], row["file"]
+            require(pair not in pairs, "duplicate inspected pair")
+            pairs.add(pair)
+        require(status == "partial" or len(pairs) == len(inspected["clauses"]) *
+                len(inspected["files"]), "complete review omitted clause/file pairs")
+    return unchecked, pairs
 
 
 def _reviewer(role, reviewer, prior):
@@ -40,10 +58,9 @@ def _reviewer(role, reviewer, prior):
                 "initial reviews require distinct sessions")
 
 
-def _finding(finding, inspected):
+def _finding(finding, inspected, pairs):
     fields(finding, "clause file severity claim evidence reproduce", "finding")
-    require(finding["clause"] in inspected["clauses"] and finding["file"] in inspected["files"],
-            "finding outside inspected scope")
+    require(_covered(finding, inspected, pairs), "finding outside inspected scope")
     require(finding["severity"] in SEVERITY, "expected low, medium, high or critical")
     for key in ("claim", "evidence", "reproduce"):
         text(finding[key], key)
@@ -134,14 +151,14 @@ def validate(response, packet, prior):
     status = response["status"]
     require(status in ("complete", "partial"), "use complete, partial or record absence separately")
     _reviewer(role, response["reviewer"], prior)
-    unchecked = _scope(packet, response["inspected"])
+    unchecked, pairs = _scope(packet, response["inspected"], status)
     require(status == "partial" or not any(unchecked.values()), "complete review omitted material")
     text(response["summary"], "review summary")
     if not adjudication:
         if extra:
             _by_clause(response, extra)
         for finding in items(response["findings"], "findings"):
-            _finding(finding, response["inspected"])
+            _finding(finding, response["inspected"], pairs)
         return unchecked
     candidates = {c["id"]: c for c in packet["candidates"]}
     judgments = {}
@@ -149,8 +166,7 @@ def validate(response, packet, prior):
         decision(row, candidates)
         candidate = candidates[row["id"]]
         if row["outcome"] not in ("conflict", "request"):
-            require(candidate["clause"] in response["inspected"]["clauses"] and
-                    candidate["file"] in response["inspected"]["files"],
+            require(_covered(candidate, response["inspected"], pairs),
                     "decision outside inspected scope")
         require(row["id"] not in judgments, "duplicate decision")
         judgments[row["id"]] = row

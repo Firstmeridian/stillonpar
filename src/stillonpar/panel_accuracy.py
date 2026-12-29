@@ -64,17 +64,29 @@ def _initial(role, result, found, issues, clean, matches):
     if not result:
         return None
     inspected = result["inspected"]
+    relevant = {ident: _pair(f) for ident, f in found.items() if f["role"] == role}
+    # Independent lists of clauses and files do not establish which combinations
+    # a partial review checked. Older replies only evidence the pairs they flagged.
+    if "pairs" in inspected:
+        pairs = {_pair(p) for p in inspected["pairs"]}
+        coverage = "declared_pairs"
+    elif result["status"] == "partial":
+        pairs = set(relevant.values())
+        coverage = "findings_only"
+    else:
+        pairs = None
+        coverage = "complete"
 
     def covered(pair):
-        return pair[0] in inspected["clauses"] and pair[1] in inspected["files"]
+        return pairs is None or pair in pairs
 
-    relevant = {ident: _pair(f) for ident, f in found.items() if f["role"] == role}
     hits = {matches[ident] for ident in relevant if matches[ident] in issues}
     unknown = [p for ident, p in relevant.items() if matches[ident] == "unknown"]
     inspected_issues = {ident for ident, issue in issues.items() if covered(_pair(issue))}
     unsure = {ident for ident in inspected_issues - hits if _pair(issues[ident]) in unknown}
     inspected_clean = {p for p in clean if covered(p)}
     return {
+        "coverage": coverage,
         "hits": len(hits), "misses": len(inspected_issues - hits - unsure),
         "uncertain_issues": len(unsure), "not_inspected": len(issues) - len(inspected_issues),
         "false_alarms": sum(matches[ident] == "false_alarm" for ident in relevant),
@@ -134,7 +146,7 @@ def assess(oracle, material, found, replies):
     issues, clean, matches = _reference(oracle, material, found)
     return {
         "reference": digest(oracle), "source": oracle["source"], "version": oracle["version"],
-        "grader": "panel-accuracy-2",
+        "grader": "panel-accuracy-3",
         "issues": len(issues), "clean": len(clean), "independence": "declared",
         "initial": {role: _initial(role, replies.get(role), found, issues, clean, matches)
                     for role in INITIAL},

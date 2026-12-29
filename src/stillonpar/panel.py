@@ -10,8 +10,9 @@ import stat
 
 from .evaluate import loads
 from .panel_accuracy import assess, reference_template
-from .panel_material import (ABSENCES, INITIAL, ROLES, SEVERITY, digest, encoded, fields, material,
-                             packet, require, screen_disclosure, screen_process, slug, text)
+from .panel_material import (ABSENCES, CURRENT_PROTOCOL, INITIAL, ROLES, SEVERITY, digest, encoded,
+                             fields, material, packet, require, screen_disclosure, screen_process,
+                             slug, text, version_gap)
 from .panel_results import (anonymize, comparisons, decision, findings, slate_template,
                             validate, verify_duplicate)
 from .report import safe
@@ -36,12 +37,14 @@ def _write_new(path, data):
 class _Round:
     """Rebuild state from immutable, ordered records. Fail closed on invalid transitions."""
 
-    def __init__(self, case, nonce, protocol=2):
-        require(type(protocol) is int and protocol in (1, 2), "unsupported review protocol")
+    def __init__(self, case, nonce, protocol=CURRENT_PROTOCOL):
+        require(type(protocol) is int and 1 <= protocol <= CURRENT_PROTOCOL,
+                "unsupported review protocol")
         self.protocol = protocol
         self.legacy_gaps = {}
         self.case = case
-        self.public = material(case)
+        self.public = material(case, protocol=protocol)
+        self.version_gap = version_gap(self.public["version"])
         self.material_id = digest(self.public)
         self.nonce = slug(nonce, "round")
         self.external = case["allow_external"]
@@ -68,6 +71,7 @@ class _Round:
         return eligible
 
     def preview(self, role, slate=None, *, replay=False):
+        require(replay or not self.version_gap, self.version_gap)
         require(role in ROLES and self.roles[role]["status"] == "missing",
                 "unknown role or initial response already retained")
         require(role != "G2" or self.external, "external sharing unavailable or revoked")
@@ -130,6 +134,7 @@ class _Round:
             text(data["reason"], "absence reason")
             self.roles[role] = dict(at=at, status=data["status"], reason=data["reason"])
         elif event == "append":
+            require(replay or not self.version_gap, self.version_gap)
             self._append(data, at, legacy=replay and self.protocol == 1)
         elif event == "revoke":
             require(data == {} and self.external, "external sharing already unavailable")
@@ -188,7 +193,8 @@ class _Round:
         found = self.found
         dispositions = self.dispositions()
         dissent = [k for k, values in dispositions.items() if len(values) > 1]
-        unresolved = [k for k, values in dispositions.items() if k in self.legacy_gaps or
+        unresolved = [k for k, values in dispositions.items() if self.version_gap or
+                      k in self.legacy_gaps or
                       len(values) != 1 or
                       any(v[0] in ("conflict", "request") or v[2] in dissent for v in values)]
         inventory = {
@@ -200,8 +206,10 @@ class _Round:
             "format": "review-report-1", "material": self.material_id,
             "protocol": self.protocol, "legacy_gaps": self.legacy_gaps,
             "delivery": self.public["delivery"], "version": self.public["version"],
+            "version_gap": self.version_gap,
             "requirements": self.public["requirements"], "rules": self.public["rules"],
-            "limitations": self.public["limitations"], "allow_external": self.external,
+            "limitations": self.public["limitations"],
+            "allow_external": self.external and not self.version_gap,
             "roles": self.roles, "exports": self.exports, "events": self.events,
             "inventory": inventory,
             "anonymous_candidates": self.anonymous, "comparisons": list(comparisons(self.replies)),
@@ -210,7 +218,7 @@ class _Round:
             "unresolved": unresolved, "automatic_downgrades": False,
             "isolation": "Packet boundaries checked locally. Reviewer isolation is self-reported.",
             "reliability": assess(reference, self.public, found, self.replies)
-                           if reference is not None else None,
+                           if reference is not None and not self.version_gap else None,
         }
 
 
@@ -272,7 +280,7 @@ def _session(store, new=None):
             state = _apply(stream, state, row["event"], row["data"], existing=row)
         if new is not None:
             state = _apply(stream, None, "init", {"case": new, "nonce": secrets.token_hex(24),
-                                                  "protocol": 2})
+                                                  "protocol": CURRENT_PROTOCOL})
         require(state is not None, "empty review ledger")
         yield state, stream
 
@@ -313,9 +321,26 @@ def _render(data):
         return json.dumps(data, ensure_ascii=False, indent=2)
     lines = [f"{data['delivery']}  {data['version']}  {data['material']}",
              f"Requirements  {data['requirements']}  Rules  {data['rules']}", data["isolation"]]
+    if data.get("version_gap"):
+        lines.append(data["version_gap"])
     for role, record in data["roles"].items():
-        detail = record.get("result", {}).get("summary", record.get("reason", ""))
+        result = record.get("result", {})
+        detail = result.get("summary", record.get("reason", ""))
         lines.append(f"{role}  {record['status']}  {detail}")
+        for check in result.get("process_checks", []):
+            lines.append(f"  Process  {check['clause']}  {check['status']}  {check['reason']}")
+            if check["sources"]:
+                lines.append("    Sources  " + ", ".join(check["sources"]))
+        for row in result.get("understanding", []):
+            lines.append(f"  Interpretation  {row['clause']}  {row['interpretation']}")
+            lines.append(f"    Observed  {row['observed']}")
+        if record["status"] == "partial":
+            pairs = result["inspected"].get("pairs")
+            if pairs is not None:
+                lines.append(f"  Inspected pairs  {len(pairs)}")
+                lines.extend(f"    {p['clause']}  {p['file']}" for p in pairs)
+            elif role in INITIAL:
+                lines.append("  Only pairs with findings count as inspected without explicit pairs.")
         for group, missing in record.get("unchecked", {}).items():
             if missing:
                 lines.append(f"  Unchecked {group}  {', '.join(missing)}")
@@ -336,7 +361,9 @@ def _render(data):
     for ident, gap in data["legacy_gaps"].items():
         lines.append(f"Legacy note needs review  {ident}  {gap}")
     lines.append("No automatic suppression or downgrades.")
-    if data["reliability"] is None:
+    if data.get("version_gap"):
+        lines.append("Reliability unavailable without an exact delivery version.")
+    elif data["reliability"] is None:
         lines.append("Reliability unknown without an independent reference.")
     else:
         metrics = data["reliability"]
@@ -347,6 +374,10 @@ def _render(data):
                              f"False alarms  {initial['false_alarms']}  "
                              f"Unchecked issues  {initial['not_inspected']}  "
                              f"Uncertain issues  {initial['uncertain_issues']}")
+                lines.append(f"  Clean inspected  {initial['clean_inspected']}  "
+                             f"Clean with alert  {initial['clean_with_alert']}  "
+                             f"Clean unchecked  {initial['clean_not_inspected']}  "
+                             f"Unlabeled  {initial['unlabeled']}")
         judge = metrics["adjudication"]
         if judge:
             lines.append(f"First adjudication  {judge['candidates']} candidates")

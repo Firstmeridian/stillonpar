@@ -266,6 +266,79 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.draft("slate")
 
+    def _two_files(self):
+        self.config["files"].append(dict(self.config["files"][0], name="lib/y.py"))
+        self.init()
+
+    def _coverage_scores(self):
+        ref = self.draft("reference")
+        ref.update(version="pairs-1", independent=True, source="Independent count",
+                   issues=[dict(id=name, clause="A", file=f"lib/{name}.py",
+                                severity="high", evidence="Missing copy") for name in "xy"],
+                   clean=[dict(clause="B", file=f"lib/{name}.py", evidence="Valid JSON")
+                          for name in "xy"])
+        for label in ref["labels"]:
+            label.update(match="x", basis="Second copy missing in x")
+        result = self.run_review("report", "--reference", str(self.write("oracle", ref)))
+        return result["reliability"]
+
+    def test_partial_inventory_does_not_imply_every_pair_was_checked(self):
+        self._two_files()
+        partial = answer(self.export("G1B"))
+        partial.update(status="partial", summary="Only A in x, B in y.")
+        self.run_review("import", data=partial)
+        other = answer(self.export("G2"), [finding()])
+        other.update(status="partial")
+        self.run_review("import", data=other)
+        self.run_review("import", data=answer(self.export("G3")))
+        result = self._coverage_scores()
+        for role, hits, misses, unchecked, clean in (
+                ("G1B", 0, 0, 2, 0), ("G2", 1, 0, 1, 0), ("G3", 0, 2, 0, 2)):
+            with self.subTest(role=role):
+                row = result["initial"][role]
+                self.assertEqual((row["hits"], row["misses"], row["not_inspected"],
+                                  row["clean_inspected"]), (hits, misses, unchecked, clean))
+        self.assertEqual(result["grader"], "panel-accuracy-3")
+        rendered = panel._render(self.run_review("report"))
+        self.assertIn("Only pairs with findings", rendered)
+
+    def test_explicit_partial_pairs_bind_findings_and_clean_controls(self):
+        self._two_files()
+        packet = self.export("G1B")
+        result = answer(packet)
+        result.update(status="partial")
+        pairs = [dict(clause="A", file="lib/x.py"), dict(clause="B", file="lib/y.py")]
+        result["inspected"]["pairs"] = pairs
+        for bad in [pairs * 2, [dict(pairs[0], file="unknown")],
+                    [dict(pairs[0], clause="C")], "A", [{"file": "lib/x.py"}]]:
+            with self.subTest(pairs=bad), self.assertRaises(ValueError):
+                inspection = dict(result["inspected"], pairs=bad)
+                self.run_review("import", data=dict(result, inspected=inspection))
+        for invalid in [dict(result, status="complete"),
+                        dict(result, findings=[finding(file="lib/y.py")]),
+                        dict(result, inspected=dict(result["inspected"], clauses=["A"]))]:
+            with self.assertRaises(ValueError):
+                self.run_review("import", data=invalid)
+        self.run_review("import", data=result)
+        self.assertIn("inspected.pairs", packet["instructions"])
+        scores = self._coverage_scores()["initial"]["G1B"]
+        self.assertEqual((scores["misses"], scores["not_inspected"]), (1, 1))
+        self.assertEqual((scores["clean_inspected"], scores["clean_not_inspected"]), (1, 1))
+        self.assertIn("A  lib/x.py", panel._render(self.run_review("report")))
+
+    def test_zero_delivery_placeholder_never_starts_a_round(self):
+        for n, version in enumerate(("0" * 40, "0" * 64, "sha256:" + "0" * 64)):
+            with self.subTest(version=version):
+                self.store = self.root / f"null-{n}"
+                self.config["version"] = version
+                with self.assertRaisesRegex(ValueError, "version"):
+                    self.init()
+                self.assertFalse(self.store.exists())
+        self.store = self.root / "valid"
+        self.config["version"] = "0" * 39 + "a"
+        self.init()
+        self.assertEqual(self.preview("G2")["material"]["version"], self.config["version"])
+
     def _round_one(self):
         self.init()
         self.run_review("import", data=answer(self.export("G1A"),
@@ -320,6 +393,21 @@ class ReviewTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.run_review("import", data=bad)
         self.run_review("import", data=result)
+
+    def test_partial_followup_must_defer_an_uninspected_candidate(self):
+        draft = self._round_one()
+        packet = self.export("G3-check", "--slate", str(self.write("slate", draft)))
+        answer3 = answer(packet)
+        answer3["status"] = "partial"
+        answer3["inspected"]["pairs"] = [dict(clause="A", file="lib/x.py")]
+        for row in answer3["decisions"]:
+            row.update(outcome="confirm", severity="high", reason="Matched", evidence="Trace")
+        with self.assertRaises(ValueError):
+            self.run_review("import", data=answer3)
+        for row, item in zip(answer3["decisions"], packet["candidates"]):
+            if item["clause"] == "B":
+                row.update(outcome="request", severity=None, reason="Not checked", evidence="")
+        self.run_review("import", data=answer3)
 
     def test_serious_dismissal_can_be_challenged_and_measured(self):
         draft = self._round_one()
@@ -413,6 +501,17 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(pair["labels"]["session"], "different")
         self.assertEqual(pair["labels"]["model"], "same")
         self.assertFalse(pair["independence_verified"])
+
+    def test_text_report_includes_contradictions_and_initial_observations(self):
+        self.init()
+        process = answer(self.export("G1A"))
+        process["process_checks"][0].update(status="contradicted", reason="Claim disproved")
+        self.run_review("import", data=process)
+        self.run_review("import", data=answer(self.export("G3")))
+        rendered = panel._render(self.run_review("report"))
+        for detail in ("A  contradicted", "Sources  P", "Claim disproved",
+                       "B  uncovered", "Check the array.", "A single item."):
+            self.assertIn(detail, rendered)
 
     def test_clean_reference_unknown_matches_and_unflagged_issue(self):
         self.init()

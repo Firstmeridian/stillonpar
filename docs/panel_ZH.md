@@ -22,7 +22,7 @@ stillonpar review report --store "$work/run/store" --reference "$work/run/ref.js
 
 | 字段 | 含义 |
 |---|---|
-| `delivery`、`version` | 可公开的别名与完整的 40 或 64 位小写 Git 对象 ID，或 `sha256:` 快照 ID。回顾历史交付时，先用 `stillonpar versions` 获得确切的 D，再与被审案例核对。D 缺失时保留未知。 |
+| `delivery`、`version` | 可公开的别名与完整的 40 或 64 位小写 Git 对象 ID，或 `sha256:` 快照 ID。回顾历史交付时，先用 `stillonpar versions` 获得确切的 D，再与被审案例核对。D 缺失时保留未知。程序拒绝全零占位符。 |
 | `requirements`、`rules` | 有效要求与裁决规则的版本别名。用 ASCII 字母或数字开头，允许点、连字符和下划线，最多 96 个字符。 |
 | `approved`、`clauses` | 仅在人工核对文字后，将案例和每条入选要求的批准字段设为 JSON 布尔值 `true`。为每项有效要求给出 `id` 和脱敏的 `text`，反映修订与撤回。智能体摘要不能代替用户批准。 |
 | `files` | 显式给出项目相对文件名 `name`、起始文本 `before`、交付文本 `delivered` 与 `approved`。一侧不可得时用 null，并在 `limitations` 中注明删除、新增或证据丢失。不会按路径读取文件。仅放入人工复核过的片段，并使用稳定别名。 |
@@ -55,7 +55,18 @@ stillonpar review export --store "$store" --role G1B --confirm "$ID" --out "$wor
 
 审查者仅返回包中的 `response` 对象，保存为单独的 JSON 文件。保持 `format`、`packet` 和 `role` 不变。填写唯一会话别名、服务商、声明模型和工具。模型或工具信息缺失时用 `unknown`。分别为上下文、权限、模型和工具填写 `isolated`、`shared` 或 `unknown`。拒绝复用初审会话别名或盲审时明确共用上下文。模型或工具标签相同会在 `comparisons` 中列出。标签不同不能证明独立。程序只能核查本地流程次序和材料清单。
 
-只有全部清单均已检查才将 `status` 设为 `complete`。若为 `partial`，从 `inspected` 与对应逐条记录中移除未检查项。填写非空的 `summary`。每条发现须指明清单内的条款、文件、严重性（`low`、`medium`、`high` 或 `critical`）、主张、证据和复现步骤。以下是 `findings` 中的一条。
+只有检查完整份清单，且已对每个文件逐条核查所有要求，才使用 `complete`。否则将 `status` 设为 `partial`，从 `inspected` 与对应逐条记录中移除未检查项。填写非空的 `summary`。
+
+部分检查时，加上 `inspected.pairs`，列出对各文件实际检查的条款，包括没有发现问题的组合。以下示例只对 `queue.py` 检查长度，只对 `output.py` 检查格式，两项检查均不覆盖另一个文件。
+
+```json
+{"clauses":["length","format"],"files":["queue.py","output.py"],"process":[],
+ "pairs":[{"clause":"length","file":"queue.py"},{"clause":"format","file":"output.py"}]}
+```
+
+每个组合只列一次，条款和文件均须在已检查清单内。空数组表示未检查任何代码组合。若提供组合清单，所有发现及 G3 的确认、驳回和重复裁决都必须限于列出的组合。候选未经检查时，应请求补证或说明冲突。
+
+每条发现须指明清单内的条款、文件、严重性（`low`、`medium`、`high` 或 `critical`）、主张、证据和复现步骤。以下是 `findings` 中的一条。
 
 ```json
 {"clause":"length","file":"queue.py","severity":"high","claim":"Second copy missing","evidence":"Array has length one","reproduce":"Count elements in the emitted array"}
@@ -68,7 +79,7 @@ stillonpar review absent --store "$store" --role G2 --status declined --reason "
 stillonpar review report --store "$store" --format json
 ```
 
-每个职责只接受一次原始回复或明确缺席记录。缺席状态可选 `absent`、`declined`、`timeout`、`error` 或 `unparseable`。格式错误的输入会被拒绝，另行记录其状态。尚未填写时显示 `missing`。上述情形均不能表示通过。重试请新建轮次。操作人可随时查看私有报告。
+每个职责只接受一次原始回复或明确缺席记录。缺席状态可选 `absent`、`declined`、`timeout`、`error` 或 `unparseable`。格式错误的输入会被拒绝，另行记录其状态。尚未填写时显示 `missing`。上述情形均不能表示通过。重试请新建轮次。操作人可随时查看私有报告。文本报告列出 G1A 的过程核查、理由与引用事件，以及 G3 的初始理解与观察。
 
 ## 质询发现
 
@@ -117,14 +128,18 @@ stillonpar review report --store "$store" --reference "$work/ref.json" --format 
 
 填写草稿的 `version` 和 `source`，有依据时才确认 `independent: true`。`issues` 列出问题 ID、条款、文件、严重性和证据，`clean` 列出条款、文件和证据。每个候选标签用 `id` 关联 `match`（问题 ID、`false_alarm` 或 `unknown`），并在 `basis` 中说明依据。参见生成的 `run/ref.json`。没有参照时，可靠性为 null。
 
-初审命中和漏报按已查条款与文件清单内的不同已知问题计数。未检查的问题和匹配存疑的记录单列。误报按候选记录计数。正确对照按条款与文件对计数。裁决逐候选统计误驳、严重误驳（高或极高）、误认、相对参照的严重性误降、误判重复与未决。误判重复若掩盖已知问题，也计入误驳。各计数可重叠。缺少标签的记录仍然可见。人工更正后仍可衡量首次裁决。不计算总体分数。
+初审命中和漏报按已查条款与文件组合内的不同已知问题计数。在 `reliability.initial` 中，已提供组合清单的审查，其 `coverage` 为 `declared_pairs`。未提供清单时，完整审查覆盖所有组合（`complete`），部分审查仅计入有发现的组合（`findings_only`）。旧回复同样适用。其他组合缺少检查证据，其问题和正确对照分别计入 `not_inspected` 和 `clean_not_inspected`。匹配存疑的记录单列。误报按候选记录计数。正确对照按组合计数。
 
-报告标明评分版本 `panel-accuracy-2`。重复链接任一端的标签为 `unknown`，或两端均为 `false_alarm` 时，按未决计。两条误报可能重复提出同一条错误异议，也可能是不同的异议。仅凭标签无法区分。确认误报仍计为误认。
+裁决逐候选统计误驳、严重误驳（高或极高）、误认、相对参照的严重性误降、误判重复与未决。误判重复若掩盖已知问题，也计入误驳。各计数可重叠。缺少标签的记录仍然可见。人工更正后仍可衡量首次裁决。不计算总体分数。
+
+报告标明评分版本 `panel-accuracy-3`。重复链接任一端的标签为 `unknown`，或两端均为 `false_alarm` 时，按未决计。两条误报可能重复提出同一条错误异议，也可能是不同的异议。仅凭标签无法区分。确认误报仍计为误认。
 
 ## 存储及局限
 
 仅属主可访问的 `ledger.jsonl` 保留案例、事件时间、回执、导入回复、冻结清单和追加意见。每条记录含前一条记录的摘要。将最新的 `ledger_head` 单独保存，可用于识别尾部被截去的情况。摘要核查内容一致性，不认证签名人，也不能防止有写权限者整体替换历史。根据保留策略妥善保护或移除记录目录、导出和备份。丢失证据可能导致无法复验。
 
-新轮次使用第 2 版协议。没有版本字段的旧记录按第 1 版回放，保留原材料包 ID。旧版 G3 复核指令即便要求使用唯一别名，也应沿用原会话别名。请检查 `legacy_gaps` 中保留的历史更正，包括降低重复项继承的严重性却缺少反证，或重复链接超出冻结清单的情形。这些问题仍列为未决。再次分享前会执行现行检查。
+新轮次使用第 3 版协议。第 1、2 版回放时保留原材料包 ID。没有协议版本字段的记录按第 1 版回放。交付 ID 全零的旧轮次保留原始回复，标记 `version_gap`，所有发现均列为未决。如需评分、发包或新增意见，应先用确切版本新建轮次。
+
+旧版 G3 复核指令即便要求使用唯一别名，也应沿用原会话别名。请检查 `legacy_gaps` 中保留的历史更正，包括降低重复项继承的严重性却缺少反证，或重复链接超出冻结清单的情形。这些问题仍列为未决。再次分享前会执行现行检查。
 
 程序拒绝未知字段及部分私人路径、凭据赋值和 Codex 会话片段。文本筛查无法保证彻底脱敏、复述不改变语义或实际隔离成立。仅通过复核的 G2 包可对外传递。报告、原始回复和草稿均应保密。可选适配器可用 `stillonpar.panel.group2_preview(store)` 获取已确认的包，在替换任何审查者元数据前调用 `screen_group2(store, raw)`，再于人工导入前用 `validate_group2(store, result)` 在本地校验回复。真实服务商行为需另行实测。

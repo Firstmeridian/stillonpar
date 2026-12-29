@@ -86,3 +86,9 @@ python3 acceptance/check_example.py
 两个语言的端到端测试起初都因缺少审计输入参数失败。独立复核又发现截断或缺失指令仍被采信、提前使用未来指令、原始更正标识丢失以及交付来源缺失连带影响当前结论。修复后由独立审查者在新安装的 wheel 上复测。最终云端通过 60 项测试、四组合成观察值隔离核对及 16 对双语文档检查。Python 与 JavaScript 仓库均得到相同的五类建议，原文件字节保持不变，另测全通过批次。见[实测报告](../acceptance/example.txt)。Linux、Python 3.12.16、系统 Git 2.47.3 用于版本核验、终端 Git 2.56.1、Node 24.24.0。未做在线导入、私人代码、WSL 或服务商评估。下一步为本地复核，再考虑固定任务复测。
 
 `python3 tools/verify.py` · `src` `8987dabe6f758507e8bf6a0da7dea8af46131e71` · `tests` `307142211767efcf68c5c5a147dc8a1843fcf6dc`
+
+### S00 · 独立复验 PR #1 · 2026-12-29 UTC
+
+远程分支和 PR 引用均为 `f75057c`。干净检出执行 `python3 tools/verify.py`，环境为 Python 3.12.14、pip 25.0.1、setuptools 84.2.1、wheel 0.48.0、IANA 时区、系统 Git 2.47.3、终端 Git 2.56.1 和 Node 24.22.3。安装后的 wheel 通过 60 项测试、16 对文档及四组隔离判定。另用 `acceptance/demo.py` 运行 Python 和 JavaScript 示例，五类处置一致，Python 输出和 `acceptance/example.txt` 逐字节一致。
+
+独立对照发现误通过。T01 把序列内的 `1e-999` 与 `0.0` 判为相等，修复前三个精度用例失败。现在拒绝 JSON 往返后数值改变的小数，出现在观察值中时视为证据损坏。`test_precision_loss_is_not_an_exact_match` 同时核对等价写法。重测全部 13 项判定测试通过。

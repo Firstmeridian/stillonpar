@@ -1,5 +1,6 @@
 """Evaluate transcribed example-1 clauses against version-bound JSON observations."""
 
+from decimal import Decimal, InvalidOperation
 import json
 import math
 import re
@@ -18,6 +19,13 @@ def _finite_number(text):
     number = float(text)
     if not math.isfinite(number):
         raise ValueError("non-finite JSON number")
+    # Refuse decimal literals that collapse onto a different value when
+    # round-tripped through the JSON numbers used by reports and comparisons.
+    try:
+        if Decimal(text) != Decimal(str(number)):
+            raise ValueError("lossy JSON number")
+    except InvalidOperation as exc:
+        raise ValueError("unsupported JSON number") from exc
     return number
 
 

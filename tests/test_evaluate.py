@@ -197,3 +197,16 @@ class EvaluationTests(unittest.TestCase):
                 evaluate(dict(self.data, requirements=[dict(self.rules[0], **edits)]))
         with self.assertRaises(ValueError):
             evaluate(dict(self.data, format="example-2"))
+
+    def test_precision_loss_is_not_an_exact_match(self):
+        for expected, raw in [(0.0, "1e-999"), (9007199254740992.0, "9007199254740993.0"),
+                              (1.0, "1.000000000000000001")]:
+            with self.subTest(raw=raw):
+                self.rules[2]["value"] = [expected]
+                self.snapshots["D"]["output_json"] = '{"revision":2,"items":[' + raw + ']}'
+                with self.assertRaises(ValueError):
+                    loads(raw)
+                self.assertEqual(self.result()["verdicts"]["D"], "UNKNOWN")
+        self.rules[2]["value"] = [1.1]
+        self.snapshots["D"]["output_json"] = '{"revision":2,"items":[1.10]}'
+        self.assertEqual(self.result()["verdicts"]["D"], "PASS")

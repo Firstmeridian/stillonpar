@@ -2,7 +2,15 @@
 
 [简体中文](wsl_ZH.md) · [Usage](../usage.md) · [Optional Codex goal](goal.md) · [Development log](../records.md)
 
-T01–T04 are implemented on `dev/audit-t01-t04`. Use a fresh checkout to reproduce the offline checks on your WSL installation. The earlier WSL ZIP is obsolete. Leave `main` and any existing checkout untouched. This guide makes no claim about results on your machine, live model behavior or a release.
+Use a new checkout of `dev/first-rc` for the Linux candidate. The historical branch and earlier WSL ZIP predate the new features. The helper has passed Linux tests. A native WSL run has not been observed.
+
+**One-command check** · If the candidate is already checked out, run the following from its root in WSL Ubuntu with Python 3.11+ and Git.
+
+~~~bash
+python3 -I tools/wsl_trial.py
+~~~
+
+Expect `stillonpar-field-1`, `mode=synthetic`, four deliveries and a missing version fraction of 0.125. This exercises the source on a temporary fixture. A WSL kernel flag is not proof of history access. To test selected copies or return only inspected aggregate measurements, follow [the local trial instructions](../prepare.md). Never submit logs, tokens, local paths or the contents of a project. Sections 1–3 cover installation and broader testing.
 
 ## 1. Check the tools
 
@@ -26,12 +34,12 @@ If the default interpreter is too old, use an installed Python 3.11+ with its ma
 
 ## 2. Clone the development branch
 
-Use a new directory on the WSL filesystem. If `~/src/stillonpar-audit` exists, pick a different name in the clone and directory commands. Record the full commit ID and confirm the branch is `dev/audit-t01-t04` with a clean working tree.
+Use a new directory on the WSL filesystem. If `~/src/stillonpar-audit` exists, pick a different name in the clone and directory commands. Record the full commit ID and confirm the branch is `dev/first-rc` with a clean working tree.
 
 ```bash
 mkdir -p "$HOME/src" &&
 cd "$HOME/src" &&
-git clone --branch dev/audit-t01-t04 https://github.com/Firstmeridian/stillonpar.git stillonpar-audit &&
+git clone --branch dev/first-rc https://github.com/Firstmeridian/stillonpar.git stillonpar-audit &&
 cd stillonpar-audit &&
 git status --short --branch &&
 git rev-parse HEAD
@@ -51,7 +59,7 @@ python3 -m pip install --upgrade 'pip>=23' 'setuptools>=77' wheel
 python3 tools/verify.py
 ```
 
-The verifier checks paired documentation and synthetic fixtures, builds a fresh wheel, inspects its contents and installs it in a temporary environment. It runs both help commands and the standard-library `unittest` suite outside the checkout, including Python and JavaScript repositories. A final isolated audit reads a copy of the four-case input. These steps run offline.
+The verifier checks paired documentation and synthetic fixtures, builds a fresh wheel, inspects its contents and installs it in a temporary environment. It runs the CLI help commands and the standard-library `unittest` suite outside the checkout, including Python and JavaScript repositories. It also reproduces the [public studies](../../acceptance/holdout/README.md) from retained inputs. A final isolated audit reads a copy of the four-case input. These steps run offline.
 
 Look for a zero exit status and the final message `Isolated audit matched all four cases.` The earlier message `4 synthetic cases matched. No product was tested.` covers only the fixture check. Record any failures or skips separately. See the [acceptance criteria](plan.md#t01).
 
@@ -90,6 +98,6 @@ git diff --stat &&
 git diff --check
 ```
 
-For a reproducible T01–T04 defect, use `git switch -c local/verify-t01-t04` before editing. Keep the failing case, fix the cause and rerun `python3 tools/verify.py`. Inspect new files too. Keep changes local for review. Use only synthetic logs for this replay. Follow the candidate workflow for later tasks.
+Before editing an independently reproduced defect, preserve the failed input and arrange an appropriate branch for the current assignment. Rerun `python3 tools/verify.py` and inspect the diff, including new files. Run [upgrade checks](upgrade.md) in a trusted full clone. Keep raw outputs local.
 
 If you use Codex CLI, start `codex` at the repository root and paste the [one-line goal](goal.md) in the interactive session. Use `codex resume` to return to that session and check its progress against the working tree. Keep one writer per checkout. The offline checks can also be run directly without a Codex account.

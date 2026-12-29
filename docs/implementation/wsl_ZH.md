@@ -2,7 +2,15 @@
 
 [English](wsl.md) · [使用说明](../usage_ZH.md) · [可选的 Codex 目标](goal_ZH.md) · [开发记录](../records_ZH.md)
 
-`dev/audit-t01-t04` 分支已实现 T01–T04。请在自己的 WSL 环境中新克隆一份仓库，独立复现离线检查。旧版 WSL 压缩包已停用。保留 `main` 和已有工作区。本指南不代表已在你的机器上验证、已测试在线模型或已发布。
+使用新检出的 `dev/first-rc` 检查 Linux 候选版。原开发分支和旧版 WSL 压缩包早于新功能。辅助工具已通过 Linux 测试，尚未观察到原生 WSL 的实测结果。
+
+**单命令检查**　已检出候选版时，在 WSL Ubuntu 的仓库根目录执行下列命令。需要 Python 3.11+ 和 Git。
+
+~~~bash
+python3 -I tools/wsl_trial.py
+~~~
+
+预期得到 `stillonpar-field-1`、`mode=synthetic`、四项交付，版本缺失率 0.125。该命令在临时样例上运行源码。WSL 内核标记不能证明访问过实际历史。测试选定副本或仅回传检查后的汇总测量值，参照[本地试验说明](../prepare_ZH.md)。禁止提交日志、令牌、本地路径或项目内容。第 1 至 3 节介绍安装及完整测试。
 
 ## 1. 检查工具
 
@@ -26,12 +34,12 @@ node --version
 
 ## 2. 克隆开发分支
 
-在 WSL 文件系统中使用新目录。如果已有 `~/src/stillonpar-audit`，请在克隆和切换目录的命令中另选名称。记录完整提交号，确认分支为 `dev/audit-t01-t04` 且工作树干净。
+在 WSL 文件系统中使用新目录。如果已有 `~/src/stillonpar-audit`，请在克隆和切换目录的命令中另选名称。记录完整提交号，确认分支为 `dev/first-rc` 且工作树干净。
 
 ```bash
 mkdir -p "$HOME/src" &&
 cd "$HOME/src" &&
-git clone --branch dev/audit-t01-t04 https://github.com/Firstmeridian/stillonpar.git stillonpar-audit &&
+git clone --branch dev/first-rc https://github.com/Firstmeridian/stillonpar.git stillonpar-audit &&
 cd stillonpar-audit &&
 git status --short --branch &&
 git rev-parse HEAD
@@ -51,7 +59,7 @@ python3 -m pip install --upgrade 'pip>=23' 'setuptools>=77' wheel
 python3 tools/verify.py
 ```
 
-验证脚本先检查双语文档与合成样例，再重新构建 wheel，检查包内容并安装到临时环境。随后在仓库外检查两个帮助命令，运行标准库 `unittest` 测试套件，覆盖 Python 和 JavaScript 仓库。最后在隔离环境中用四个案例的输入副本执行审计。整个验证过程可离线运行。
+验证脚本先检查双语文档与合成样例，再重新构建 wheel，检查包内容并安装到临时环境。随后在仓库外检查各 CLI 帮助命令，运行标准库 `unittest` 测试套件，覆盖 Python 和 JavaScript 仓库。使用留存输入复跑[公开研究](../../acceptance/holdout/README_ZH.md)。最后在隔离环境中用四个案例的输入副本执行审计。整个验证过程可离线运行。
 
 确认退出码为零，末行包含 `Isolated audit matched all four cases.`。较早出现的 `4 synthetic cases matched. No product was tested.` 仅表示样例自检通过。失败和跳过的检查需分别记录。详见[验收条件](plan_ZH.md#t01)。
 
@@ -90,6 +98,6 @@ git diff --stat &&
 git diff --check
 ```
 
-若复现了 T01–T04 范围内的缺陷，修改前用 `git switch -c local/verify-t01-t04` 新建本地分支。保留失败用例，修复原因并重跑 `python3 tools/verify.py`，同时检查新增文件。改动留在本地供复核。本复验只使用合成日志，后续任务按候选版工作流进行。
+独立复现缺陷后，修改前保留失败输入，按本次任务选择合适的分支。重跑 `python3 tools/verify.py`，检查差异和新增文件。在可信的完整克隆中执行[升级验证](upgrade_ZH.md)。原始输出留在本地。
 
 如使用 Codex CLI，在仓库根目录运行 `codex`，进入交互界面后粘贴[单行目标](goal_ZH.md)。用 `codex resume` 返回原会话，结合工作树确认进度。同一工作树只让一个会话写入。直接运行离线检查无需 Codex 账号。

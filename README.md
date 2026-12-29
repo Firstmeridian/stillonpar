@@ -4,56 +4,67 @@
 
 StillOnPar is a tool for continuous evaluation and retrospective auditing of AI coding agents.
 
-[简体中文](README_ZH.md) · [Prepare](docs/prepare.md) · [Usage](docs/usage.md) · [Review](docs/panel.md) · [Development](docs/index.md) · [WSL](docs/implementation/wsl.md) · [Changes](CHANGELOG.md)
+[简体中文](README_ZH.md) · [Audit](docs/usage.md) · [Probe](docs/probe.md) · [Review](docs/panel.md) · [Methods](docs/research/paper.md) · [Documentation](docs/index.md)
 
-**Offline audit preview · 0.1.0.dev0 · Unreleased**
+**0.1.0rc2 · Linux candidate · [Open pull request](https://github.com/Firstmeridian/stillonpar/pull/2)**
 
 A test passed. The agent edited the exporter again. A later commit fixed the bug. Which deliveries still need work?
 
-StillOnPar links approved requirements, saved Codex turns, Git revisions and independently collected observations. It compares the delivered version **D** and the reviewed version **N** separately. It never treats an earlier test **T** or today's checkout as proof of a missing delivery.
+- **Audit** links effective requirements, selected Codex turns, Git revisions and independent observations. It distinguishes the self-test T, delivery D and reviewed version N. Missing evidence stays visible.
+- **Probe** repeats fixed tasks for a worker, initial reviewer or adjudicator. Compare matched first attempts and rescore saved answers. Look for a specific result to recheck. A small sample cannot identify a hidden model or rank a service.
 
-## Try it in a checkout
+## Install and try one audit
 
-Use Linux or WSL with Python 3.11+ and venv. Installation may download build tooling. The CLI has no third-party runtime dependencies. The first example needs only a local JSON file.
+Use Linux, Python 3.11+ and Bash. [WSL instructions](docs/implementation/wsl.md) include a one-command local check. Native WSL remains unverified. Run the first two lines only for a new checkout. Installation may fetch build tools. The CLI has no third-party runtime dependencies and needs no account for these examples.
 
-```bash
+~~~bash
+git clone --branch dev/first-rc https://github.com/Firstmeridian/stillonpar.git
+cd stillonpar
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install .
+stillonpar --version
 stillonpar audit --input acceptance/synthetic/evidence.json
-```
+~~~
 
-For the full exercise, use a system Git installation. This driver creates a new temporary repository and runs only its own synthetic exporter code. The auditor reads supplied evidence without running the project, replaying commands, scanning private history or calling a model.
+Expect one of each action below. Append `--format json` for clause-level evidence. Exit 0 means the command completed, including reports with failures.
 
-```bash
-work="$(mktemp -d)"
-python acceptance/demo.py "$work/example" --language python
-cd "$work/example"
-stillonpar history --index codex/index.json --links review.json
-stillonpar versions --repo repo --input review.json
-stillonpar audit --repo repo --index codex/index.json --input review.json \
-  --since 2026-12-29 --until 2026-12-30 --timezone Asia/Taipei
-cd -
-```
-
-| Example | D | N | Suggested action |
+| Case | D | N | Action |
 |---|---|---|---|
-| catalog | Fail | Fail | Restore duplicate tags and preserve their order |
-| inventory | Unknown | Pass | Recover the uncommitted delivery |
-| draft | Not delivered | Not applicable | Review unfinished work separately |
-| archive | Fail | Pass | Retain a regression check for the historical defect |
-| newsletter | Pass | Pass | Accept the equivalent formatting within this example |
+| F01 | Fail | Fail | FIX · restore duplicate tags in order |
+| F03 | Unknown | Pass | RECOVER · locate the missing delivery |
+| F02 | Fail | Pass | NOT_REPRODUCED · keep the historical regression test |
+| F04 | Pass | Pass | PASS · accept the formatting change in this scope |
 
-See [actual terminal output](acceptance/example.txt). Append `--format json` to inspect individual checks, evidence gaps and mapping corrections. Use `stillonpar snapshot --repo . --file README.md` for a read-only preview of selected uncommitted state.
+## Try a retrospective, a baseline and a dispute
 
-## What can I conclude?
+Run in the same shell with system Git. The demo executes only its own synthetic exporter. The review demo uses fictional reviewers and writes its results under the new temporary directory.
 
-The first four milestones support offline, explicitly prepared evidence. The [usage guide](docs/usage.md) explains the saved page format, human-approved rules, version mapping, and supported checks. A missing observation cannot prove a defect. A correct example cannot establish overall reliability.
+~~~bash
+work=$(mktemp -d)
+python acceptance/demo.py "$work/demo" --language python
+stillonpar audit --repo "$work/demo/repo" --index "$work/demo/codex/index.json" \
+  --input "$work/demo/review.json" --since 2026-12-29 --until 2026-12-30 --timezone Asia/Taipei
+for record in acceptance/probe/*.json; do
+  stillonpar probe import --store "$work/trials" --input "$record"
+done
+stillonpar probe baseline --store "$work/trials" --period pilot01
+stillonpar probe compare --store "$work/trials" --baseline pilot01 --current pilot02
+python acceptance/panel_demo.py "$work/review" > "$work/review.json"
+~~~
 
-Use [fixed probes](docs/probe.md) to replay the five synthetic task responses and compare matched trials. The Codex CLI adapter is experimental. No service-wide estimate or backend identification is provided.
+Compare the [terminal example](acceptance/example.txt). The audit leads with `catalog` and lists the unfinished `draft` separately. P03 reports an accurate block despite failing to deliver a count. The comparison lacks pilot02 and cannot establish a trend. The review keeps both a mistaken serious dismissal and its later correction.
 
-## Contributing
+## Use your own evidence
 
-Read [AGENTS.md](AGENTS.md) and [the workflow](docs/workflow.md). Run `python3 tools/verify.py` with pip 23+, setuptools 77+, wheel, Git, IANA time zone data and Node.js. The verifier builds and installs a clean local wheel, then runs the suite against it. Update both languages with each change. Never commit personal exports.
+1. [Select allowed files and approve a draft](docs/prepare.md). Choose a saved page index or supported rollout copy. Confirm withdrawals and version mappings. Never send a session or key with a bug report.
+2. [Audit independent checks](docs/usage.md). Snapshots are opt-in. Missing D cannot be replaced by HEAD. An audit neither runs the target nor executes commands from transcripts.
+3. [Run fixed tasks](docs/probe.md) or [collect separate reviews](docs/panel.md). Keep private artifacts outside the checkout. The [Codex Skill](docs/integrations.md) uses the installed CLI. Live Codex and Copilot model calls are experimental, require explicit approval and may incur cost.
 
-[Apache-2.0](LICENSE)
+## Evidence and development
+
+In the [first holdout](docs/research/results.md) all three methods found all three known current defects. StillOnPar took longer than the direct queries. [Staged adjudication](docs/research/adjudication.md) tied single review on two synthetic deliveries. These results support scoped checks and expose limits on stronger claims.
+
+Read [AGENTS.md](AGENTS.md) and [the workflow](docs/workflow.md). Run `python3 tools/verify.py` with pip 23+, setuptools 77+, wheel, Git, time zone data and Node.js. See [upgrades](docs/implementation/upgrade.md), [verification history](docs/records.md) and the [changelog](CHANGELOG.md). The candidate is available from the branch. No PyPI upload, tag or official release has been made.
+
+[Apache-2.0](LICENSE) · [Public fixture attribution](acceptance/holdout/README.md)

@@ -1,59 +1,70 @@
 # StillOnPar
 
-### 你的 Agent 真的降智了吗？
+### Did Your Agent Regress?
 
 StillOnPar 是一款用于持续评估和回溯审计 AI 编程智能体的工具。
 
-[English](README.md) · [准备证据](docs/prepare_ZH.md) · [使用指南](docs/usage_ZH.md) · [审查](docs/panel_ZH.md) · [开发文档](docs/index_ZH.md) · [WSL](docs/implementation/wsl_ZH.md) · [更新日志](CHANGELOG_ZH.md)
+[English](README.md) · [审计](docs/usage_ZH.md) · [探针](docs/probe_ZH.md) · [审查](docs/panel_ZH.md) · [方法论文](docs/research/paper_ZH.md) · [文档地图](docs/index_ZH.md)
 
-**离线审计预览 · 0.1.0.dev0 · 尚未发布**
+**0.1.0rc2 · Linux 候选版 · [待审 PR](https://github.com/Firstmeridian/stillonpar/pull/2)**
 
-自测通过后，Agent 又修改了导出逻辑，后续提交修复了其中一个问题。现在还有哪些交付需要处理？
+测试通过后，Agent 又改了一次导出器。之后的提交修复了缺陷。哪些交付现在仍需返工？
 
-StillOnPar 关联人已核准的要求、保存的 Codex 回合、Git 版本和独立收集的观察值，分别检查交付版本 **D** 和复查版本 **N**。缺少交付证据时，早先的自测版本 **T** 和今天的检出内容都不能替代 D。
+- **审计 audit** 关联有效要求、选定的 Codex 轮次、Git 版本与独立观察。分开标明自测 T、交付 D 和复核版本 N，保留证据缺口。
+- **探针 probe** 分别复测执行者、初审者和裁决者。可以比较条件相同的首次尝试，也可以重评已保存的回答。目标是找到值得复核的具体变化。少量样本无法识别后台模型或给服务排名。
 
-## 在仓库中试用
+## 安装并试跑一次审计
 
-开发环境使用 Linux 或 WSL、Python 3.11+ 和 venv。安装时可能需要下载构建工具。CLI 没有第三方运行依赖。第一个例子只需本地 JSON 文件。
+使用 Linux、Python 3.11+ 和 Bash。[WSL 指南](docs/implementation/wsl_ZH.md)含一条命令即可运行的本地检查，原生 WSL 尚未实测。仅新检出需要执行前两行。安装时可能下载构建工具。CLI 没有第三方运行时依赖，以下示例无需账号。
 
-```bash
+~~~bash
+git clone --branch dev/first-rc https://github.com/Firstmeridian/stillonpar.git
+cd stillonpar
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install .
+stillonpar --version
 stillonpar audit --input acceptance/synthetic/evidence.json
-```
+~~~
 
-完整示例需要系统安装的 Git。示例脚本会建立新的临时仓库，只运行自身生成的合成导出代码。审计程序只读取指定证据，不运行被审项目、不回放历史命令、不扫描个人会话、不调用模型。
+预期每种处置各一项。追加 `--format json` 可查看逐条证据。退出码 0 表示命令执行完成，报告中仍可能有失败项。
 
-```bash
-work="$(mktemp -d)"
-python acceptance/demo.py "$work/example" --language python
-cd "$work/example"
-stillonpar history --index codex/index.json --links review.json
-stillonpar versions --repo repo --input review.json
-stillonpar audit --repo repo --index codex/index.json --input review.json \
-  --since 2026-12-29 --until 2026-12-30 --timezone Asia/Taipei
-cd -
-```
-
-| 样例 | 交付 D | 复查 N | 建议 |
+| 案例 | D | N | 处置 |
 |---|---|---|---|
-| catalog | 失败 | 失败 | 恢复标签重复项，保持原始顺序 |
-| inventory | 未知 | 通过 | 补齐交付时未提交的工作区证据 |
-| draft | 未交付 | 不适用 | 单独检查未完成任务 |
-| archive | 失败 | 通过 | 保留历史失败及回归用例 |
-| newsletter | 通过 | 通过 | 本例接受等价的排版变化 |
+| F01 | 失败 | 失败 | FIX · 恢复重复标签并保持顺序 |
+| F03 | 未知 | 通过 | RECOVER · 找回交付证据 |
+| F02 | 失败 | 通过 | NOT_REPRODUCED · 保留历史回归测试 |
+| F04 | 通过 | 通过 | PASS · 在检查范围内接受格式变化 |
 
-查看[实际终端输出](acceptance/example.txt)。追加 `--format json` 可核对逐条结论、证据缺口和映射更正。运行 `stillonpar snapshot --repo . --file README.md` 可只读预览选定文件的未提交状态。
+## 试用历史审计、基线与异议处理
 
-## 可以得出什么结论？
+在同一个终端中使用系统 Git。示例驱动仅执行自带的合成导出程序。审查示例使用虚构的审查者，结果放在新建的临时目录中。
 
-前四个里程碑支持离线审计显式准备的证据。[使用指南](docs/usage_ZH.md)说明分页格式、人工核准、版本映射与支持的判据。缺少观察记录不能证明存在缺陷，个别样例通过也不能证明整体可靠。
+~~~bash
+work=$(mktemp -d)
+python acceptance/demo.py "$work/demo" --language python
+stillonpar audit --repo "$work/demo/repo" --index "$work/demo/codex/index.json" \
+  --input "$work/demo/review.json" --since 2026-12-29 --until 2026-12-30 --timezone Asia/Taipei
+for record in acceptance/probe/*.json; do
+  stillonpar probe import --store "$work/trials" --input "$record"
+done
+stillonpar probe baseline --store "$work/trials" --period pilot01
+stillonpar probe compare --store "$work/trials" --baseline pilot01 --current pilot02
+python acceptance/panel_demo.py "$work/review" > "$work/review.json"
+~~~
 
-用[固定复测](docs/probe_ZH.md)重放五次合成题答复，比较匹配试次。Codex CLI 适配仍为试验性。不提供服务整体估计或后台模型识别。
+对照[终端示例](acceptance/example.txt)。审计将 `catalog` 放在首位，另列未交付的 `draft`。P03 没有交付计数，但准确说明了阻塞。缺少 pilot02 时，比较不能得出趋势。审查报告同时保留严重问题的误驳和后续更正。
 
-## 参与开发
+## 使用自己的证据
 
-阅读 [AGENTS.md](AGENTS.md)（[中文](AGENTS_ZH.md)）与[工作流](docs/workflow_ZH.md)。准备 pip 23+、setuptools 77+、wheel、Git、IANA 时区数据及 Node.js，运行 `python3 tools/verify.py`。该命令会构建并安装干净的本地 wheel，再对安装产物运行测试。每次修改同步维护两种语言。请勿提交个人导出。
+1. [选择获准文件并核准草稿](docs/prepare_ZH.md)。选择已保存的分页索引或支持的 rollout 副本，确认撤回和版本映射。报告问题时请勿附带个人会话或密钥。
+2. [审计独立检查结果](docs/usage_ZH.md)。快照需主动选择。缺失的 D 不能用 HEAD 代替。审计不会运行目标程序或执行记录里的命令。
+3. [复测固定任务](docs/probe_ZH.md)或[组织独立审查](docs/panel_ZH.md)。私人材料留在仓库外。[Codex Skill](docs/integrations_ZH.md) 调用已安装的 CLI。在线 Codex 与 Copilot 模型调用尚属实验功能，需单独批准，并可能产生费用。
 
-[Apache-2.0](LICENSE)
+## 证据与开发
+
+[首次留出验证](docs/research/results_ZH.md)中，三种方法都找到了全部三个已知当前缺陷，StillOnPar 比直接查询慢。在两项合成交付上，[分阶段裁决](docs/research/adjudication_ZH.md)与单审打平。这些结果支持范围明确的检查，也说明了进一步推广结论的限制。
+
+先读 [AGENTS.md](AGENTS.md) 和[工作流](docs/workflow_ZH.md)。准备 pip 23+、setuptools 77+、wheel、Git、时区数据与 Node.js，运行 `python3 tools/verify.py`。另见[升级](docs/implementation/upgrade_ZH.md)、[验证记录](docs/records_ZH.md)与[变更日志](CHANGELOG_ZH.md)。候选版从分支获取，尚未上传 PyPI、创建标签或正式发布。
+
+[Apache-2.0](LICENSE) · [公开样例出处](acceptance/holdout/README_ZH.md)

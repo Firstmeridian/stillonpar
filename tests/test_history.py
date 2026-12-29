@@ -267,3 +267,14 @@ class HistoryTests(unittest.TestCase):
         self.newer.write_text('{"data":[],"value":NaN}', encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "non-finite"):
             load_history(self.index)
+
+    def test_partial_page_cannot_supply_complete_turn_but_full_copy_can(self):
+        full = shutil.copytree(self.pages, self.root / "full") / "index.json"
+        self.write(self.newer, dict(self.page, truncated=True))
+        partial = load_history(self.index)
+        self.assertTrue(partial["gaps"])
+        self.assertFalse(partial["turns"][-1]["complete"])
+        for order in ((self.index, full), (full, self.index)):
+            turn = load_histories(order)["turns"][-1]
+            self.assertTrue(turn["complete"])
+            self.assertEqual(len(turn["locations"]), 2)

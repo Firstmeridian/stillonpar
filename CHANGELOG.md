@@ -25,3 +25,7 @@ Resolve Git versions, retain corrections and save scoped snapshots after preview
 ### T04 · 2026-12-30
 
 Review explicit deliveries against approved clauses and version-bound observations.
+
+### S00 · Independent acceptance
+
+Exclude unavailable responses, late evidence, lossy numbers and ambiguous snapshot states. See the [replay record](docs/records.md).

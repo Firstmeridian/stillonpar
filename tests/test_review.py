@@ -68,7 +68,7 @@ class EvidenceBoundaries(unittest.TestCase):
         path = self.cwd / "codex/page-1.json"
         original = path.read_text()
         self.addCleanup(path.write_text, original)
-        for damage in ("empty", "item", "turn", "request"):
+        for damage in ("empty", "item", "turn", "request", "block", "page"):
             page = json.loads(original)
             turn = page["data"][0]
             item = turn["items"][0]
@@ -76,6 +76,10 @@ class EvidenceBoundaries(unittest.TestCase):
                 item["content"] = []
             elif damage == "item":
                 item["truncated"] = True
+            elif damage == "page":
+                page["truncated"] = True
+            elif damage == "block":
+                item["content"][0]["truncated"] = True
             elif damage == "request":
                 item["content"][0]["text"] = "   "
             else:
@@ -112,3 +116,87 @@ class EvidenceBoundaries(unittest.TestCase):
         self.assertIsNone(before["id"])
         self.assertEqual(before["supplied"]["id"], previous)
         self.assertEqual(case["action"], "PASS")
+
+    def test_crossing_turn_does_not_supply_future_evidence(self):
+        path = self.cwd / "codex/page-1.json"
+        original = path.read_text()
+        self.addCleanup(path.write_text, original)
+        self.good["at"] = "2026-12-28T23:59:45+08:00"  # five seconds into the turn
+        for condition in ("undated", "future", "unknown_end", "reversed"):
+            page = json.loads(original)
+            turn = page["data"][0]
+            if condition == "future":
+                for i, item in enumerate(turn["items"]):
+                    start = turn["startedAt"] + 10 + i * 3
+                    item.update(startedAt=start, completedAt=start + 1)
+            elif condition == "unknown_end":
+                turn.pop("completedAt")
+            elif condition == "reversed":
+                turn["completedAt"] = turn["startedAt"] - 1
+            path.write_text(json.dumps(page))
+            with self.subTest(condition=condition):
+                case, = self.run_review(self.good)["cases"]
+                self.assertEqual(case["pending"], ["R2", "R3"])
+                self.assertEqual(case["withdrawn"], [])
+                self.assertIsNone(case["self_check"])
+                self.assertFalse(case["edit_after_command"])
+                self.assertEqual(case["verdicts"]["D"], "UNKNOWN")
+                self.assertTrue(case["gaps"])
+
+    def test_explicit_item_bounds_keep_an_earlier_check_but_not_a_later_edit(self):
+        path = self.cwd / "codex/page-1.json"
+        original = path.read_text()
+        self.addCleanup(path.write_text, original)
+        page = json.loads(original)
+        turn = page["data"][0]
+        self.good["at"] = "2026-12-28T23:59:45+08:00"
+        for offset, item in zip((1, 5, 6, 7), turn["items"]):
+            item["completedAt"] = turn["startedAt"] + offset
+        path.write_text(json.dumps(page))
+        case, = self.run_review(self.good)["cases"]
+        self.assertEqual(case["active"], ["R1", "R3"])
+        self.assertEqual(case["self_check"]["exit_code"], 0)
+        self.assertFalse(case["edit_after_test"])
+        self.assertFalse(case["edit_after_command"])
+        self.assertTrue(case["gaps"])
+        turn["items"][1]["completedAt"] += 1
+        path.write_text(json.dumps(page))
+        case, = self.run_review(self.good)["cases"]
+        self.assertIsNone(case["self_check"])
+
+    def test_empty_source_cannot_bind_a_delivery_even_with_prior_instructions(self):
+        path = self.cwd / "codex/page-1.json"
+        original = path.read_text()
+        self.addCleanup(path.write_text, original)
+        page = json.loads(original)
+        page["data"][0]["items"] = []
+        path.write_text(json.dumps(page))
+        self.good["requirements"] = self.good["requirements"][:1]
+        case, = self.run_review(self.good)["cases"]
+        self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "PASS"})
+        self.assertIn("delivery source", " ".join(case["gaps"]))
+
+    def test_only_a_visible_response_can_anchor_a_declared_handoff(self):
+        path = self.cwd / "codex/page-1.json"
+        original = path.read_text()
+        self.addCleanup(path.write_text, original)
+        for damage in ("future", "truncated", "commentary", "absent"):
+            page = json.loads(original)
+            turn = page["data"][0]
+            answer = turn["items"][-1]
+            if damage == "absent":
+                turn["items"].pop()
+            elif damage == "future":
+                for item in turn["items"][:-1]:
+                    item["completedAt"] = turn["completedAt"]
+                turn["completedAt"] += 1
+                answer["completedAt"] = turn["completedAt"]
+            elif damage == "truncated":
+                answer["truncated"] = True
+            else:
+                answer["phase"] = "commentary"
+            path.write_text(json.dumps(page))
+            with self.subTest(damage=damage):
+                case, = self.run_review(self.good)["cases"]
+                self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "PASS"})
+                self.assertIn("delivery source", " ".join(case["gaps"]))

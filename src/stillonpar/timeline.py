@@ -47,11 +47,21 @@ def window(since=None, until=None, timezone="UTC"):
     return includes
 
 
+def _available(turn, item, cutoff):
+    """An undated item is bounded by the end of its turn, never by its start."""
+    start, end = turn["started_at"], turn["completed_at"]
+    began, done = item.get("started_at"), item.get("completed_at")
+    bounds = [v for v in (start, began, done, end) if v is not None]
+    upper = done if done is not None else end
+    return upper is not None and upper <= cutoff and bounds == sorted(bounds)
+
+
 def bind(entry, by_turn):
     """Resolve ordered, human-assigned aliases without discarding missing links."""
     aliases, gaps, refs = set(), [], []
     saw_command = edit_after_command = False
     previous_start = None
+    cutoff = instant(entry["at"]).timestamp()
     selected = set()
     for ref in records(entry.get("turns", []), "turns"):
         alias = label(ref.get("id"), "turn alias")
@@ -62,15 +72,17 @@ def bind(entry, by_turn):
         choices = [turn for turn in by_turn.get(key, ())
                    if all(k not in ref or ref[k] == turn[k] for k in ("branch", "revision"))]
         found = choices[0] if len(choices) == 1 else None
-        if (found and found["started_at"] is not None
-                and found["started_at"] > instant(entry["at"]).timestamp()):
+        excluded = []
+        if found and found["started_at"] is not None and found["started_at"] > cutoff:
             gaps.append(f"{alias} starts after the declaration")
             found = None
         if not found:
             reason = "missing or future" if len(choices) < 2 else "ambiguous"
             gaps.append(f"{alias} has a {reason} turn reference")
         else:
-            identity = (*key, found["branch"], found["revision"])
+            # One logical turn cannot serve as both an instruction and its
+            # subsequent withdrawal merely by selecting two revisions.
+            identity = (*key, found["branch"])
             if identity in selected:
                 raise ValueError("duplicate resolved turn in one declaration")
             selected.add(identity)
@@ -80,11 +92,17 @@ def bind(entry, by_turn):
             if when is not None:
                 previous_start = when
             for item in found["items"]:
+                if not _available(found, item, cutoff):
+                    excluded.append(item["position"])
+                    continue
                 if item["type"] == "commandExecution":
                     saw_command = True
                 if saw_command and item["type"] == "fileChange" and item["status"] == "completed":
                     edit_after_command = True
+            if excluded:
+                gaps.append(f"{alias} items after declaration or without reliable time bounds")
         refs.append({"id": alias, "thread": key[0], "turn": key[1],
+                     "excluded_positions": excluded,
                      "revision": found["revision"] if found else None,
                      "branch": found["branch"] if found else None})
     source = entry.get("source")

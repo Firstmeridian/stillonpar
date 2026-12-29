@@ -99,6 +99,8 @@ def _item(raw, position, where, gaps, include_text):
                      and p.get("type") == "text" and isinstance(p.get("text"), str)]
             if len(parts) != len(content):
                 gaps.append(f"{where} unknown user content")
+            if any(_incomplete(p) for p in content if isinstance(p, dict)):
+                gaps.append(f"{where} truncated user content")
             text = " ".join(parts)
         if not isinstance(text, str) or not text.strip():
             gaps.append(f"{where} missing message text")
@@ -146,7 +148,7 @@ def _turn(raw, location, metadata, where, gaps, include_text):
         **metadata, "id": _identifier(raw.get("id")), "status": status,
         "revision": _digest(json.dumps(raw, sort_keys=True, separators=(",", ":"))),
         "items_view": view,
-        "complete": view == "full" and not _incomplete(raw) and unambiguous,
+        "complete": bool(items) and view == "full" and not _incomplete(raw) and unambiguous,
         "locations": [dict(location, source=metadata["source"], archived=metadata["archived"],
                            full_request=metadata["full_request"])],
         "started_at": started, "completed_at": ended, "items": items,
@@ -214,7 +216,8 @@ def _read_index(index, ordinal, gaps, include_text):
             gaps.append(f"{where} truncated or missing cursor")
         turns = []
         for turn_number, raw in enumerate(data, 1):
-            location = {"index": ordinal, "page": page_number, "turn": turn_number}
+            location = {"index": ordinal, "page": page_number, "turn": turn_number,
+                        "page_truncated": bool(page.get("truncated"))}
             metadata = {"full_request": params.get("itemsView") == "full", "source": source, "thread": thread, "archived": archived, "branch": branch}
             turns.append(_turn(raw, location, metadata, f"{where} turn {turn_number}",
                                gaps, include_text))
@@ -277,6 +280,8 @@ def load_histories(indexes: Iterable[Path], *, include_text=False) -> dict:
         locations.sort(key=lambda loc: (loc["index"], loc["page"], loc["turn"]))
         turn["location"] = {key: locations[0][key] for key in ("index", "page", "turn")}
         turn["full_request"] = any(loc["full_request"] for loc in locations)
+        turn["complete"] &= any(loc["full_request"] and not loc["page_truncated"]
+                                for loc in locations)
         turn["archived"] = all(loc["archived"] for loc in locations)
         turn["sources"] = sorted({loc["source"] for loc in locations})
         turn["source"] = _SOURCE if _SOURCE in turn["sources"] else turn["sources"][0]

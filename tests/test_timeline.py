@@ -91,3 +91,27 @@ class TimelineTests(unittest.TestCase):
         view = self.history(fmt="text")
         self.assertIn("status=failed", view.stdout)
         self.assertIn("edit after command", view.stdout)
+
+    def test_crossing_turn_evidence_is_scoped_per_declaration(self):
+        self.entries[0]["at"] = "2026-12-28T23:59:45+08:00"
+        data = json.loads(self.history().stdout)
+        early, later = data["links"]
+        self.assertFalse(early["edit_after_command"])
+        self.assertTrue(early["gaps"])
+        self.assertTrue(later["edit_after_command"])
+        self.assertTrue(any(t["edit_after_command"] for t in data["turns"]))
+
+    def test_different_revisions_do_not_count_as_different_turns(self):
+        second = self.root / "second"
+        index = json.loads((self.root / "first/index.json").read_text())
+        (second / "index.json").write_text(json.dumps(index))
+        page = json.loads((second / "page-1.json").read_text())
+        page["data"][0]["items"][0]["content"][0]["text"] = "Revised instruction"
+        (second / "page-1.json").write_text(json.dumps(page))
+        self.entries = self.entries[:1]
+        turns = [t for t in json.loads(self.history().stdout)["turns"] if t["id"] == self.latest]
+        self.entries[0]["turns"] = [
+            dict(id=alias, thread=t["thread"], turn=t["id"], revision=t["revision"])
+            for alias, t in zip(("ask", "send"), turns, strict=True)
+        ]
+        self.assertEqual(self.history().returncode, 2)

@@ -10,8 +10,19 @@ from .timeline import label, records, select
 def _lookup(link, history):
     turns = {(t["thread"], t["id"], t["revision"], t["branch"]): t
              for t in history["turns"]}
-    return {ref["id"]: turns.get((ref["thread"], ref["turn"], ref["revision"], ref["branch"]))
-            for ref in link["turns"]}
+    result = {}
+    for ref in link["turns"]:
+        turn = turns.get((ref["thread"], ref["turn"], ref["revision"], ref["branch"]))
+        if turn and ref["excluded_positions"]:
+            excluded = set(ref["excluded_positions"])
+            # Approvals name a turn, not a particular user message. Keep
+            # unavailable messages as gaps so an earlier one cannot stand in.
+            items = [item if item["position"] not in excluded else dict(item, complete=False)
+                     for item in turn["items"]
+                     if item["position"] not in excluded or item["type"] == "userMessage"]
+            turn = dict(turn, items=items)
+        result[ref["id"]] = turn
+    return result
 
 
 def _clauses(entry, turns, gaps):
@@ -111,7 +122,13 @@ def _case(entry, link, history, repo, selected):
             gaps.append(f"{stage} {ref['reason']}")
     versions = version_data["versions"]
     snapshots, sources, unchecked = _snapshots(entry, versions, gaps)
-    if turns.get(link["source"]) is None and snapshots["D"]:
+    source = turns.get(link["source"])
+    # A retained instruction or tool call cannot substitute for a missing
+    # response. The declaration is still required even with a final answer.
+    responses = [i for i in source["items"] if i["type"] == "agentMessage"
+                 and i.get("phase") in (None, "final_answer")] if source else []
+    if snapshots["D"] and (not responses or not source["complete"]
+                           or not responses[-1]["complete"]):
         # A verified object is not proof that it was handed over.
         snapshots["D"].pop("output_json", None)
         sources.pop("D", None)

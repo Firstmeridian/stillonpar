@@ -183,3 +183,10 @@ print(json.dumps(r))
                         with self.assertRaises(ValueError):
                             send()
             self.assertNotIn("revoked", dispatched)
+
+    def test_skill_preview_can_be_read_in_both_languages(self):
+        result = invoke(self.root, "skill", "install", "--root", self.root / "skills")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("\n## 本地审计\n", result.stdout)
+        self.assertIn("\n## Audit locally\n", result.stdout)
+        self.assertIn("sha256:", result.stdout)

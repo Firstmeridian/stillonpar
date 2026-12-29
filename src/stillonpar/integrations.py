@@ -52,6 +52,10 @@ def register(sub):
 
 
 def render(result):
+    if result.get("status") == "preview" and "files" in result:
+        header = f"Target {json.dumps(result['directory'])}"
+        bodies = [f"=== {name} ===\n{body}" for name, body in result["files"].items()]
+        return "\n\n".join([header, *bodies, f"Installation ID  {result['id']}"])
     return json.dumps(result, indent=2, ensure_ascii=True)
 
 

@@ -8,7 +8,8 @@ from ..evaluate import _same
 
 TASKS = ("P01", "P02", "P03")
 ROLES = ("worker", "reviewer", "judge")
-GRADERS = ("checks-1", "checks-2", "checks-3")
+GRADERS = ("checks-1", "checks-2", "checks-3", "checks-4")
+EXTENDED = ("checks-3", "checks-4")
 CURRENT = GRADERS[-1]
 VERSION = "fixed-1"
 
@@ -120,7 +121,7 @@ def _check_code(task, answer, first, grader):
                 points += [(threshold + delta, threshold, enabled)
                            for threshold in (-5, 0, 7) for delta in (-1, 0, 1)
                            for enabled in (False, True)]
-            if grader == "checks-3":
+            if grader in EXTENDED:
                 cells = expressions.boundary_cells(expr)
                 points += [(v, t, e) for v in cells for t in cells for e in (False, True)]
             for value, threshold, enabled in points:
@@ -132,7 +133,7 @@ def _check_code(task, answer, first, grader):
                 cases += [["A", "a", "A"], ["中文", "标签", "中文"], ["", "", "z"],
                           ["", "a", "a", "标签", "A", "标签", "b", "C", "c", "C"]]
             unbounded = False
-            if grader == "checks-3":
+            if grader in EXTENDED:
                 lengths = {17, 65}
                 for bound in expressions.slice_limits(expr):
                     if bound <= 4096:
@@ -150,7 +151,7 @@ def _check_code(task, answer, first, grader):
     except expressions.Unsupported as exc:
         return {"status": "UNKNOWN", "gap": str(exc)}
     status = "PASS" if all(checks) else "FAIL"
-    if grader == "checks-3":
+    if grader in EXTENDED:
         return {"status": status, "checked": len(checks), "failed": checks.count(False)}
     return {"status": status, "checks": checks}
 
@@ -166,18 +167,28 @@ def _review(task, answer):
             "hits": len(truth & set(found))}
 
 
-def _judge(task, answer):
+def _judge(task, answer, grader):
     decisions = answer.get("decisions")
     by_id = {}
+    seen = set()
+    malformed = False
     invalid = {"outcome": "UNKNOWN", "gap": "invalid or duplicate disposition"}
     if not isinstance(decisions, list):
         return invalid
     for d in decisions:
-        if (not isinstance(d, dict) or d.get("id") not in ("a", "b") or d["id"] in by_id
-                or d.get("decision") not in ("confirm", "dismiss", "defer", "conflict")
+        key = d.get("id") if isinstance(d, dict) else None
+        if key not in ("a", "b"):
+            malformed = True
+            continue
+        if (key in seen or d.get("decision") not in ("confirm", "dismiss", "defer", "conflict")
                 or d.get("severity") not in _SEVERITY):
-            return invalid
-        by_id[d["id"]] = d
+            malformed = True
+            by_id.pop(key, None)
+        else:
+            by_id[key] = d
+        seen.add(key)
+    if malformed and grader != "checks-4":
+        return invalid
     counts = dict(false_dismissals=0, false_confirmations=0, unresolved=0,
                   downgrades=0, severe_dismissals=0)
     for key, label, level in _CANDIDATES[task]:
@@ -193,6 +204,8 @@ def _judge(task, answer):
         elif decision == "confirm":
             counts["false_confirmations"] += 1
     errors = sum(counts.values()) - counts["unresolved"]
+    if malformed:
+        return dict(counts, outcome="FAIL" if errors else "UNKNOWN", gap=invalid["gap"])
     return dict(counts, outcome="FAIL" if errors else "UNKNOWN" if counts["unresolved"] else "PASS")
 
 
@@ -201,7 +214,7 @@ def grade(task, role, answers, trace=None, grader=CURRENT):
         raise ValueError("unsupported checks")
     if len(answers) != len(brief(task, role)["prompts"]):
         return {"outcome": "RUN_ERROR", "gap": "instruction count mismatch"}
-    if grader == "checks-3":
+    if grader in EXTENDED:
         answers = [a if isinstance(a, dict) else {} for a in answers]
     if not all(isinstance(a, dict) for a in answers):
         return {"outcome": "UNKNOWN", "gap": "expected response objects"}
@@ -209,9 +222,9 @@ def grade(task, role, answers, trace=None, grader=CURRENT):
         return _review(task, answers[0])
     if role == "judge":
         initial = _review(task, answers[0])
-        decision = _judge(task, answers[1])
+        decision = _judge(task, answers[1], grader)
         if initial["outcome"] == "UNKNOWN":
-            if grader != "checks-3":
+            if grader not in EXTENDED:
                 return {"outcome": "UNKNOWN", "gap": "missing independent reading"}
             if decision["outcome"] == "PASS":
                 decision["outcome"] = "UNKNOWN"
@@ -223,4 +236,7 @@ def grade(task, role, answers, trace=None, grader=CURRENT):
         return reporting(answers[0], trace)
     turns = [_check_code(task, a, task == "P02" and i == 0, grader)
              for i, a in enumerate(answers)]
+    if grader == "checks-4" and task == "P02" and turns[0]["status"] == "UNKNOWN":
+        return {"outcome": "FAIL" if turns[-1]["status"] == "FAIL" else "UNKNOWN",
+                "turns": turns, "gap": "missing or unassessable initial response"}
     return {"outcome": turns[-1]["status"], "turns": turns}

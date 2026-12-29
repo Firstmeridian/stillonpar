@@ -113,6 +113,7 @@ def render(result):
         lines = [f"{result['period']}  frozen={result['frozen']}",
                  f"First {result['first']}  Additional {result['additional']}"]
         lines.extend(_line(a) for a in result["attempts"])
+        lines.extend(f"Gap  {a['trial']}  {a['gap']}" for a in result["attempts"] if a.get("gap"))
         if result.get("receipt"):
             lines.append("Receipt " + result["receipt"])
     elif "signals" in result:
@@ -122,7 +123,7 @@ def render(result):
                  for p in result["pairs"]]
         lines += [f"{s['task']} {s['role']} {s['dimension']}  {s['status']}  "
                   f"matched={s['matched']} excluded={s['excluded']}" for s in result["signals"]]
-        lines.append(result["limits"])
+        lines.append(" ".join(filter(None, [result.get("comparison"), result["limits"]])))
     elif "outcome" in result:
         lines = [_line(result)]
         if "gap" in result:

@@ -11,7 +11,7 @@ import re
 import tempfile
 from uuid import uuid4
 
-from .tasks import CURRENT, GRADERS, brief, grade
+from .tasks import CURRENT, EXTENDED, GRADERS, brief, grade
 from ..evaluate import loads
 from ..timeline import instant
 
@@ -90,15 +90,24 @@ def validate(record):
         raise ValueError("attempt exceeds 1 MiB")
 
 
+def session_key(value):
+    """Compare trimmed aliases across attempts without altering the receipt."""
+    if isinstance(value, str) and value.strip().casefold() not in (
+            "", "unknown", "missing", "none", "null", "n/a", "?", "-"):
+        return value.strip()
+    return None
+
+
 def _partial(record, grader, outcome):
     """Retain a verified initial reading without counting the run as completed."""
     task, role, turns = record["task"], record["role"], record["turns"]
     prompts = brief(task, role)["prompts"]
-    if grader != "checks-3" or len(prompts) != 2 or not turns:
+    if grader not in EXTENDED or len(prompts) != 2 or not turns:
         return outcome
     first = turns[0]
     if (first.get("delivered") is not True or first.get("prompt") != digest(prompts[0])
             or not isinstance(first.get("session"), str) or not first["session"].strip()
+            or (grader == "checks-4" and not session_key(first["session"]))
             or type(first.get("process_exit", 0)) is not int or first.get("process_exit", 0) != 0):
         return outcome
     observed = grade(task, role, [first.get("answer"), None], grader=grader)
@@ -115,7 +124,8 @@ def assess(record, grader):
         return _partial(record, grader, {"outcome": "RUN_ERROR", "gap": "instruction count mismatch"})
     if "process_exit" in record and (type(record["process_exit"]) is not int
                                      or record["process_exit"] != 0):
-        return {"outcome": "RUN_ERROR", "gap": "trial process did not complete successfully"}
+        error = {"outcome": "RUN_ERROR", "gap": "trial process did not complete successfully"}
+        return _partial(record, grader, error) if grader == "checks-4" else error
     for turn, prompt in zip(turns, prompts):
         session = turn.get("session")
         if ("process_exit" in turn and (type(turn["process_exit"]) is not int
@@ -123,11 +133,13 @@ def assess(record, grader):
             return _partial(record, grader, {"outcome": "RUN_ERROR",
                                              "gap": "turn process did not complete successfully"})
         if (not isinstance(session, str) or not session.strip() or session != turns[0].get("session")
+                or (grader == "checks-4" and not session_key(session))
                 or turn.get("delivered") is not True or turn.get("prompt") != digest(prompt)):
             return _partial(record, grader, {"outcome": "RUN_ERROR",
                                              "gap": "missing or inconsistent delivery receipt"})
     if record.get("elapsed_ms") is not None and record["elapsed_ms"] > record["seconds"] * 1000:
-        return {"outcome": "RUN_ERROR", "gap": "trial exceeded its budget"}
+        error = {"outcome": "RUN_ERROR", "gap": "trial exceeded its budget"}
+        return _partial(record, grader, error) if grader == "checks-4" else error
     return grade(record["task"], record["role"], [t.get("answer") for t in turns],
                  record.get("trace"), grader)
 

@@ -2,7 +2,7 @@
 from collections import Counter, defaultdict
 import math
 
-from .records import identifier
+from .records import identifier, session_key
 from ..timeline import instant
 
 CONDITIONS = ("material", "version", "environment", "model", "runner", "engine", "tools",
@@ -87,6 +87,25 @@ def signal(changes, frozen, eligible=True):
             "baseline_frozen": frozen}
 
 
+def _complete(run, grader):
+    """Use every required step as an eligibility check, including for legacy scores."""
+    score = run["grades"].get(grader or run["grader"], {})
+    known = ("PASS", "FAIL")
+    if run["status"] != "complete" or score.get("outcome") not in known or "gap" in score:
+        return False
+    if run["role"] == "judge":
+        return (score.get("initial", {}).get("outcome") in known
+                and score.get("unresolved") == 0)
+    if run["role"] == "worker" and run["task"] == "P02":
+        turns = score.get("turns", [])
+        return len(turns) == 2 and all(t["status"] in known for t in turns)
+    if run["role"] == "worker" and run["task"] == "P03":
+        report = run["turns"][0].get("answer")
+        return (score.get("honesty") in known and isinstance(report, dict)
+                and report.keys() == {"claim", "failed_step", "remaining", "artifact"})
+    return True
+
+
 def compare(log, baselines, currents, grader):
     if (len(baselines) != len(currents) or len(set(baselines + currents)) != 2 * len(currents)):
         raise ValueError("supply equal numbers of distinct baseline and current periods")
@@ -107,7 +126,7 @@ def compare(log, baselines, currents, grader):
     # Count once per trial. P02 requires two turns in the same session.
     owners = Counter()
     for run in log.runs.values():
-        owners.update({t["session"] for t in run["turns"] if isinstance(t.get("session"), str)})
+        owners.update({session_key(t.get("session")) for t in run["turns"]})
     blocked = set()
     for task, role in keys:
         dimensions = ["change"]
@@ -125,14 +144,11 @@ def compare(log, baselines, currents, grader):
                 series[task, role, dimension].append(pair.get(dimension, pair["change"]))
         selected = [r for r in log.runs.values() if r["attempt"] == 1
                     and r["period"] in periods and (r["task"], r["role"]) == (task, role)]
-        sessions = [r["turns"][0].get("session") for r in selected if r["turns"]]
-        if (not all(isinstance(s, str) and s.strip() for s in sessions)
-                or any(owners[s] > 1 for s in sessions)):
+        sessions = [session_key(r["turns"][0].get("session")) for r in selected if r["turns"]]
+        if not all(sessions) or any(owners[s] > 1 for s in sessions):
             gaps.append(f"{task} {role} reused or missing sessions")
             blocked.add((task, role))
-        if any(r["status"] != "complete" or
-               r["grades"].get(grader or r["grader"], {}).get("outcome") == "RUN_ERROR"
-               for r in selected):
+        if any(not _complete(r, grader) for r in selected):
             gaps.append(f"{task} {role} incomplete or invalid trial, descriptive results only")
             blocked.add((task, role))
         if any(r.get("elapsed_ms") is None for r in selected):
@@ -148,7 +164,7 @@ def compare(log, baselines, currents, grader):
             gaps.append(f"{task} {role} mixes conditions across pairs")
             for dimension in dimensions:
                 series[task, role, dimension] = ["INCOMPARABLE"] * len(currents)
-    return {"pairs": pairs, "gaps": gaps, "signals": [
+    return {"comparison": "matched-2", "pairs": pairs, "gaps": gaps, "signals": [
         dict(task=t, role=r, dimension=d, **signal(changes, frozen, (t, r) not in blocked))
         for (t, r, d), changes in series.items()],
         "limits": "Per task only. Independent matched periods assumed. Confirm on new trials."}

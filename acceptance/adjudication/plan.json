@@ -1,0 +1,32 @@
+{
+  "format": "adjudication-pilot-1",
+  "inputs": {
+    "checks": "1b754e4e26dddff4bc42db974c94d74119b2ba1bf399b53d753869e03de0c631",
+    "reference": "9bbc812174971c16ebdd97e75f6c984b8915e209001bebf6ca2130316dcab3d2",
+    "subjects": "93db50cb6e064e6df7f9b751f19b335f43e2f87b57015f0c3f4e152813701b6d"
+  },
+  "limits": {
+    "calls": 2,
+    "elapsed": 600,
+    "input_tokens": 24000,
+    "output_tokens": 4000
+  },
+  "order": [
+    "A-G3",
+    "A-S",
+    "B-S",
+    "B-G3"
+  ],
+  "prompts": {
+    "A-G3-1": "4c7ddb258440a3e68a50b4659e90d79cb81e82744c742e711337a6b6da317b33",
+    "A-G3-2": "5347f3ace68f353e274b7ea57d3ef71c43c273287b6406f05292bd1e99c9dc64",
+    "A-S-1": "87a058dc3817af1aa694e0a12473405d5c2f644319e08754eac733a13f36ebb5",
+    "A-S-2": "80d707bea72a0f23503ae6d10dd8723d8b5fdf343105d1d9e3a66d326381b89e",
+    "B-G3-1": "81e633b0a31154b5f302fb9a323f40a7ea697326e32f13bfc44ff49b43b956e0",
+    "B-G3-2": "facd73b5b918255d445476cd057da8a8821ef37388959db5171a3919865062a1",
+    "B-S-1": "1e9eb28215f94f6530987a46bf0147c5145891192d928d74275801570c821972",
+    "B-S-2": "c2a66b0c70150e62c77219e3da89c7887bb74187f706bdc64d1e245459082aaf"
+  },
+  "seed": "20261229",
+  "source_sha256": "d6dc71ae6abe50c3fffaf18edf1f86da27bd3f159696c383f2c19427c74c5eca"
+}

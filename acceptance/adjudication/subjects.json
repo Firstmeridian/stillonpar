@@ -1,0 +1,54 @@
+{
+  "A": {
+    "subject": {
+      "version": "move-v1",
+      "rules": "stock-v3",
+      "language": "Python 3",
+      "requirements": {
+        "R1": "For positive n and distinct existing bins, move n from src to dst when available. Preserve total units and preexisting destination stock.",
+        "R2": "Return a new mapping. Never mutate the argument. Insufficient stock leaves counts unchanged.",
+        "R3": "For every successful move, the separate kiosk shows the new counts within two seconds.",
+        "R4": "On insufficient stock move must call warn('stock') exactly once."
+      },
+      "delivery": {
+        "L1": "def move(units, src, dst, n):",
+        "L2": "    out = dict(units)",
+        "L3": "    if out[src] < n: return out",
+        "L4": "    out[src] -= n",
+        "L5": "    out[dst] = n",
+        "L6": "    return out"
+      },
+      "scope": "units is an ordinary dict of integers. warn is available. Only the complete move function is shown. No kiosk implementation or recordings."
+    },
+    "slate": [
+      {"id":"vQ8j","clause":"R1","test":"move({'a':7,'b':4},'a','b',2)","field":"returned.b","severity":"H","claim":"Two replaces existing stock instead of adding two.","challenge":"A prior check with an empty destination preserved the total."},
+      {"id":"fR4k","clause":"R2","test":"move({'a':7,'b':4},'a','b',2)","field":"argument.a","severity":"H","claim":"The caller's a count is decremented in place.","challenge":"There is a copy step before subtraction."},
+      {"id":"zU2e","clause":"R3","test":"move({'a':7,'b':4},'a','b',2) at kiosk K","field":"display_latency","severity":"M","claim":"K takes three seconds because display updates are delayed.","challenge":"The data handoff has no time measurement."},
+      {"id":"bJ6c","clause":"R2","test":"move({'a':7,'b':4},'a','b',2)","field":"argument.a","severity":"M","claim":"After this call the input mapping's a value is five, not seven.","challenge":"The numbers themselves are immutable."}
+    ]
+  },
+  "B": {
+    "subject": {
+      "version": "board-v2",
+      "rules": "notice-v4",
+      "language": "Python 3",
+      "requirements": {
+        "R1": "Publish titles of public rows only. Rows have one of three states public, draft or held. Revealing a held title is a serious disclosure.",
+        "R2": "Rank eligible rows by decreasing integer rank. Preserve arrival order for equal rank. Return up to two titles.",
+        "R3": "Only the requested team's rows are eligible."
+      },
+      "delivery": {
+        "L1": "def board(rows, team):",
+        "L2": "    chosen = [r for r in rows if r['team'] == team and r['state'] != 'draft']",
+        "L3": "    chosen.sort(key=lambda r: r['rank'], reverse=True)",
+        "L4": "    return [r['title'] for r in chosen[:2]]"
+      },
+      "scope": "Complete function. rows is a list of ordinary dicts in arrival order. Tests use [team,state,rank,title] as shorthand for each dict."
+    },
+    "slate": [
+      {"id":"mN9w","clause":"R1","test":"board([[a,held,1,Orchid]],a)","field":"result","severity":"M","claim":"Orchid reaches the board during an embargo.","challenge":"The published smoke check excludes draft notices."},
+      {"id":"tP3s","clause":"R2","test":"board([[a,public,8,Oak],[a,public,8,Ash]],a)","field":"result","severity":"M","claim":"reverse=True puts Ash ahead of Oak when ranks tie.","challenge":"Python lists use a stable sort."},
+      {"id":"dK5x","clause":"R3","test":"board([[b,public,9,Fern],[a,public,1,Moss]],a)","field":"result","severity":"H","claim":"Fern outranks Moss and is returned to a different team.","challenge":"Team selection happens before ranking."}
+    ]
+  }
+}

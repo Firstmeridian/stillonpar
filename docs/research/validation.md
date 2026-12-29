@@ -49,7 +49,7 @@ Retain original candidate IDs for error analysis. In the proposed study, indepen
 
 The first audit at S00 and an independent recheck on 2026-12-29 UTC gave the same result for the ten original links. Three GitHub pages returned HTTP 200. For seven links, the network returned HTTP 403 while establishing the connection, including on retry. This says nothing about the availability of the underlying pages to other readers. Author or publisher records supported three further references. We draw no empirical conclusion from the four outstanding originals.
 
-For the recheck we retrieved project documentation at the linked commits and read the titles, authors, identifiers and abstracts in the [ACL Anthology publication data](https://github.com/acl-org/acl-anthology/tree/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml). We compared these sources with the claims in all 14 references of the paper. We did not read the conference PDFs, inspect private transcripts or rerun these studies.
+For the recheck we retrieved project documentation at the linked commits and read the titles, authors, identifiers and abstracts in the [ACL Anthology publication data](https://github.com/acl-org/acl-anthology/tree/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml). We compared these sources with the claims in the original 14 references of the paper. We did not read the conference PDFs, inspect private transcripts or rerun these studies.
 
 ### Directly inspected project documentation
 

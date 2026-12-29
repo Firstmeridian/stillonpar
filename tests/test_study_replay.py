@@ -30,3 +30,22 @@ class StudyTests(unittest.TestCase):
         self.tool.check_rows({"case": missing}, [dict(missing, action="RECOVER")])
         with self.assertRaises(ValueError):
             self.tool.check_rows({"case": missing}, [dict(missing, action="FIX")])
+
+    def test_all_operator_nonalarms_are_checked(self):
+        records = [{"name": "x1", "arm": "git",
+                    "order": [["c", "NOT_REPRODUCED"], ["d", "PASS"]]}]
+        trials = {"git": {"rows": [dict(id="d", action="PASS"), dict(id="c", action="NOT_REPRODUCED")]}}
+        batches = [dict(batch="X", trials=trials)]
+        self.tool.check_actions(batches, records)
+        records[0]["order"][0][1] = "PASS"
+        with self.assertRaisesRegex(ValueError, "operator"):
+            self.tool.check_actions(batches, records)
+
+    def test_relevance_replay_binds_citations_and_injected_controls(self):
+        path = self.tool.DATA / "relevance.json"
+        import json
+        result = json.loads(path.read_bytes())
+        self.tool.check_relevance(result)
+        result["controls"][0]["row"][2] = "O1"
+        with self.assertRaises(ValueError):
+            self.tool.check_relevance(result)

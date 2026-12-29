@@ -37,6 +37,35 @@ def check_rows(reference, rows):
         same(dict(ref, action=action), row, row["id"])
 
 
+def check_actions(batches, responses):
+    """Recheck the recorded non-alarm distinctions outside the frozen hit metric."""
+    for reply in responses:
+        key = reply["name"]
+        batch, = (b for b in batches if b["batch"] == key[0].upper())
+        checked = batch["trials"][reply["arm"]]["rows"]
+        same(sorted([[r["id"], r["action"]] for r in checked]), sorted(reply["order"]),
+             f"operator {key} dispositions")
+
+
+def check_relevance(result):
+    """Rebuild the shuffled display. This checks provenance, not the reader's reasoning."""
+    pilot = DATA / "adjudication"
+    materials = json.loads((pilot / "subjects.json").read_bytes())
+    for key, observations in json.loads((pilot / "checks.json").read_bytes()).items():
+        materials[key]["observations"] = observations
+    rows = []
+    for path in sorted((pilot / "responses").glob("*-2.json")):
+        response = json.loads(path.read_bytes())
+        for row in json.loads(response["raw"])["rows"]:
+            label = sha256(json.dumps(row).encode()).hexdigest()[:10]
+            rows.append(dict(id=label, case=response["trial"][0], row=row))
+    same(sorted(r["id"] for r in rows), sorted(result["accepted"]), "original dispositions")
+    same(sorted(r["id"] for r in result["controls"]), sorted(result["rejected"]), "controls")
+    display = dict(materials=materials, rows=sorted(rows + result["controls"], key=lambda r: r["id"]))
+    same(result["display_sha256"], sha256(json.dumps(display, indent=1).encode()).hexdigest(),
+         "rationale display")
+
+
 def verify(folder, repeat_matcher):
     binary = shutil.which("stillonpar")
     if not binary:
@@ -75,6 +104,8 @@ def verify(folder, repeat_matcher):
             for metrics in arms.values():
                 same(3 if batch == "X" else 0, metrics["top5_hits"], "top five")
                 same([0, 0, 0], [metrics[k] for k in ("misses", "false_alarms", "unsupported")], "errors")
+    check_actions(study["batches"], json.loads((HELD / "operators.json").read_bytes())["responses"])
+    check_relevance(json.loads((DATA / "relevance.json").read_bytes()))
     static = call("static_trial.py")
     same({"export": "UNKNOWN", "backup": "UNKNOWN", "licensing": "PASS", "desktop": "PASS",
           "toolchains": "PASS", "locks": "PASS"},

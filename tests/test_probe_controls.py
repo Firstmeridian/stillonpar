@@ -163,3 +163,22 @@ class Rechecks(unittest.TestCase):
         self.assertNotEqual(result["turns"][1]["status"], "PASS")
         item["turns"][0]["delivered"] = False
         self.assertNotIn("turns", records.assess(item, tasks.CURRENT))
+
+    def test_partial_first_step_survives_but_does_not_trigger_a_signal(self):
+        with tempfile.TemporaryDirectory() as root, records.ledger(root) as log:
+            base, current = [], []
+            for i in range(16):
+                period = f"trial-{i}"
+                (base if i < 8 else current).append(period)
+                item = records.template("P02", "worker", period, "model", "env", 30,
+                                        "import", "client", "text")
+                item.update(started=f"2026-02-{i+1:02d}T06:00:00Z", elapsed_ms=30000, status="timeout")
+                values = "list(dict.fromkeys(tags))" if i < 8 else "tags"
+                item["turns"][0].update(delivered=True, session=period, answer={
+                    "expression": f"json.dumps(dict(version=1,tags={values}))"})
+                log.record(item)
+                if i < 8:
+                    log.append(dict(kind="baseline", period=period, at=records.now()))
+            result = analysis.compare(log, base, current, None)
+            self.assertEqual(result["pairs"][0]["initial_request"], "PASS_TO_FAIL")
+            self.assertEqual({s["status"] for s in result["signals"]}, {"INSUFFICIENT"})

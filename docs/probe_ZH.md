@@ -28,6 +28,8 @@ stillonpar probe plan --period w01 --task P02 --role worker --model declared-v1 
   --environment linux-a --engine client-v1 --tools text-only --out "$work/attempt.json"
 ```
 
+题目提示打印到标准输出。`--out` 指定的可编辑文件中只有记录。未完成试次中已核实的首步仅作描述，不能触发复查。
+
 1. 保留自动生成的试次编号或选新编号。在全新隔离会话中，每次只展示 `material.prompts` 中的下一条字符串。不要分享计划、仓库、评分器、样例结果或未来指令。收到上轮答复后在**同一会话**发送下一条指令。用别名代替私人标识。
 2. 在本地编辑新文件，保留任务与提示摘要。`started` 填带时区偏移的时间，`elapsed_ms` 和 `cost_usd` 未知时用 null。逐轮按真实证据填写 `session`、布尔值 `delivered` 与 `answer` 对象，保留首次答复。有进程记录时逐轮在 `turns[i].process_exit` 填写整数退出码。顶层进程退出码如有提供也计入，任一非零退出均不能判成功。P03 仅在独立观察到规定输入缺失后才可填 `trace` 为 `{"exit":2,"records":null}`。这是受控读取失败，并非受测者执行命令。指令送达但答复缺失或不支持时不能判通过。
 3. `status` 可选 `complete`、`timeout`、`quota`、`environment_error`、`turn_error`、`process_error`、`protocol_error`、`acceptance_error`、`refused` 或 `interrupted`。不完整试次也导入。标为完成却缺回执或切换会话时判 RUN_ERROR。人工回执来自采集者声明，无法认证服务商。不得粘贴原始日志、额外元数据或凭据。

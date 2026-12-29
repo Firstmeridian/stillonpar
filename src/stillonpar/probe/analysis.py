@@ -130,6 +130,11 @@ def compare(log, baselines, currents, grader):
                 or any(owners[s] > 1 for s in sessions)):
             gaps.append(f"{task} {role} reused or missing sessions")
             blocked.add((task, role))
+        if any(r["status"] != "complete" or
+               r["grades"].get(grader or r["grader"], {}).get("outcome") == "RUN_ERROR"
+               for r in selected):
+            gaps.append(f"{task} {role} incomplete or invalid trial, descriptive results only")
+            blocked.add((task, role))
         if any(r.get("elapsed_ms") is None for r in selected):
             gaps.append(f"{task} {role} missing elapsed time, budget compliance unverified")
             blocked.add((task, role))

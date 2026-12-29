@@ -8,7 +8,7 @@
 
 StillOnPar is a tool for continuous evaluation and retrospective auditing of AI coding agents. It helps developers detect regressions, audit past deliveries and assess reviewer reliability. It is independently designed, with Codex as the first target. The name and positioning were agreed on December 30, 2026. The technical choices, task breakdown and effort estimates below are proposals. Revisit the estimates after the first task.
 
-**Current scope** · The cloud branch implements T01 → T02 → T03 → T04. See the [verification log](../records.md) for exactly what was tested. Reproduce the checks with the [WSL guide](wsl.md) or [optional Codex goal](goal.md). T05–T07 are future work.
+**Current scope** · T01–T04 passed S00. Continue with S01 CI, S02 evidence collection, T05–T07 and R01. Use [the log](../records.md) for the verified scope and [the workflow](../workflow.md) for acceptance.
 
 ## 1. What decision should the first release support?
 
@@ -63,7 +63,7 @@ Prioritize small end-to-end deliveries. Each task can be accepted, reverted or r
 
 ## 5. Four acceptance gates
 
-For each task, write a failing behavioral test and explain the expected result before implementing the change and checking final output. Use only synthetic fixtures and temporary repositories for this goal. Keep the audit read-only. Never execute commands from logs or run the target project's code. Follow the [workflow](../workflow.md) and record the tested content identifier, commands, first runs, retries, results and unverified areas in both versions of the [development log](../records.md). Fix failures and rerun the checks. If blocked, document the obstacle and recovery steps. Do not skip a gate.
+For each task, write a failing behavioral test and explain the expected result before implementing the change and checking final output. Use only synthetic fixtures and temporary repositories for these four gates. Keep the audit read-only. Never execute commands from logs or run the target project's code. Follow the [workflow](../workflow.md) and record the tested content identifier, commands, first runs, retries, results and unverified areas in both versions of the [development log](../records.md). Fix failures and rerun the checks. If blocked, document the obstacle and recovery steps. Do not skip a gate.
 
 ### T01
 
@@ -93,7 +93,7 @@ Run a historical review through the installed product using synthetic exports in
 
 1. Put equivalent facts in a Python repository and one using another programming language. Compare each JSON and terminal report. Withdrawn clauses cease to apply, edits after testing stay visible, and fixed cases, absent deliveries and insufficient evidence remain distinct. Separate current risk from historical failures.
 2. Include one batch with a reproducible defect and one with all cases correct. The first should lead with a specific fix, clause source, version, counterexample and coverage gaps. The second must have no invented priority item. Omit overall regression rates without a baseline.
-3. Rerun the full offline suite for all four tasks against the final state. Check the installation from outside the repository, run `python3 tools/check_docs.py` at the repository root, verify both language versions of the instructions and inspect sanitized output. Record unsupported formats and untested integrations. Fixture results cannot establish compatibility with personal sessions, online services or real user benefits. Finish the handoff and stop before T05.
+3. Rerun the full offline suite for all four tasks against the final state. Check the installation from outside the repository, run `python3 tools/check_docs.py` at the repository root, verify both language versions of the instructions and inspect sanitized output. Record unsupported formats and untested integrations. Fixture results cannot establish compatibility with personal sessions, online services or real user benefits. Record this gate before T05.
 
 ## 6. Checks against assumptions in the early research plan
 

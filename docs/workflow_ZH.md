@@ -4,7 +4,7 @@
 
 ## 独立复验 T01–T04
 
-代码已在 `dev/audit-t01-t04` 分支实现。保持 `main` 不变。先读 [AGENTS.md](../AGENTS.md)、[开发记录](records_ZH.md)和[验收计划](implementation/plan_ZH.md#t01)。按 [WSL 指南](implementation/wsl_ZH.md)克隆到新目录，准备虚拟环境并运行 `python3 tools/verify.py`。也可选用[单行 Codex 目标](implementation/goal_ZH.md)。
+使用[交接记录](records_ZH.md)指定的版本，遵循 [AGENTS.md](../AGENTS.md) 和[验收计划](implementation/plan_ZH.md#t01)。按 [WSL 指南](implementation/wsl_ZH.md)准备干净环境。每次变更后执行 `python3 tools/verify.py`。
 
 验证脚本检查文档和样例，重新构建 wheel，在源码树外用标准库 `unittest` 测试安装产物。临时仓库使用系统 Git，JavaScript 样例使用 Node.js。手工检查时可对照[使用说明](usage_ZH.md)和[示例报告](../acceptance/example.txt)。
 
@@ -15,7 +15,7 @@
 | T03 Git 与交付还原 | 在临时仓库中核对精确提交、区间与主动留存的快照。缺失的交付保持未知，保留更正记录，确认被审工作树和索引未变 |
 | T04 历史复核 | 运行 Python 和 JavaScript 演示，对照生效要求、已撤回要求、测试后修改、后续修复、缺证和未交付的处置 |
 
-保留首跑和重试结果。若检查受阻，记录原因及下一步可复现操作，继续完成独立检查。若复现了缺陷，在单独的本地分支按下文修复。改动后重跑全套验证，留下差异供复核。只使用合成数据。不访问私人日志，不通过产品发起外部审查或模型调用，不推送、不打标签、不发布。T04 后停止。T05–T07 留待后续工作。
+保留首跑与重试，记录阻塞并继续可独立完成的工作。PR #1 已完成 T01–T04 里程碑。本轮候选版还覆盖 CI、证据准备、复测、独立审查、验证和方法论文。CI 备好工具后离线测试。真实服务及获准公开材料另行明确授权试验。先冻结规则再选留出。以 PR 交付，未经另行授权不发布、不打标签、不合并候选版。
 
 ## 本地修复或后续任务的步骤
 

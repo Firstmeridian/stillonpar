@@ -2,7 +2,7 @@
 
 [简体中文](index_ZH.md) · [StillOnPar](../README.md)
 
-For the implemented T01–T04 audit on `dev/audit-t01-t04`, start with the [usage guide](usage.md) and [sample report](../acceptance/example.txt). To reproduce the offline tests, read the [latest handoff](records.md) and follow the [WSL guide](implementation/wsl.md). The [local Codex goal](implementation/goal.md) is optional. T05 and later tasks remain outside this verification.
+Start with [usage](usage.md), the [sample](../acceptance/example.txt) and [the log](records.md). The [WSL guide](implementation/wsl.md) and [audit replay](implementation/goal.md) support independent checks. See the [candidate plan](implementation/plan.md) for scope.
 
 ## What to read and update
 

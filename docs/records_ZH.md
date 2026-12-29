@@ -2,7 +2,7 @@
 
 [English](records.md) · [文档地图](index_ZH.md) · [工作流](workflow_ZH.md)
 
-## 当前交接 · 2026-12-30
+## 初始交接 · 2026-12-30
 
 各工作包的结果与验证范围见下表。尚未发布。
 
@@ -16,7 +16,7 @@
 | T02 Codex 历史导入 | 离线验收通过 | 检查已保存的 Codex 分页，按本地日期筛选显式标注的交付。 |
 | T03 Git 与交付还原 | 离线验收通过 | 核验 Git 版本，保留映射更正记录，预览后可主动保存指定文件快照。 |
 | T04 历史复核清单 | 离线验收通过 | 按核准条款与绑定版本的观察值复核已声明的交付。 |
-| T05–T07 | 计划中，本次目标不含 | 主动复测、外部审查和发布评估留待后续按[开发计划](implementation/plan_ZH.md)推进 |
+| T05–T07 | 原交接时计划中 | 主动复测、外部审查和发布评估留待后续按[开发计划](implementation/plan_ZH.md)推进 |
 
 使用 [WSL 验证指南](implementation/wsl_ZH.md)或[本地复核目标](implementation/goal_ZH.md)重现结果。本轮云端测试使用合成证据，未连接个人账号，未在 Windows 或 WSL 上实际执行。以下标识是源码和测试目录的 Git 树 ID，可用 `git rev-parse HEAD:src HEAD:tests` 校对相应提交。
 
@@ -100,3 +100,11 @@ T03 · 本地 grafts 可把无祖先关系的提交变成表面区间。子模�
 T02/T04 · 把交付移到回合中途，后续自测、修改和撤回被提前计入。截断文本块和分页也可能得到通过。首轮定向测试有 11 处失败，修正后历史、时间线和复核的 34 项测试全过。再加四例发现未来答复、截断、仅有进度说明和缺答复仍可归属 D。现在 D 除声明外还要求当时可用的答复，N 仍可独立核验。保存原时间线，逐声明筛选，拒绝把同一回合两版当作先后回合。语义与映射仍需人工核准。
 
 S00 集成 `python3 tools/verify.py` · 72 项通过、16 对文档、四个隔离案例。源码与测试树分别为 `1d8ab8c320128c44fc737da5bc4a56c1777928de` · `8266557f95b78ebd0f2cc391ddbff9d0c7d912f1`。未验真实会话、WSL 或模型服务。旧快照未记录计划添加标志，无法消除历史歧义，使用前需另查当时索引状态。
+
+### S01 · 候选版分支 · 2026-12-29 UTC
+
+干净克隆 `de0cf44` 通过 72 项测试。[PR #1](https://github.com/Firstmeridian/stillonpar/pull/1) 合并为 `3e752a6`，树完全一致。[PR #2](https://github.com/Firstmeridian/stillonpar/pull/2) 跟踪 `dev/first-rc`。不发布、不自动合并。
+
+本地源码安装首试因目标环境缺少 setuptools 失败。改在构建环境从 sdist 生成 wheel，装入空环境。[Actions 运行 52620702339](https://github.com/Firstmeridian/stillonpar/actions/runs/52620702339) 对 `26810c1` 的五个 Linux 任务全部通过，覆盖 Python 3.11 至 3.15。准备阶段下载工具，离线检查设置 `PIP_NO_INDEX=1`，使用合成输入。未声称整机断网。
+
+后续验收覆盖跨会话交付待核准与更正、第二轮指令丢失、各角色固定对照、私有标记不外泄、误判翻案保留原始发现，然后冻结留出试验及最终干净重装。恢复入口为 `git rev-parse HEAD` 和 `python3 tools/verify.py`。

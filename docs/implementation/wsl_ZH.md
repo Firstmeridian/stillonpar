@@ -90,6 +90,6 @@ git diff --stat &&
 git diff --check
 ```
 
-若复现了 T01–T04 范围内的缺陷，修改前用 `git switch -c local/verify-t01-t04` 新建本地分支。保留失败用例，修复原因并重跑 `python3 tools/verify.py`，同时检查新增文件。改动留在本地供复核。不使用个人日志，不推送、不发布、不进入 T05。
+若复现了 T01–T04 范围内的缺陷，修改前用 `git switch -c local/verify-t01-t04` 新建本地分支。保留失败用例，修复原因并重跑 `python3 tools/verify.py`，同时检查新增文件。改动留在本地供复核。本复验只使用合成日志，后续任务按候选版工作流进行。
 
 如使用 Codex CLI，在仓库根目录运行 `codex`，进入交互界面后粘贴[单行目标](goal_ZH.md)。用 `codex resume` 返回原会话，结合工作树确认进度。同一工作树只让一个会话写入。直接运行离线检查无需 Codex 账号。

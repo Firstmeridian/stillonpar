@@ -90,6 +90,6 @@ git diff --stat &&
 git diff --check
 ```
 
-For a reproducible T01–T04 defect, use `git switch -c local/verify-t01-t04` before editing. Keep the failing case, fix the cause and rerun `python3 tools/verify.py`. Inspect new files too. Keep changes local for review. Do not use personal logs, push, publish or start T05.
+For a reproducible T01–T04 defect, use `git switch -c local/verify-t01-t04` before editing. Keep the failing case, fix the cause and rerun `python3 tools/verify.py`. Inspect new files too. Keep changes local for review. Use only synthetic logs for this replay. Follow the candidate workflow for later tasks.
 
 If you use Codex CLI, start `codex` at the repository root and paste the [one-line goal](goal.md) in the interactive session. Use `codex resume` to return to that session and check its progress against the working tree. Keep one writer per checkout. The offline checks can also be run directly without a Codex account.

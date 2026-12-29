@@ -2,7 +2,7 @@
 
 [简体中文](records_ZH.md) · [Document map](index.md) · [Workflow](workflow.md)
 
-## Handoff · 2026-12-30
+## Original handoff · 2026-12-30
 
 See the table and evidence below for each milestone. No release has been published.
 
@@ -16,7 +16,7 @@ The public repository `Firstmeridian/stillonpar` started on `main` with only the
 | T02 · Codex import | Verified offline | Inspect saved Codex pages and select declared deliveries by local date. |
 | T03 · Git reconstruction | Verified offline | Resolve Git versions, retain corrections and save scoped snapshots after preview. |
 | T04 · Historical review | Verified offline | Review explicit deliveries against approved clauses and version-bound observations. |
-| T05–T07 | Planned, outside this goal | Leave active probes, external review and release evaluation for later work under the [plan](implementation/plan.md). |
+| T05–T07 | Planned at handoff | Leave active probes, external review and release evaluation for later work under the [plan](implementation/plan.md). |
 
 Use the [WSL guide](implementation/wsl.md) or [local verification goal](implementation/goal.md) to reproduce the results. The cloud suite runs on synthetic evidence without private accounts. Windows and WSL were not tested. The source and test identifiers below are Git tree IDs, verifiable with `git rev-parse HEAD:src HEAD:tests` at the corresponding commit.
 
@@ -100,3 +100,11 @@ T03 · Local grafts could turn unrelated commits into an apparent range. A gitli
 T02/T04 · Moving a handoff into a turn counted later tests, edits and withdrawals early. Truncated text blocks and pages could still yield PASS. Eleven assertions failed in the first targeted run. After correction all 34 history, timeline and review tests passed. Four additional cases still attributed D to a turn with only a future, partial, commentary or missing response. D now requires an available response in addition to a declaration. N remains independently assessable. Keep the original timeline, filter each declaration separately and reject treating two revisions as sequential turns. Human approval of meaning and mapping is still required.
 
 S00 integrated `python3 tools/verify.py` · 72 passed, 16 pairs, four isolated cases. Source and test trees `1d8ab8c320128c44fc737da5bc4a56c1777928de` · `8266557f95b78ebd0f2cc391ddbff9d0c7d912f1`. No live sessions, WSL or provider validation. Old snapshots without intent-to-add metadata cannot disambiguate that historical placeholder. Recheck that index state before relying on old captures.
+
+### S01 · Candidate branch · 2026-12-29 UTC
+
+Clean clone of `de0cf44` passed all 72 tests. [PR #1](https://github.com/Firstmeridian/stillonpar/pull/1) merged as `3e752a6` with an identical tree. [PR #2](https://github.com/Firstmeridian/stillonpar/pull/2) tracks `dev/first-rc`. No release or automatic merge.
+
+Local source installation initially failed because the target lacked setuptools. Build a wheel from the sdist in the builder and install in a bare environment. [Actions run 52620702339](https://github.com/Firstmeridian/stillonpar/actions/runs/52620702339) at `26810c1` passed all five Linux jobs, Python 3.11 through 3.15. Setup downloads tooling. Offline checks use `PIP_NO_INDEX=1` with synthetic inputs. No platform-wide network isolation is claimed.
+
+Next gates include an unapproved and corrected cross-session delivery, a lost second instruction and a fixed control for each role, a private marker absent from exports, a misjudgment overturned without losing the original, then frozen holdout trials and a final clean reinstall. Use `git rev-parse HEAD` and `python3 tools/verify.py` on resumption.

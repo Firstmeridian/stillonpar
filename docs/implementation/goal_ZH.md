@@ -2,7 +2,9 @@
 
 [English](goal.md) · [WSL 准备](wsl_ZH.md) · [计划与验收](plan_ZH.md) · [交接记录](../records_ZH.md)
 
-## 粘贴到 Codex CLI
+## 复验审计里程碑
+
+本历史练习仅适用于 T01–T04，不约束[候选版工作流](../workflow_ZH.md)。复现指定版本使用提交 `de0cf44`。
 
 按 [WSL 指南](wsl_ZH.md)准备好环境，在仓库根目录启动交互式 Codex，选择一种语言粘贴下面这一行。手动复验也可直接按 WSL 指南操作。
 

@@ -2,7 +2,7 @@
 
 [English](index.md) · [StillOnPar](../README_ZH.md)
 
-`dev/audit-t01-t04` 分支已实现 T01–T04 的审计功能。先读[使用说明](usage_ZH.md)和[示例报告](../acceptance/example.txt)。复现离线测试时，先看[最新交接](records_ZH.md)，再按 [WSL 指南](implementation/wsl_ZH.md)操作。也可选用[本地 Codex 目标](implementation/goal_ZH.md)。本轮复验不含 T05 或后续任务。
+先读[使用说明](usage_ZH.md)、[样例](../acceptance/example.txt)和[记录](records_ZH.md)。独立复核可用 [WSL 指南](implementation/wsl_ZH.md)和[审计复验](implementation/goal_ZH.md)。范围见[候选版计划](implementation/plan_ZH.md)。
 
 ## 需要查阅和更新的文档
 

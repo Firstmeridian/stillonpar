@@ -2,7 +2,7 @@
 
 [简体中文](evidence_ZH.md) · [Document map](index.md) · [Development log](records.md)
 
-The [development plan](implementation/plan.md) requires T01–T04 to pass acceptance in order. The current goal covers offline auditing with synthetic or sanitized data. Keep sources read-only. Never run code from the repository under audit or commands from logs. Active reruns, external blind reviews and adjudication are designs for later work.
+Follow the [plan](implementation/plan.md). Audits read only explicitly selected sources. Never run code from the audited project or commands from logs. Probes and external reviews require separate consent, bounded inputs and an inventory of actual permissions.
 
 ## Use the delivery as the unit of analysis
 

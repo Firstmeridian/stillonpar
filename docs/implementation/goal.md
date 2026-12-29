@@ -2,7 +2,9 @@
 
 [简体中文](goal_ZH.md) · [WSL setup](wsl.md) · [Plan and acceptance](plan.md) · [Handoff](../records.md)
 
-## Paste into Codex CLI
+## Reproduce the audit milestone
+
+This historical exercise applies only to T01–T04. It does not limit the [candidate workflow](../workflow.md). For exact replay use commit `de0cf44`.
 
 After [environment setup](wsl.md), start interactive Codex at the repository root. Paste this single line in one language. To run the same checks manually, follow the WSL guide.
 

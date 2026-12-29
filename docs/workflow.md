@@ -4,7 +4,7 @@
 
 ## Independently verify T01–T04
 
-The implementation is on `dev/audit-t01-t04`. Keep `main` unchanged. Review [AGENTS.md](../AGENTS.md), the [development log](records.md) and [acceptance plan](implementation/plan.md#t01). Follow the [WSL guide](implementation/wsl.md) to clone into a new directory, prepare the virtual environment and run `python3 tools/verify.py`. The [one-line Codex goal](implementation/goal.md) is optional.
+Use the checkout for the milestone in [the handoff](records.md). Follow [AGENTS.md](../AGENTS.md) and the [acceptance plan](implementation/plan.md#t01). The [WSL guide](implementation/wsl.md) covers a clean environment. Run `python3 tools/verify.py` after each change.
 
 The verifier checks the documents and fixtures, builds a fresh wheel and tests it outside the source tree with standard-library `unittest`. It uses system Git for temporary repositories and Node.js for JavaScript examples. Use the [usage guide](usage.md) and [sample report](../acceptance/example.txt) for manual inspection.
 
@@ -15,7 +15,7 @@ The verifier checks the documents and fixtures, builds a fresh wheel and tests i
 | T03 · Git reconstruction | Check exact commits, ranges and opt-in snapshots in temporary repositories. Keep missing deliveries unknown, retain corrections and verify that the source working tree and index are unchanged. |
 | T04 · Historical review | Run the Python and JavaScript demos. Compare actions for active and withdrawn requirements, edits after tests, later fixes, missing evidence and undelivered work. |
 
-Keep the first run and any retries. If a check is blocked, record the reason and the next reproducible step, then finish independent checks. For a reproduced defect, work on a separate local branch and follow the steps below. Rerun the full verifier after changes and leave the diff for review. Use synthetic data only. Do not access private logs, run external reviews or models through the product, push, tag or publish. Stop after T04. T05–T07 remain future work.
+Keep first failures and retries, record blockers and continue independent work. PR #1 closed the T01–T04 milestone. The current candidate also covers CI, evidence preparation, probes, independent reviews, validation and the methods paper. Keep CI offline after installing tools. Use separate, explicitly authorized trials for services and approved public materials. Freeze rules before selecting holdouts. Deliver through a pull request. Do not release, tag or merge the candidate without separate authorization.
 
 ## For a local fix or a future task
 

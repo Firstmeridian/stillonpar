@@ -148,3 +148,7 @@ An independent reviewer reproduced a handoff after revocation during version che
 ### T07 · Candidate scope before holdout
 
 Eleven failing assertions led to typed `json_equals`, explicit null handling, mixed-contract priority ordering, case ID collision checks and `--version`. Fifty-seven targeted checks passed. Both [usage](usage.md) examples produced one FIX, one RECOVER, two NOT_REPRODUCED and one PASS. `python3 tools/verify.py` on the new 0.1.0rc1 wheel passed 182 tests, 23 pairs and four isolated cases with source `d38f487665356c0146f5555efe6419cec621d59c` and tests `fc5d7b7eb8fd81c2a6325b6ad375df6e5f036479`. The cloud startup rehearsal also passed. No holdout examined and no release published.
+
+### Pre-freeze correction · overlapping sessions
+
+An independent installed walkthrough of `d6f6626` reproduced a false pass on complete pages and legacy rollouts. Six new failures captured an edit at +8 after a test at +3, its reverse, unclear timing and withdrawals that were earlier, tied or undated. The revised binding produced `RECOVER` for the reversed withdrawal, retained the later edit warning and removed the earlier edit warning. The valid ordered control still passed. The 66 affected history, preparation, timeline and review tests passed. No holdout opened.

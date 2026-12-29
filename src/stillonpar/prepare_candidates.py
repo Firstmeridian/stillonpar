@@ -4,6 +4,7 @@ import json
 import re
 
 from .evaluate import loads
+from .order import ordered_instructions
 from .prepare_bindings import digest
 from .revisions import _git
 from .timeline import turn_end_ms
@@ -104,7 +105,8 @@ def proposals(turns, suggest, gaps):
                     continue
                 for field in _WITHDRAW.findall(text):
                     candidates = [r for r in result[:before] if r["field"] == field and "until" not in r]
-                    if len(candidates) == 1:
+                    if len(candidates) == 1 and ordered_instructions(
+                            turns[int(candidates[0]["from"][1:]) - 1], turn):
                         candidates[0]["until"] = alias
                     else:
                         gaps.append(f"{alias} withdrawal needs manual interpretation")

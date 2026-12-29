@@ -6,6 +6,7 @@ import re
 from collections.abc import Iterable
 from pathlib import Path
 
+from .order import edit_after
 from .evaluate import loads
 
 _SOURCE = "codex-cli 0.172.0-alpha.2"
@@ -144,7 +145,6 @@ def _turn(raw, location, metadata, where, gaps, text_mode):
         raise ValueError("expected an item list")
     items, identifiers = [], set()
     unambiguous = not inconsistent_end
-    edit_after_command = seen_command = False
     for pos, event in enumerate(events, 1):
         item = _item(event, pos, f"{where} item {pos}", gaps, text_mode)
         if item["id"] and item["id"] in identifiers:
@@ -152,11 +152,7 @@ def _turn(raw, location, metadata, where, gaps, text_mode):
             gaps.append(f"{where} item {pos} duplicate item ID")
         identifiers.add(item["id"])
         items.append(item)
-        if item["type"] == "commandExecution":
-            seen_command = True
-        if seen_command and item["type"] == "fileChange" and item["status"] == "completed":
-            edit_after_command = True
-    return {
+    turn = {
         **metadata, "id": _identifier(raw.get("id")), "status": status,
         "revision": _digest(json.dumps(raw, sort_keys=True, separators=(",", ":"))),
         "items_view": view,
@@ -165,8 +161,9 @@ def _turn(raw, location, metadata, where, gaps, text_mode):
                            full_request=metadata["full_request"])],
         "started_at": started, "completed_at": ended, "items": items,
         "completed_at_ms": ended_ms,
-        "edit_after_command": edit_after_command,
     }
+    turn["edit_after_command"] = edit_after([(turn, item) for item in items])
+    return turn
 
 
 def _cursor(value):

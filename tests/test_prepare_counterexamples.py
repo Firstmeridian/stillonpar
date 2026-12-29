@@ -164,3 +164,63 @@ class PreparationCounterexamples(unittest.TestCase):
         rows = self.cli("prepare", "list", "--index", self.index, "--repo", self.repo)
         first = rows["git_candidates"][0]
         self.assertEqual(first["committed_at"] - first["offset_seconds"], end + .9)
+
+    def overlapping(self, command_second=True, timed=True, user_offsets=(1, 4)):
+        other = self.root / "second.json"
+        before, after = copy.deepcopy(self.turn), copy.deepcopy(self.turn)
+        start = before["startedAt"]
+        before["completedAt"] = start + 10
+        after.update(id="followup", startedAt=start + 1, completedAt=start + 11)
+        command, edit = self.items[1:3]
+        command.update(id="test")
+        if timed:
+            command.update(completedAtMs=(start + (3 if command_second else 8)) * 1000)
+            edit.update(completedAtMs=(start + (8 if command_second else 3)) * 1000)
+        for turn, event, offset, text in (
+                (before, edit if command_second else command, user_offsets[0], "version=2"),
+                (after, command if command_second else edit, user_offsets[1], "withdraw version")):
+            turn["items"][0]["content"][0]["text"] = text
+            if offset is not None:
+                turn["items"][0]["completedAtMs"] = (start + offset) * 1000
+            turn["items"][1:-1] = [event]
+        write(self.page, dict(self.data, data=[before]))
+        write(self.root / "other-page.json", dict(self.data, data=[after]))
+        index = copy.deepcopy(self.manifest)
+        index["pages"][0]["file"] = "other-page.json"
+        index["pages"][0]["params"]["threadId"] = "second"
+        write(other, index)
+        self.entry.update(source="U3", at=stamp(start + 12),
+                          test=dict(source="U3" if command_second else "U2",
+                                    item="test", assertion="version"))
+        self.entry["turns"] = self.entry["turns"][:1] + [
+            {"thread": "second", "turn": "followup", "id": "U3"}]
+        return other
+
+    def test_cross_session_edit_uses_event_time_or_declares_a_gap(self):
+        for order, timed, wanted in ((True, True, True), (False, True, False), (False, False, None)):
+            with self.subTest(order=order, timed=timed):
+                if not timed:
+                    for event in self.items[1:3]:
+                        event.pop("completedAtMs", None)
+                other = self.overlapping(order, timed)
+                case = self.audit(self.index, other)
+                self.assertIs(case["edit_after_test"], wanted)
+                self.assertIs(case["edit_after_command"], wanted)
+                if wanted is None:
+                    self.assertIn("order", " ".join(case["gaps"]))
+
+    def test_cross_session_withdrawal_needs_ordered_instructions(self):
+        self.entry["requirements"][0].update(until="U3", value=2)
+        self.entry["requirements"].append(dict(self.entry["requirements"][0],
+                                               id="active", field="version", value=1, until=None))
+        for i, offsets in enumerate(((1, 4), (7, 2), (2, 2), (None, None))):
+            with self.subTest(offsets=offsets):
+                other = self.overlapping(user_offsets=offsets)
+                case = self.audit(self.index, other)
+                self.assertEqual(case["action"], "PASS" if not i else "RECOVER")
+                self.assertEqual(len(case["withdrawn"]), int(not i))
+                name = f"draft{i}.json"
+                self.cli("prepare", "draft", "--repo", self.repo, "--index", self.index,
+                         "--index", other, "--all-turns", "--suggest", "--out", name)
+                rule = json.loads((self.root / name).read_text())["entries"][0]["requirements"][0]
+                self.assertEqual(rule.get("until"), "U2" if not i else None)

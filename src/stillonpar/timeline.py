@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .evaluate import loads
 from .history import full_sources, load_histories
+from .order import edit_after
 from .report import safe
 
 
@@ -87,7 +88,7 @@ def _available(turn, item, cutoff, end_ms):
 def bind(entry, by_turn):
     """Resolve ordered, human-assigned aliases without discarding missing links."""
     aliases, gaps, refs = set(), [], []
-    saw_command = edit_after_command = False
+    visible = []
     previous_start = None
     cutoff = instant(entry["at"]).timestamp()
     selected = set()
@@ -126,16 +127,17 @@ def bind(entry, by_turn):
                 if not _available(found, item, cutoff, end_ms):
                     excluded.append(item["position"])
                     continue
-                if item["type"] == "commandExecution":
-                    saw_command = True
-                if saw_command and item["type"] == "fileChange" and item["status"] == "completed":
-                    edit_after_command = True
+                if item["type"] in ("commandExecution", "fileChange"):
+                    visible.append((found, item))
             if excluded:
                 gaps.append(f"{alias} items after declaration or without reliable time bounds")
         refs.append({"id": alias, "thread": key[0], "turn": key[1],
                      "excluded_positions": excluded,
                      "revision": found["revision"] if found else None,
                      "branch": found["branch"] if found else None})
+    edit_after_command = edit_after(visible)
+    if edit_after_command is None:
+        gaps.append("command and edit order uncertain across overlapping turns")
     source = entry.get("source")
     if source is not None and label(source, "delivery source") not in aliases:
         raise ValueError("unknown delivery source alias")

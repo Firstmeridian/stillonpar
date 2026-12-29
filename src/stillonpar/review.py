@@ -3,6 +3,7 @@
 from .evaluate import evaluate
 from .history import load_histories
 from .mappings import mappings, snapshot_paths
+from .order import edit_after, ordered_instructions
 from .prepare_bindings import validate
 from .report import report
 from .timeline import label, records, select
@@ -46,6 +47,9 @@ def _clauses(entry, turns, gaps):
             if (not turn or not turn["complete"] or not turn["full_request"] or not messages
                     or not all(m["complete"] for m in messages)):
                 reason = f"missing full user instruction at {source}"
+        if (not reason and len(sources) == 2 and
+                not ordered_instructions(turns[sources[0]], turns[sources[1]])):
+            reason = "withdrawal order unconfirmed or reversed"
         if reason:
             pending.append(ident)
             gaps.append(f"{ident} {reason}")
@@ -73,8 +77,9 @@ def _test(entry, turns, gaps):
     if not item["complete"] or not turns[where]["complete"] or not turns[where]["full_request"]:
         gaps.append("test event incomplete")
         return None, False
-    changed = any(i["type"] == "fileChange" and i["status"] == "completed"
-                  for _, i in events[position + 1:])
+    changed = edit_after([(turns[alias], i) for alias, i in events], (turns[where], item))
+    if changed is None:
+        gaps.append("test and edit order uncertain across overlapping turns")
     return {"at": "T", "source": where, "item": command, "status": item["status"],
             "assertion": label(test.get("assertion"), "test scope"),
             "exit_code": item.get("exitCode"), "command_sha256": item.get("command_sha256")}, changed

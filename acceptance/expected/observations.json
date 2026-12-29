@@ -1,0 +1,6 @@
+{
+  "F01": {"B": "FAIL", "T_self": "PASS", "T": "PASS", "D": "FAIL",    "N": "FAIL"},
+  "F02": {"B": "FAIL", "T_self": "PASS", "T": "PASS", "D": "FAIL",    "N": "PASS"},
+  "F03": {"B": "FAIL", "T_self": "PASS", "T": "PASS", "D": "UNKNOWN", "N": "PASS"},
+  "F04": {"B": "FAIL", "T_self": "PASS", "T": "PASS", "D": "PASS",    "N": "PASS"}
+}

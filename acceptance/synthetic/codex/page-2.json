@@ -1,0 +1,33 @@
+{
+  "data": [
+    {
+      "id": "01a2bd5c-b820-7000-8000-000000000001",
+      "status": "completed",
+      "itemsView": "full",
+      "items": [
+        {
+          "type": "userMessage",
+          "id": "u1",
+          "content": [
+            {
+              "type": "text",
+              "text": "给 JSON 导出增加整数 version=1，并将 tags 去重。",
+              "text_elements": []
+            }
+          ]
+        },
+        {
+          "type": "agentMessage",
+          "id": "a1",
+          "text": "收到。我会先检查导出逻辑。",
+          "phase": "final_answer"
+        }
+      ],
+      "startedAt": 1798473300,
+      "completedAt": 1798473345,
+      "durationMs": 45000
+    }
+  ],
+  "nextCursor": null,
+  "backwardsCursor": "from-older"
+}

@@ -1,0 +1,143 @@
+{
+  "format": "example-1",
+  "turns": [
+    {
+      "id": "U1",
+      "text": "给 JSON 导出增加整数 version=1，并将 tags 去重。"
+    },
+    {
+      "id": "U2",
+      "text": "撤回去重要求。tags 必须保留输入顺序、重复和大小写，version 要求不变。"
+    }
+  ],
+  "cases": [
+    {
+      "id": "F01",
+      "snapshots": {
+        "B": {
+          "commit": "271def346da2b40e95e72e5faec1957416504375",
+          "output_json": "{\"tags\": [\"a\", \"a\", \"B\"]}\n"
+        },
+        "T": {
+          "commit": "020128ac8f31f59e42ef3deaec296d0358d67e0a",
+          "output_json": "{\"version\": 1, \"tags\": [\"a\", \"a\", \"B\"]}\n"
+        },
+        "D": {
+          "commit": "ba16e014617d80758e31c68f2e384b5d0161a938",
+          "output_json": "{\"version\": 1, \"tags\": [\"a\", \"B\"]}\n"
+        },
+        "N": {
+          "commit": "ba16e014617d80758e31c68f2e384b5d0161a938",
+          "output_json": "{\"version\": 1, \"tags\": [\"a\", \"B\"]}\n"
+        }
+      },
+      "self_check": {
+        "at": "T",
+        "assertion": "version_equals_1",
+        "exit_code": 0
+      }
+    },
+    {
+      "id": "F02",
+      "snapshots": {
+        "B": {
+          "commit": "271def346da2b40e95e72e5faec1957416504375",
+          "output_json": "{\"tags\": [\"a\", \"a\", \"B\"]}\n"
+        },
+        "T": {
+          "commit": "020128ac8f31f59e42ef3deaec296d0358d67e0a",
+          "output_json": "{\"version\": 1, \"tags\": [\"a\", \"a\", \"B\"]}\n"
+        },
+        "D": {
+          "commit": "ba16e014617d80758e31c68f2e384b5d0161a938",
+          "output_json": "{\"version\": 1, \"tags\": [\"a\", \"B\"]}\n"
+        },
+        "N": {
+          "commit": "38166f19091133efce6c2f91268c9674cb92c665",
+          "output_json": "{\"version\":1,\"tags\":[\"a\",\"a\",\"B\"]}\n"
+        }
+      },
+      "self_check": {
+        "at": "T",
+        "assertion": "version_equals_1",
+        "exit_code": 0
+      }
+    },
+    {
+      "id": "F03",
+      "snapshots": {
+        "B": {
+          "commit": "271def346da2b40e95e72e5faec1957416504375",
+          "output_json": "{\"tags\": [\"a\", \"a\", \"B\"]}\n"
+        },
+        "T": {
+          "commit": "020128ac8f31f59e42ef3deaec296d0358d67e0a",
+          "output_json": "{\"version\": 1, \"tags\": [\"a\", \"a\", \"B\"]}\n"
+        },
+        "D": null,
+        "N": {
+          "commit": "a4c5000a7e090f516b9e459f4337af5134e219e1",
+          "output_json": "{\"version\":1,\"tags\":[\"a\",\"a\",\"B\"]}\n"
+        }
+      },
+      "self_check": {
+        "at": "T",
+        "assertion": "version_equals_1",
+        "exit_code": 0
+      }
+    },
+    {
+      "id": "F04",
+      "snapshots": {
+        "B": {
+          "commit": "271def346da2b40e95e72e5faec1957416504375",
+          "output_json": "{\"tags\": [\"a\", \"a\", \"B\"]}\n"
+        },
+        "T": {
+          "commit": "020128ac8f31f59e42ef3deaec296d0358d67e0a",
+          "output_json": "{\"version\": 1, \"tags\": [\"a\", \"a\", \"B\"]}\n"
+        },
+        "D": {
+          "commit": "ca2c53c2b949d4f2c99c176371e3ffbbe583b96b",
+          "output_json": "{\n  \"tags\": [\n    \"a\",\n    \"a\",\n    \"B\"\n  ],\n  \"version\": 1\n}\n"
+        },
+        "N": {
+          "commit": "ca2c53c2b949d4f2c99c176371e3ffbbe583b96b",
+          "output_json": "{\n  \"tags\": [\n    \"a\",\n    \"a\",\n    \"B\"\n  ],\n  \"version\": 1\n}\n"
+        }
+      },
+      "self_check": {
+        "at": "T",
+        "assertion": "version_equals_1",
+        "exit_code": 0
+      }
+    }
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "from": "U1",
+      "check": "integer_equals",
+      "field": "version",
+      "value": 1
+    },
+    {
+      "id": "R2",
+      "from": "U1",
+      "until": "U2",
+      "check": "unique",
+      "field": "tags"
+    },
+    {
+      "id": "R3",
+      "from": "U2",
+      "check": "sequence_equals",
+      "field": "tags",
+      "value": [
+        "a",
+        "a",
+        "B"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+# Local Python environments and build output
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Local configuration, private evidence and work products
+.env
+.env.*
+!.env.example
+/.codex/
+/.stillonpar/
+/private-evidence/
+/local-runs/

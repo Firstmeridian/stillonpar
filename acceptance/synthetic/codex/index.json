@@ -1,0 +1,27 @@
+{
+  "fixture": "stillonpar-synthetic-pages-1",
+  "source": "codex-cli 0.172.0-alpha.2",
+  "method": "thread/turns/list",
+  "timezone": "Asia/Taipei",
+  "pages": [
+    {
+      "file": "page-1.json",
+      "params": {
+        "threadId": "01a2bd5c-b438-7000-8000-000000000001",
+        "itemsView": "full",
+        "sortDirection": "desc",
+        "limit": 1
+      }
+    },
+    {
+      "file": "page-2.json",
+      "params": {
+        "threadId": "01a2bd5c-b438-7000-8000-000000000001",
+        "itemsView": "full",
+        "sortDirection": "desc",
+        "limit": 1,
+        "cursor": "older-turn"
+      }
+    }
+  ]
+}

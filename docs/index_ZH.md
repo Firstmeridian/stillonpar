@@ -1,0 +1,29 @@
+# 文档地图
+
+[English](index.md) · [StillOnPar](../README_ZH.md)
+
+本地开发先看[最新交接](records_ZH.md)，再按 [WSL Ubuntu 指南](implementation/wsl_ZH.md)准备环境，启动[一个 Codex CLI 目标](implementation/goal_ZH.md)。按顺序逐项验收 T01、T02、T03 和 T04。每项通过后直接继续，无需等待批准。T04 完成后停止。
+
+## 需要查阅和更新的文档
+
+| 需要回答的问题 | 主记录 | 何时更新 |
+|---|---|---|
+| 项目叫什么？ | [命名决议](decisions/0001-name_ZH.md) | 决议变化时新建后继决议，并标注承接关系 |
+| 做什么，怎样验收？ | [产品需求](spec_ZH.md) | 产品范围、约束、验收条件变化 |
+| 证据如何解释？ | [证据与架构](evidence_ZH.md) | 格式、状态、判据、权限或适配行为变化 |
+| 开发顺序和投入如何安排？ | [开发计划](implementation/plan_ZH.md) | 调整依赖、取舍、估算或里程碑 |
+| 怎样准备本地仓库？ | [WSL Ubuntu 环境准备](implementation/wsl_ZH.md) | 前置条件、准备命令或本地检查变化 |
+| 怎样连续完成 T01–T04？ | [Codex CLI 目标](implementation/goal_ZH.md) | 目标范围、任务顺序、必需的检查或停止条件变化 |
+| T01 具体要做什么？ | [第一项任务](implementation/first-task_ZH.md) | 首项变更或验收完成。保留原始目标 |
+| 如何开发和交接？ | [工作流](workflow_ZH.md) · [开发约束译本](../AGENTS_ZH.md) | 工作习惯或硬约束变化 |
+| 任务真实进度与问题在哪里？ | [开发记录](records_ZH.md) | 每次交接、缺陷、争议与验证结果 |
+| 如何判断研究有用？ | [研究与验证](research/validation_ZH.md) · [样例](../acceptance/README_ZH.md) | 假设、对照、题库或测量口径变化 |
+| 用户可见什么？ | [项目说明](../README_ZH.md) · [更新日志](../CHANGELOG_ZH.md) | 可用行为及实际发布发生变化 |
+
+## 双语同步
+
+同一主题只维护一份主记录，分中英文两版。每个英文 `*.md` 文件都配有简体中文 `*_ZH.md` 文件。两版互相链接，相关文档优先链接到同一语言的版本。两版同步更新，确保样例、状态、命令和证据一致。项目根目录的 [AGENTS.md](../AGENTS.md) 是唯一生效的指令文件，[中文译本](../AGENTS_ZH.md)供查阅。
+
+项目 Page 用于双语浏览、查看示例和讨论，仓库文档保留与代码版本一起核验的细节。
+
+将来随代码增加 `src/stillonpar/`、`tests/`、`pyproject.toml`、分发用的 Skill 及持续集成文件。只有存在实际实现时才添加对应目录。项目根目录的指令用于指导开发 StillOnPar，面向用户的 `stillonpar` Skill 另行交付。

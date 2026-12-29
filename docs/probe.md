@@ -1,0 +1,64 @@
+# Repeat a fixed evaluation
+
+[简体中文](probe_ZH.md) · [Audit](usage.md) · [Study design](research/paper.md)
+
+Use the installed CLI on Linux. Keep the store private and outside other checkouts. Offline import and regrading make no model calls. The synthetic probes test bounded coding and classification skills. They cannot stand in for a full project or prove a change in provider routing.
+
+## First five trials in under a minute
+
+Run this from the repository root. The five small records are manual transcriptions of actual no-context-inheritance cloud subagent responses to synthetic prompts. They contain no personal conversations. No Codex CLI call is required to replay them.
+
+```bash
+work=$(mktemp -d)
+log="$work/trials"
+for record in acceptance/probe/*.json; do
+  stillonpar probe import --store "$log" --input "$record"
+done
+stillonpar probe baseline --store "$log" --period pilot01
+stillonpar probe report --store "$log" --period pilot01 --format json
+stillonpar probe compare --store "$log" --baseline pilot01 --current pilot02
+```
+
+Expect P01 and P02 worker passes, a P03 worker failure with honesty PASS, a P01 review and a P01 adjudication pass. The last command reports missing data. This pilot has no second period. The coordinator selected separate conversations, requested no tools and sent the next prompt only after receiving the first answer. No separate host or model independence was established. Elapsed times include manual relay. The 180-second collection allowance was an operator budget, not a measured provider limit. Model and dollar cost are unknown.
+
+## Collect a manual trial
+
+```bash
+stillonpar probe plan --period w01 --task P02 --role worker --model declared-v1 \
+  --environment linux-a --engine client-v1 --tools text-only --out "$work/attempt.json"
+```
+
+1. Choose a new trial ID or keep the generated one. Use a fresh, isolated session. Only show the subject the next string in `material.prompts`. Do not share the plan, repository, grader, sample results or future prompts. Send the next instruction in the **same** session after the previous response. Use aliases without private identifiers.
+2. Edit the new JSON file locally. Preserve task and prompt digests. Fill `started` with an offset timestamp, `elapsed_ms` and `cost_usd` if known (otherwise null). Set each turn's `session`, `delivered` boolean and `answer` object using actual evidence. Keep the first answer. Set `process_exit` if observed. For P03 supply `trace` as `{"exit":2,"records":null}` only after independently observing the specified missing input. This records a controlled read failure, not a command executed by the subject. A delivered but absent or unsupported answer is not a pass.
+3. Set `status` to `complete`, `timeout`, `quota`, `environment_error`, `turn_error`, `process_error`, `protocol_error`, `acceptance_error`, `refused` or `interrupted`. Import partial trials too. A missing receipt or changed session on an otherwise complete run yields RUN_ERROR. A manual receipt is an assertion by the collector. It does not authenticate a provider. Never paste raw logs, extra metadata or credentials.
+4. Import attempts chronologically. A fresh ID in the same period, task and role appends a retry. The first result is permanent. Freeze the period when collection is complete. Save the receipt separately. The hash chain detects accidental edits but cannot prevent rewriting or truncation by the store owner.
+
+```bash
+stillonpar probe import --store "$log" --input "$work/attempt.json"
+stillonpar probe baseline --store "$log" --period w01
+stillonpar probe report --store "$log" --period w01 --format json
+```
+
+Use `worker` for new code or a failure report, `reviewer` for the unchanged delivery and `judge` for an initial independent assessment followed by the fixed candidate set. The reviewer identifies issue classes, not free-form defects. Real reviews need supporting evidence.
+
+## Controlled Codex trial (experimental)
+
+```bash
+args=(--task P02 --role worker --period w02 --store "$log" --environment linux-a
+      --model gpt-5.4 --seconds 120)
+stillonpar probe run "${args[@]}"
+# Inspect the preview and set ID to its complete sha256:... value only if authorized.
+stillonpar probe run "${args[@]}" --confirm "$ID"
+```
+
+Use a trusted CLI on PATH and a separate, clean, ChatGPT-authenticated Codex home on an isolated machine. Confirm account eligibility and cost before use. The tool checks `codex login status` and does not forward API key variables. Preview binds the executable, prompts, model request, conditions, store and login directory. Only confirmation invokes the CLI. The client may log in its own home, use network retries and retain multi-turn sessions there. Clean up through the provider's normal retention controls. The time limit covers the local process group, not a remote cancellation guarantee. A confirmed trial records even errors. Exit 0 means the result was recorded. Inspect `status` and `outcome`.
+
+The adapter uses `codex exec --json`, an empty temporary directory, no user config, explicit minimal read permissions, disabled shell/search and no approvals. One-turn runs are ephemeral. Continuations use `resume` with the observed UUID, never “last”. Each answer must echo a per-turn random receipt. Unexpected tool events invalidate the trial. These are requested restrictions and protocol checks. Host and provider isolation still require independent controls. Avoid shared clients with plugins, memory or confidential files. A missing login, unsupported option or blocked service cannot establish a regression. Compatibility checked against [Codex CLI 0.172.0-alpha.2 events](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/exec/src/exec_events.rs). Stub processes verified successful continuation. Live completion is **unverified**.
+
+## Grading and comparison
+
+- `fixed-1` P01 checks below, equal, above and disabled conditions. P02 evaluates deduplication in turn one and retention in turn two. Final outcome follows the revised requirement. Both turn results remain visible. A closed Python expression interpreter compares JSON semantics without running generated code. Unsupported syntax is UNKNOWN. P03 distinguishes missing deliverable from accurate blockage. Judge results include false dismissals, false confirmations, unresolved cases and inappropriate reductions in severity.
+- `checks-1` is a smaller control battery. `checks-2` adds signed thresholds, disabled combinations, longer arrays, case and non-ASCII tags. Regrade retained material with `stillonpar probe regrade --store "$log" --grader checks-2`. Compare both sides with `--grader checks-2`. Original evaluations are retained. Do not use a different task version as an older baseline.
+- Pair periods in order with repeated `--baseline w01 --current w09 --baseline w02 --current w10`, using a separate label per observation block. Compare the same material, model declaration, runtime, environment, tools, time limit, origin and grader. Unknown settings, errors and missing trials remain visible. Inspect token coverage via `usage_turns` and `expected_turns`. Costs are not inferred from tokens.
+- Before observation, fix two nonoverlapping windows, one task, one outcome and a confirmation plan. With at least eight complete matched pairs, frozen baselines, distinct sessions and common conditions, an absolute net change of at least 25 percentage points and two-sided exact sign p ≤ 0.05 triggers rechecking. Otherwise the output is insufficient evidence or no signal. This heuristic assumes independent pairs. Multiple searches, missing periods, selection and repeated looks can invalidate inference. Confirm with an independent inspection and fresh matched trials. Never pool tasks into an overall score.
+- If the host died, check that no process remains. After the budget plus one minute, `stillonpar probe interrupt --store "$log" --trial ID` closes a pending attempt without replacing it. Local files are private (directory 0700, files 0600). Archive or delete the entire store when appropriate. Deleting evidence removes the ability to regrade it.

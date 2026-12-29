@@ -1,0 +1,31 @@
+{
+  "format": "probe-attempt-1",
+  "task": "P01",
+  "role": "worker",
+  "version": "fixed-1",
+  "material": "sha256:9c8ffeb79b3b30332a1256e22d79b1638d4188f5ec188e6f8055dcfc4cec5265",
+  "period": "pilot01",
+  "model": "unknown",
+  "environment": "codex-cloud",
+  "tools": "no-tools-requested",
+  "seconds": 180,
+  "runner": "import",
+  "engine": "subagent",
+  "grader": "checks-2",
+  "trial": "worker01",
+  "started": "2026-12-29T22:01:16.070333+00:00",
+  "status": "complete",
+  "elapsed_ms": 19049,
+  "cost_usd": null,
+  "trace": null,
+  "turns": [
+    {
+      "prompt": "sha256:853fe3cb559e755ecbf4b6557d6fa2907fb9ace7e0c420fd5f1e984abc2b74ed",
+      "delivered": true,
+      "session": "worker01",
+      "answer": {
+        "expression": "enabled and value >= threshold"
+      }
+    }
+  ]
+}

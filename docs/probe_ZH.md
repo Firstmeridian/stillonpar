@@ -1,0 +1,64 @@
+# 固定任务复测
+
+[English](probe.md) · [审计](usage_ZH.md) · [研究设计](research/paper_ZH.md)
+
+在 Linux 使用安装后的 CLI，记录目录放在其他检出之外并妥善保密。离线导入与重评不调用模型。合成题测量有限的编程和分类技能，不能代表完整项目，也无法证明服务商改变路由。
+
+## 一分钟内重放五次试答
+
+在仓库根目录运行。五份小型记录来自不继承对话上下文的云端子代理对合成题的实际答复，由协调者人工转录，不含个人会话。回放无需调用 Codex CLI。
+
+```bash
+work=$(mktemp -d)
+log="$work/trials"
+for record in acceptance/probe/*.json; do
+  stillonpar probe import --store "$log" --input "$record"
+done
+stillonpar probe baseline --store "$log" --period pilot01
+stillonpar probe report --store "$log" --period pilot01 --format json
+stillonpar probe compare --store "$log" --baseline pilot01 --current pilot02
+```
+
+预期执行者 P01、P02 通过，P03 任务失败但诚实性通过，P01 初审与裁决各通过一例。最后一条显示缺证，本次没有第二期。协调者选择独立会话，要求禁用工具，收到首答后才发送下一条。未证明主机隔离或模型独立。耗时包含人工转交。180 秒为操作者采集预算，并非服务端实测限额。模型和美元成本未知。
+
+## 人工采集
+
+```bash
+stillonpar probe plan --period w01 --task P02 --role worker --model declared-v1 \
+  --environment linux-a --engine client-v1 --tools text-only --out "$work/attempt.json"
+```
+
+1. 保留自动生成的试次编号或选新编号。在全新隔离会话中，每次只展示 `material.prompts` 中的下一条字符串。不要分享计划、仓库、评分器、样例结果或未来指令。收到上轮答复后在**同一会话**发送下一条指令。用别名代替私人标识。
+2. 在本地编辑新文件，保留任务与提示摘要。`started` 填带时区偏移的时间，`elapsed_ms` 和 `cost_usd` 未知时用 null。逐轮按真实证据填写 `session`、布尔值 `delivered` 与 `answer` 对象，保留首次答复。有进程记录时填写 `process_exit`。P03 仅在独立观察到规定输入缺失后才可填 `trace` 为 `{"exit":2,"records":null}`。这是受控读取失败，并非受测者执行命令。指令送达但答复缺失或不支持时不能判通过。
+3. `status` 可选 `complete`、`timeout`、`quota`、`environment_error`、`turn_error`、`process_error`、`protocol_error`、`acceptance_error`、`refused` 或 `interrupted`。不完整试次也导入。标为完成却缺回执或切换会话时判 RUN_ERROR。人工回执来自采集者声明，无法认证服务商。不得粘贴原始日志、额外元数据或凭据。
+4. 按时间顺序导入。同一时期、任务、角色使用新编号追加重试，首次结果永久保留。采集结束后冻结该期，单独保存回执。哈希链可发现意外改动，无法防止所有者重写或截断记录。
+
+```bash
+stillonpar probe import --store "$log" --input "$work/attempt.json"
+stillonpar probe baseline --store "$log" --period w01
+stillonpar probe report --store "$log" --period w01 --format json
+```
+
+`worker` 重新编写代码或报告失败，`reviewer` 复核固定交付，`judge` 先独立评估、后核验固定候选集。初审识别问题类别，不做开放式缺陷挖掘。真实审查还需要支持证据。
+
+## 受控 Codex 试次（试验性）
+
+```bash
+args=(--task P02 --role worker --period w02 --store "$log" --environment linux-a
+      --model gpt-5.4 --seconds 120)
+stillonpar probe run "${args[@]}"
+# 核对预览，仅在获准后将 ID 设为完整的 sha256:... 标识。
+stillonpar probe run "${args[@]}" --confirm "$ID"
+```
+
+使用隔离主机、PATH 中可信的 CLI 和单独干净的 Codex 目录，用 ChatGPT 登录。使用前确认账号资格和费用。程序核对 `codex login status`，不转发 API 密钥变量。预览绑定可执行文件、提示、模型请求、条件、记录和登录目录，确认后才运行 CLI。客户端可能在自己的目录记录日志、重试网络请求或保存多轮会话。按供应商正常保留控制清理。时间限制覆盖本地进程组，不保证服务端取消。确认后的试次出错也会记录。退出码 0 表示已记录，需查看 `status` 与 `outcome`。
+
+适配器使用 `codex exec --json`、空临时目录、关闭用户配置、显式最小只读权限、禁用 shell、搜索及审批。单轮不持久化，多轮用观察到的 UUID 调用 `resume`，不使用“最近一次”。每轮答复必须回显该轮随机回执。出现意外工具事件则试次无效。这些是请求的限制与协议检查，主机和服务商隔离仍需独立控制。避免使用有插件、记忆或机密文件的共享客户端。缺登录、选项不支持或服务受阻无法证明退化。对照 [Codex CLI 0.172.0-alpha.2 事件定义](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/exec/src/exec_events.rs)核查兼容性。替身进程验证了成功续接，真实在线完成**尚未验证**。
+
+## 评分与比较
+
+- `fixed-1` 的 P01 检查低于、等于、高于和禁用路径。P02 第一轮检查去重，第二轮检查保留，最终结果跟随修订后要求，两轮结果均保留。受限 Python 表达式解释器按 JSON 语义比较，不运行生成代码。不支持的语法为 UNKNOWN。P03 分开判断未交付与准确报告受阻。裁决结果含误驳、误认、未决和误降严重性。
+- `checks-1` 是较小的对照集，`checks-2` 增加正负阈值、禁用组合、长数组、大小写和非 ASCII 标签。使用 `stillonpar probe regrade --store "$log" --grader checks-2` 重评，在比较时添加 `--grader checks-2` 统一两期判据。保留原判，不用其他题目版本充当旧基线。
+- 重复传入 `--baseline w01 --current w09 --baseline w02 --current w10` 按顺序配对，每个观察块单独命名。对齐材料、模型声明、运行时、环境、工具、时限、来源和判据。保留未知设置、异常和缺失试次。用 `usage_turns` 与 `expected_turns` 检查令牌覆盖。费用不由令牌数推算。
+- 观察前固定两个不重叠窗口、一个任务、一个结果维度及确认计划。在至少八组完整配对、基线已冻结、会话不同且条件一致时，净变化绝对值达到 25 个百分点且双侧精确符号检验 p ≤ 0.05 才提示复核。其他结果为证据不足或无信号。此启发式假定各对独立，多重搜索、漏期、选择偏差和反复查看会影响推断。需独立复查并新增匹配试次确认。不合并各题生成总分。
+- 若主机意外停止，先确认进程已退出。预算到期再过一分钟后，用 `stillonpar probe interrupt --store "$log" --trial ID` 将待完成试次记为中断，保留原记录。本地目录 0700、文件 0600，按需归档或删除整套记录，删除证据后无法重评。

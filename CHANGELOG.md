@@ -29,3 +29,7 @@ Review explicit deliveries against approved clauses and version-bound observatio
 ### S00 · Independent acceptance
 
 Exclude unavailable responses, late evidence, lossy numbers and ambiguous snapshot states. See the [replay record](docs/records.md).
+
+### T05 · Fixed trials
+
+[Probe](docs/probe.md) imports and regrades worker, reviewer and judge attempts. Freeze a baseline and compare matched periods. The opt-in Codex adapter remains experimental.

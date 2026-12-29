@@ -50,7 +50,7 @@ See [actual terminal output](acceptance/example.txt). Append `--format json` to 
 
 The first four milestones support offline, explicitly prepared evidence. The [usage guide](docs/usage.md) explains the saved page format, human-approved rules, version mapping, and supported checks. A missing observation cannot prove a defect. A correct example cannot establish overall reliability.
 
-Repeated fixed tasks and independent reviewer calibration are [planned](docs/implementation/plan.md). This build does not estimate an agent-wide regression rate or identify a backend model.
+Use [fixed probes](docs/probe.md) to replay the five synthetic task responses and compare matched trials. The Codex CLI adapter is experimental. No service-wide estimate or backend identification is provided.
 
 ## Contributing
 

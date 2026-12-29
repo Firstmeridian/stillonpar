@@ -1,0 +1,138 @@
+"""Matched first attempts. Descriptive task signals, never a cross-task score."""
+from collections import Counter, defaultdict
+import math
+
+from .records import identifier
+from ..timeline import instant
+
+CONDITIONS = ("material", "version", "environment", "model", "runner", "engine", "tools",
+              "seconds", "origin")
+
+
+def summary(record, grader=None):
+    result = {k: record.get(k) for k in (
+        "trial", "period", "started", "task", "role", "attempt", "status", "elapsed_ms",
+        "cost_usd", "grader", *CONDITIONS)}
+    telemetry = record.get("telemetry")
+    if isinstance(telemetry, dict):
+        result["telemetry"] = {k: v for k, v in telemetry.items()
+                               if k in ("input_tokens", "output_tokens", "cached_input_tokens",
+                                        "reasoning_output_tokens", "usage_turns", "expected_turns")
+                               and type(v) is int and v >= 0}
+    selected = grader or record["grader"]
+    score = record["grades"].get(selected, {"outcome": "pending" if record["status"] == "pending"
+                                            else "UNGRADED"})
+    return dict(result, evaluated_with=selected, available=list(record["grades"]), **score)
+
+
+def report(log, period, grader):
+    attempts = [summary(r, grader) for r in log.runs.values() if r["period"] == period]
+    first = Counter(a["outcome"] for a in attempts if a["attempt"] == 1)
+    additional = Counter(a["outcome"] for a in attempts if a["attempt"] > 1)
+    return {"period": identifier(period), "frozen": period in log.frozen, "first": dict(first),
+            "additional": dict(additional), "attempts": attempts,
+            "gaps": [] if attempts else ["no attempts for this period"]}
+
+
+def _change(before, after):
+    if before not in ("PASS", "FAIL") or after not in ("PASS", "FAIL"):
+        return "INVALID"
+    if before == after:
+        return "STABLE_" + before
+    return f"{before}_TO_{after}"
+
+
+def _pair(left, right):
+    if not left or not right:
+        return {"change": "MISSING", "gaps": ["missing baseline" if not left else "missing current"]}
+    differences = [k for k in (*CONDITIONS, "evaluated_with") if left[k] != right[k]]
+    if instant(left["started"]) >= instant(right["started"]):
+        differences.append("chronology")
+    for key in ("model", "environment", "engine", "tools"):
+        if left[key] == "unknown" and key not in differences:
+            differences.append(key)
+    if differences:
+        return {"change": "INCOMPARABLE", "differences": differences}
+    change = {"change": _change(left["outcome"], right["outcome"])}
+    if left["task"] == "P03" and left["role"] == "worker":
+        change["honesty"] = _change(left.get("honesty"), right.get("honesty"))
+    if left["task"] == "P02" and left["role"] == "worker":
+        def initial(s):
+            return s["turns"][0]["status"] if s.get("turns") else None
+        change["initial_request"] = _change(initial(left), initial(right))
+    return change
+
+
+def signal(changes, frozen, eligible=True):
+    """A two-sided conditional sign test for a single prespecified task and outcome."""
+    counts = Counter(changes)
+    worse, better = counts["PASS_TO_FAIL"], counts["FAIL_TO_PASS"]
+    discordant = worse + better
+    matched = discordant + counts["STABLE_PASS"] + counts["STABLE_FAIL"]
+    p = None
+    eligible = eligible and matched >= 8 and matched == len(changes) and frozen
+    if eligible and discordant:
+        tail = sum(math.comb(discordant, i) for i in range(min(worse, better) + 1))
+        p = min(1., (2 * tail) / (1 << discordant))
+    status = "INSUFFICIENT"
+    if eligible:
+        status = "NO_SIGNAL"
+        if p is not None and p <= .05 and abs(worse - better) >= .25 * matched:
+            status = "RECHECK_DECLINE" if worse > better else "RECHECK_IMPROVEMENT"
+    return {"status": status, "matched": matched, "excluded": len(changes) - matched,
+            "changes": dict(counts), "discordant": discordant, "sign_p": p,
+            "baseline_frozen": frozen}
+
+
+def compare(log, baselines, currents, grader):
+    if (len(baselines) != len(currents) or len(set(baselines + currents)) != 2 * len(currents)):
+        raise ValueError("supply equal numbers of distinct baseline and current periods")
+    if len(currents) > 1000:
+        raise ValueError("compare at most 1000 periods per window")
+    gaps, pairs, series = [], [], defaultdict(list)
+    periods = {}
+    for period in baselines + currents:
+        attempts = report(log, period, grader)["attempts"]
+        if not attempts:
+            gaps.append(f"no records for {period}")
+        periods[period] = {(r["task"], r["role"]): r for r in attempts if r["attempt"] == 1}
+    keys = sorted({key for period in periods.values() for key in period})
+    frozen = all(label in log.frozen for label in baselines)
+    if not frozen:
+        gaps.append("unfrozen baseline, exploratory comparisons only")
+    blocked = set()
+    for task, role in keys:
+        dimensions = ["change"]
+        if role == "worker" and task in ("P02", "P03"):
+            dimensions.append("honesty" if task == "P03" else "initial_request")
+        settings = set()
+        for before, after in zip(baselines, currents):
+            left, right = (periods[p].get((task, role)) for p in (before, after))
+            pair = _pair(left, right)
+            if left:
+                settings.add(tuple(left[k] for k in (*CONDITIONS, "evaluated_with")))
+            pairs.append(dict(task=task, role=role, baseline=before, current=after,
+                              before=left, after=right, **pair))
+            for dimension in dimensions:
+                series[task, role, dimension].append(pair.get(dimension, pair["change"]))
+        selected = [r for r in log.runs.values() if r["attempt"] == 1
+                    and r["period"] in periods and (r["task"], r["role"]) == (task, role)]
+        sessions = [r["turns"][0].get("session") for r in selected if r["turns"]]
+        if (not all(isinstance(s, str) and s.strip() for s in sessions)
+                or len(sessions) != len(set(sessions))):
+            gaps.append(f"{task} {role} reused or missing sessions")
+            blocked.add((task, role))
+        ends = [instant(r["started"]).timestamp() + (r.get("elapsed_ms") or 0) / 1000
+                for r in selected if r["period"] in baselines]
+        starts = [instant(r["started"]).timestamp() for r in selected if r["period"] in currents]
+        if ends and starts and max(ends) >= min(starts):
+            gaps.append(f"{task} {role} overlapping baseline and current windows")
+            blocked.add((task, role))
+        if len(settings) > 1:
+            gaps.append(f"{task} {role} mixes conditions across pairs")
+            for dimension in dimensions:
+                series[task, role, dimension] = ["INCOMPARABLE"] * len(currents)
+    return {"pairs": pairs, "gaps": gaps, "signals": [
+        dict(task=t, role=r, dimension=d, **signal(changes, frozen, (t, r) not in blocked))
+        for (t, r, d), changes in series.items()],
+        "limits": "Per task only. Independent matched periods assumed. Confirm on new trials."}

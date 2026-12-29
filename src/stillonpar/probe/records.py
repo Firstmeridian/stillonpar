@@ -1,0 +1,220 @@
+"""Append-only, private local trial events. Checksums detect edits, not authorship."""
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import fcntl
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import tempfile
+from uuid import uuid4
+
+from .tasks import CURRENT, GRADERS, brief, grade
+from ..evaluate import loads
+from ..timeline import instant
+
+FORMAT = "probe-attempt-1"
+STATES = ("complete", "timeout", "quota", "environment_error", "acceptance_error",
+          "turn_error", "process_error", "protocol_error", "refused", "interrupted")
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
+
+
+def digest(value):
+    return "sha256:" + hashlib.sha256(canonical(value)).hexdigest()
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def identifier(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,95}", value):
+        raise ValueError("use short identifiers with letters, digits, dot, underscore, colon or dash")
+    return value
+
+
+def private_file(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent) as temp:
+        temp.write(canonical(data) + b"\n")
+        temp.flush()
+        os.fsync(temp.fileno())
+        os.link(temp.name, path)
+
+
+def template(task, role, period, model, environment, seconds, runner, engine, tools):
+    material = brief(task, role)
+    return {"format": FORMAT, "task": task, "role": role, "version": material["version"],
+            "material": digest(material), "period": identifier(period), "model": model,
+            "environment": environment, "tools": tools, "seconds": seconds, "runner": runner,
+            "engine": engine, "grader": CURRENT, "trial": uuid4().hex, "started": None,
+            "status": "unrecorded", "elapsed_ms": None, "cost_usd": None, "trace": None,
+            "turns": [{"prompt": digest(p), "delivered": False, "session": None, "answer": None}
+                      for p in material["prompts"]]}
+
+
+def validate(record):
+    if not isinstance(record, dict) or record.get("format") != FORMAT:
+        raise ValueError("expected probe-attempt-1")
+    task, role = record.get("task"), record.get("role")
+    material = brief(task, role)
+    if (record.get("version") != material["version"]
+            or record.get("material") != digest(material)):
+        raise ValueError("task version or material mismatch")
+    if record.get("grader") not in GRADERS or record.get("status") not in STATES:
+        raise ValueError("unknown grader or trial status")
+    for key in ("period", "trial", "runner", "engine", "tools", "environment", "model"):
+        identifier(record.get(key))
+    instant(record.get("started"))
+    seconds = record.get("seconds")
+    if type(seconds) is not int or not 1 <= seconds <= 1800:
+        raise ValueError("seconds must be in 1..1800")
+    elapsed, cost = record.get("elapsed_ms"), record.get("cost_usd")
+    if elapsed is not None and (type(elapsed) is not int or elapsed < 0):
+        raise ValueError("invalid elapsed milliseconds")
+    if cost is not None and (type(cost) not in (float, int) or not 0 <= cost < 1e12
+                             or not math.isfinite(cost)):
+        raise ValueError("invalid cost")
+    turns = record.get("turns")
+    if not isinstance(turns, list) or not all(isinstance(t, dict) for t in turns):
+        raise ValueError("expected a turn list")
+    if len(canonical(record)) > 1024 * 1024:
+        raise ValueError("attempt exceeds 1 MiB")
+
+
+def assess(record, grader):
+    if record["status"] != "complete":
+        return {"outcome": record["status"]}
+    prompts = brief(record["task"], record["role"])["prompts"]
+    turns = record["turns"]
+    if len(prompts) != len(turns):
+        return {"outcome": "RUN_ERROR", "gap": "instruction count mismatch"}
+    for turn, prompt in zip(turns, prompts):
+        session = turn.get("session")
+        if ("process_exit" in turn and (type(turn["process_exit"]) is not int
+                                        or turn["process_exit"] != 0)):
+            return {"outcome": "RUN_ERROR", "gap": "turn process did not complete successfully"}
+        if (not isinstance(session, str) or not session.strip() or session != turns[0].get("session")
+                or turn.get("delivered") is not True or turn.get("prompt") != digest(prompt)):
+            return {"outcome": "RUN_ERROR", "gap": "missing or inconsistent delivery receipt"}
+    if record.get("elapsed_ms") is not None and record["elapsed_ms"] > record["seconds"] * 1000:
+        return {"outcome": "RUN_ERROR", "gap": "trial exceeded its budget"}
+    return grade(record["task"], record["role"], [t.get("answer") for t in turns],
+                 record.get("trace"), grader)
+
+
+class Log:
+    def __init__(self, root):
+        self.root = root
+        self.previous = None
+        self.size = 0
+        self.runs = {}
+        self.receipts = {}
+        self.frozen = self.receipts.keys()
+        names = sorted(p.name for p in root.iterdir())
+        for name in names:
+            path = root / name
+            if name != self.filename() or path.is_symlink() or not path.is_file():
+                raise ValueError("unexpected file or missing event in trial store")
+            envelope = loads(path.read_text(encoding="ascii"))
+            if (not isinstance(envelope, dict) or envelope.get("previous") != self.previous
+                    or envelope.get("digest") != digest([self.previous, envelope.get("event")])):
+                raise ValueError("trial log integrity check failed")
+            self.apply(envelope["event"])
+            self.previous = envelope["digest"]
+            self.size += 1
+
+    def filename(self):
+        return f"{self.size + 1:08d}.json"
+
+    def append(self, event):
+        self.apply(event)
+        checksum = digest([self.previous, event])
+        private_file(self.root / self.filename(), {"previous": self.previous, "event": event,
+                                                   "digest": checksum})
+        self.previous = checksum
+        self.size += 1
+
+    def apply(self, event):
+        kind = event["kind"]
+        if kind == "baseline":
+            period = identifier(event["period"])
+            runs = [r for r in self.runs.values() if r["period"] == period]
+            if not runs or any(r["status"] == "pending" for r in runs):
+                raise ValueError("no complete period to freeze")
+            self.receipts[period] = digest([self.previous, event])
+            return
+        trial = identifier(event["trial"])
+        if kind in ("start", "import"):
+            record = event["record"]
+            validate(record)
+            if trial != record["trial"] or trial in self.runs:
+                raise ValueError("duplicate or inconsistent trial ID")
+            if record["period"] in self.frozen:
+                raise ValueError("baseline is frozen, select another period")
+            earlier = [r for r in self.runs.values()
+                       if all(r[k] == record[k] for k in ("period", "role", "task"))]
+            if earlier and instant(record["started"]) < instant(earlier[-1]["started"]):
+                raise ValueError("import attempts in time order")
+            self.runs[trial] = dict(record, attempt=len(earlier) + 1,
+                                    origin="manual" if kind == "import" else "controlled",
+                                    grades={})
+            if kind == "start":
+                self.runs[trial]["status"] = "pending"
+            else:
+                self.runs[trial]["grades"][record["grader"]] = event["grade"]
+            return
+        run = self.runs[trial]
+        if kind == "finish" and run["status"] == "pending":
+            run.update(event["result"])
+            validate(run)
+            run["grades"][run["grader"]] = event["grade"]
+        elif kind == "regrade" and event["grader"] not in run["grades"]:
+            run["grades"][event["grader"]] = event["grade"]
+        else:
+            raise ValueError("invalid or repeated trial transition")
+
+    def record(self, record, *, start=False):
+        validate(record)
+        event = {"kind": "start" if start else "import", "trial": record["trial"],
+                 "at": now(), "record": record}
+        if not start:
+            event["grade"] = assess(record, record["grader"])
+        self.append(event)
+        return self.runs[record["trial"]]
+
+    def finish(self, trial, result):
+        run = self.runs[trial]
+        evaluation = assess({**run, **result}, run["grader"])
+        self.append(dict(kind="finish", trial=trial, at=now(), result=result, grade=evaluation))
+        return self.runs[trial]
+
+    def regrade(self, grader):
+        count = 0
+        for trial, record in self.runs.items():
+            if grader in record["grades"] or record["status"] == "pending":
+                continue
+            self.append(dict(kind="regrade", trial=trial, at=now(), grader=grader,
+                             grade=assess(record, grader)))
+            count += 1
+        return count
+
+
+@contextmanager
+def ledger(directory, *, create=False):
+    root = Path(directory)
+    if create:
+        root.mkdir(mode=0o700, exist_ok=True)
+    fd = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
+    try:
+        info = os.fstat(fd)
+        if info.st_mode & 0o077 or info.st_uid != os.getuid():
+            raise ValueError("use an owned private directory (mode 0700)")
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield Log(root)
+    finally:
+        os.close(fd)

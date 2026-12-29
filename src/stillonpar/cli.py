@@ -24,7 +24,7 @@ def history_options(command, *, required):
 
 
 def parser():
-    root = argparse.ArgumentParser(prog="stillonpar", description="Audit a local delivery offline.")
+    root = argparse.ArgumentParser(prog="stillonpar", description="Audit deliveries and repeat fixed evaluations.")
     sub = root.add_subparsers(dest="command", required=True)
     audit = sub.add_parser("audit", help="Compare delivered and current observations.")
     audit.add_argument("--input", type=Path, required=True, help="Explicit JSON evidence file")
@@ -50,10 +50,14 @@ def parser():
     snap.add_argument("--out", type=Path, help="New file outside the target repository")
     snap.add_argument("--confirm", help="ID printed by preview")
     output_format(snap)
+    from . import probe
+    probe.register(sub)
     return root
 
 
 def run(args):
+    if hasattr(args, "handler"):
+        return args.handler(args)
     if args.command == "history":
         return timeline(args), render_timeline
     if args.command == "snapshot":

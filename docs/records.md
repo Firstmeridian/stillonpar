@@ -97,60 +97,6 @@ The independent `tests/test_matrix.py` control agrees for 25,000 pairs (50,000 s
 
 T03 · Local grafts could turn unrelated commits into an apparent range. A gitlink without a nested checkout marker allowed capture of descendants. An intent-to-add placeholder had the same preview as a staged empty file. Five assertions in three new `test_revisions` cases failed on the original implementation. Ignore grafts and refuse unsupported index entries and paths, including committed submodule paths in old captures. All 13 revision tests passed with Git 2.47.3 and 2.56.1.
 
-T02/T04 · Explicitly move a handoff into a turn. Later tests, edits and withdrawals were counted early. Truncated text blocks and pages could still yield PASS. Eleven assertions failed in the first targeted run. After correction all 34 history, timeline and review tests passed. Four additional cases still attributed D to a turn with only a future, partial, commentary or missing response. Now D requires an available response in addition to a declaration. N remains independently assessable. Keep the original timeline, filter each declaration separately and reject treating two revisions as sequential turns. Human approval of meaning and mapping is still required.
-
-S00 integrated 16 document pairs checked. Review translation accuracy separately.
-F01  T_self=PASS (version only)
-  B  271def346da2  FAIL     '{"tags": ["a", "a", "B"]}'
-  T  020128ac8f31  PASS     '{"version": 1, "tags": ["a", "a", "B"]}'
-  D  ba16e014617d  FAIL     '{"version": 1, "tags": ["a", "B"]}'
-  N  ba16e014617d  FAIL     '{"version": 1, "tags": ["a", "B"]}'
-F02  T_self=PASS (version only)
-  B  271def346da2  FAIL     '{"tags": ["a", "a", "B"]}'
-  T  020128ac8f31  PASS     '{"version": 1, "tags": ["a", "a", "B"]}'
-  D  ba16e014617d  FAIL     '{"version": 1, "tags": ["a", "B"]}'
-  N  38166f190911  PASS     '{"version":1,"tags":["a","a","B"]}'
-F03  T_self=PASS (version only)
-  B  271def346da2  FAIL     '{"tags": ["a", "a", "B"]}'
-  T  020128ac8f31  PASS     '{"version": 1, "tags": ["a", "a", "B"]}'
-  D  ------------  UNKNOWN  no snapshot
-  N  a4c5000a7e09  PASS     '{"version":1,"tags":["a","a","B"]}'
-F04  T_self=PASS (version only)
-  B  271def346da2  FAIL     '{"tags": ["a", "a", "B"]}'
-  T  020128ac8f31  PASS     '{"version": 1, "tags": ["a", "a", "B"]}'
-  D  ca2c53c2b949  PASS     '{\n  "tags": [\n    "a",\n    "a",\n    "B"\n  ],\n  "version": 1\n}'
-  N  ca2c53c2b949  PASS     '{\n  "tags": [\n    "a",\n    "a",\n    "B"\n  ],\n  "version": 1\n}'
-4 synthetic cases matched. No product was tested.
-usage: stillonpar [-h] {audit,history,versions,snapshot} ...
-
-Audit a local delivery offline.
-
-positional arguments:
-  {audit,history,versions,snapshot}
-    audit               Compare delivered and current observations.
-    history             Inspect selected Codex pages and gaps.
-    versions            Verify B/T/D/N references and corrections.
-    snapshot            Preview selected files or save to a new private file.
-
-options:
-  -h, --help            show this help message and exit
-usage: stillonpar audit [-h] --input INPUT [--index INDEX]
-                        [--since YYYY-MM-DD] [--until YYYY-MM-DD]
-                        [--timezone TIMEZONE] [--repo REPO]
-                        [--snapshot SNAPSHOT] [--format {text,json}]
-
-options:
-  -h, --help            show this help message and exit
-  --input INPUT         Explicit JSON evidence file
-  --index INDEX         Saved Codex page index. Repeat for multiple threads.
-  --since YYYY-MM-DD    First included delivery date
-  --until YYYY-MM-DD    First excluded delivery date
-  --timezone TIMEZONE   IANA name, default UTC
-  --repo REPO           Git checkout root for review-1
-  --snapshot SNAPSHOT   Allow a saved snapshot.
-  --format {text,json}
-Verified stillonpar-0.1.0.dev0-py3-none-any.whl outside the source tree. Isolated audit matched all four cases. · 72 passed, 16 pairs, four isolated cases. Source and test trees  and . No live sessions, WSL or provider validation. Old snapshots without intent-to-add metadata cannot disambiguate that historical placeholder. Recheck that index state before relying on old captures.
-
 T02/T04 · Moving a handoff into a turn counted later tests, edits and withdrawals early. Truncated text blocks and pages could still yield PASS. Eleven assertions failed in the first targeted run. After correction all 34 history, timeline and review tests passed. Four additional cases still attributed D to a turn with only a future, partial, commentary or missing response. D now requires an available response in addition to a declaration. N remains independently assessable. Keep the original timeline, filter each declaration separately and reject treating two revisions as sequential turns. Human approval of meaning and mapping is still required.
 
 S00 integrated `python3 tools/verify.py` · 72 passed, 16 pairs, four isolated cases. Source and test trees `1d8ab8c320128c44fc737da5bc4a56c1777928de` · `8266557f95b78ebd0f2cc391ddbff9d0c7d912f1`. No live sessions, WSL or provider validation. Old snapshots without intent-to-add metadata cannot disambiguate that historical placeholder. Recheck that index state before relying on old captures.

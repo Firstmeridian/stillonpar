@@ -2,7 +2,7 @@
 
 [简体中文](first-task_ZH.md) · [Plan](plan.md) · [WSL setup](wsl.md) · [Local goal](goal.md)
 
-**Pending implementation.** The acceptance inputs are ready. T01 is the first of four milestones in one local Codex CLI `/goal` on Ubuntu under WSL. After verifying T01 and recording the evidence, continue directly to T02.
+**Verified offline.** The original task and criteria follow.
 
 ## What the user needs
 

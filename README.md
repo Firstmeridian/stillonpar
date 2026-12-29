@@ -8,7 +8,12 @@ StillOnPar is a tool for continuous evaluation and retrospective auditing of AI 
 
 **Development status · 2026-12-30**
 
-The acceptance examples run offline. The product CLI is still in development. The first milestone that connects session evidence, Git history and a review queue is T04. Codex is the first target.
+T01 generates offline reports from annotated evidence. Codex is the first target. Unreleased.
+
+```sh
+python3 -m pip install .
+stillonpar audit --input acceptance/synthetic/evidence.json
+```
 
 ## Which work should you revisit?
 

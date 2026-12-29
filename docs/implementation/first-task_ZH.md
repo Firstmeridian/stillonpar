@@ -2,7 +2,7 @@
 
 [English](first-task.md) · [开发计划](plan_ZH.md) · [WSL 准备](wsl_ZH.md) · [本地目标](goal_ZH.md)
 
-**待实施。** 验收输入已准备。使用 WSL Ubuntu 中的本地 Codex CLI，在同一个 `/goal` 内依次完成四个里程碑。T01 是第一道验收关。验证通过并记录证据后直接进入 T02。
+**已通过离线验收。** 下文保留初始任务与验收条件。
 
 ## 用户要得到什么
 

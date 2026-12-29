@@ -8,7 +8,12 @@ StillOnPar 是一款用于持续评估和回溯审计 AI 编程智能体的工�
 
 **开发进度 · 2026-12-30**
 
-离线验收样例已可运行，产品 CLI 尚待实现。T04 将首次把会话证据、Git 历史与复核清单串起来。首个支持对象是 Codex。
+T01 已能从明确标注的证据生成离线报告。首个支持对象是 Codex。尚未发布。
+
+```sh
+python3 -m pip install .
+stillonpar audit --input acceptance/synthetic/evidence.json
+```
 
 ## 哪些工作需要回头检查？
 

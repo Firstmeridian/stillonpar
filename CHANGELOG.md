@@ -10,4 +10,6 @@
 - Prepared four synthetic Git examples and a verifier for the example data.
 - Paired the English and Simplified Chinese documentation. Added WSL setup and one Codex goal with four separate acceptance checks.
 
-No product milestone or release has been verified yet.
+### T01 · 2026-12-30
+
+Compare D and N independently from supplied JSON evidence.

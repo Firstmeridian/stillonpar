@@ -4,7 +4,7 @@
 
 ## Handoff · 2026-12-30
 
-**Start with T01.** The development plan, bilingual documentation and synthetic acceptance data are ready. No product task has been implemented or verified. There is no product release.
+See the table and evidence below for each milestone. No release has been published.
 
 The public repository `Firstmeridian/stillonpar` started on `main` with only the Apache-2.0 `LICENSE` in commit `dbcd804`. This identifies the initial repository state. Check the current working tree before editing.
 
@@ -12,7 +12,7 @@ The public repository `Firstmeridian/stillonpar` started on `main` with only the
 |---|---|---|
 | Name and scope | Accepted | Follow [ADR-0001](decisions/0001-name.md). |
 | Acceptance data | Checked | Use the [four synthetic Git cases](../acceptance/README.md) as product test inputs. |
-| T01 · Offline audit | Pending | Give the installed CLI only [evidence.json](../acceptance/synthetic/evidence.json) and test all [T01 variants](implementation/first-task.md). |
+| T01 · Offline audit | Verified offline | Compare D and N independently from supplied JSON evidence. |
 | T02 · Codex import | Pending | After T01 passes, verify event order, gaps and duplicate handling in synthetic exports. |
 | T03 · Git reconstruction | Pending | After T02 passes, verify version mappings, missing deliveries and read-only access to sources. |
 | T04 · Historical review | Pending | After T03 passes, exercise the full report on repositories in two programming languages and rerun all offline checks. |
@@ -56,3 +56,11 @@ Keep the English and Chinese logs aligned. Preserve the first failing result and
 - **Handoff** — Include date, task, scope, code and check versions, commands actually run, observations, untested items and the next step.
 - **Defect** — Record reproduction conditions, expected and actual behavior, impact, response and regression evidence. List unconfirmed suspicions as risks.
 - **Decision** — Give the context, options, choice, consequences and conditions for reconsideration. Update the [evidence conventions](evidence.md) when terminology changes.
+
+## Offline acceptance log
+
+### T01 · 2026-12-30
+
+The first four CLI tests failed because the product had no entry point. An empty active set also lacked a gap reason. Added the installed command, strict checks and explicit unknowns. All 13 tests passed in a new environment. An isolated run without external commands matched all four pairs of verdicts. No real sessions or provider calls. Next, exercise the page importer.
+
+`python3 tools/verify.py` · `src` `67274f07b4ab025ae24fab4f54191a73881538df` · `tests` `898569d52549d00f320afb137b309318e17c7e4f`

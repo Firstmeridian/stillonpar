@@ -32,7 +32,14 @@ def verify(tmp):
         "--no-deps", "--no-index", "-q", source)
     wheel, = tmp.glob("*.whl")
     with zipfile.ZipFile(wheel) as archive:
+        assets = {"stillonpar/skill/SKILL.md", "stillonpar/skill/SKILL_ZH.md"}
+        if not assets <= set(archive.namelist()):
+            raise RuntimeError("Missing bilingual Skill")
         for name in archive.namelist():
+            if name in assets:
+                if archive.read(name) != (ROOT / "src" / name).read_bytes():
+                    raise RuntimeError("Packaged Skill does not match the source")
+                continue
             if name.split("/")[0].endswith(".dist-info"):
                 continue
             if not name.startswith("stillonpar/") or not name.endswith(".py"):
@@ -46,7 +53,9 @@ def verify(tmp):
     python = venv / "bin/python"
     env["STILLONPAR_BIN"] = str(binary)
     run(binary, "--help")
-    run(binary, "audit", "--help")
+    for command in ("audit", "history", "versions", "snapshot", "review", "probe",
+                    "prepare", "skill", "copilot"):
+        run(binary, command, "--help")
     run(python, "-I", "-m", "unittest", "discover", "-s", ROOT / "tests", "-v")
 
     # A separate final check supplies no answers, repo paths, Git or Codex.

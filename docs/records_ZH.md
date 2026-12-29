@@ -129,3 +129,6 @@ S00 集成 `python3 tools/verify.py` · 72 项通过、16 对文档、四个隔�
 
 实现前，证据准备、来源及 API 测试先失败。[准备指南](prepare_ZH.md)记录了断网限制下由真实本地 Codex 服务读取人工构造历史的试验，以及独立的合成现场检查。安装后 137 项测试、20 对文档、四个隔离案例通过，`src` 为 `62722266f71ad974645baae5a4083c9165de2e45`，`tests` 为 `e8ac424012f93097d4139b5649eee23bf78de99a`。独立反例仍发现旧格式中较晚的证据被提前计入、摘要借用了另一个来源的完整视图、Unicode 值被误读及敏感字段后缀进入建议。此结果暂待后续回归确认。未读取私人历史，未取得人工成本数据。
 
+### T06 · 集成 · 2026-12-29 UTC
+
+`bf7ed68` 的 [Actions 52624489411](https://github.com/Firstmeridian/stillonpar/actions/runs/52624489411) 五项均通过。[适配测试](../tests/test_integrations.py)在添加命令前先失败，真实 Copilot 最低额度及本地 Skill 试验又触发两项失败。随后 wheel 通过 141 项测试、21 对文档和四个隔离案例。源码 `7112c0cb5164874ad60fc641100b812e403daa53`，测试 `e235c1f26a507aa8e7035ae4d6fc5b21257d6dcb`。真机在网络限制下运行 `python3 -I tools/codex_trial.py --run`，Codex 本地发现 Skill 成功。真实 [Copilot](integrations_ZH.md) 已验证版本及参数至认证边界。没有向服务商交接或产生费用。

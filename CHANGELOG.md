@@ -41,3 +41,5 @@ Exclude unavailable responses, late evidence, lossy numbers and ambiguous snapsh
 ### S02 · Evidence preparation
 
 [Select turns](docs/prepare.md), inspect suggested clauses, confirm Git mappings and import independent checks. The optional field helper emits aggregate metrics only.
+
+The wheel includes a [Codex Skill](docs/integrations.md), an API boundary for trusted applications and a separately authorized experimental Copilot CLI adapter.

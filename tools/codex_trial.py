@@ -21,9 +21,9 @@ START = 1798473300
 PREVIEW = {
     "mode": "preview",
     "runtime": "Linux system libseccomp.so.2, trusted codex, Python 3.11+ and Git",
-    "scope": "Fresh HOME and CODEX_HOME, temporary synthetic Git demo and two invented turns",
+    "scope": "Fresh HOME and CODEX_HOME, temporary Skill installation, synthetic Git demo and two invented turns",
     "access": "No inherited provider credentials, new sockets blocked, no model turn requested",
-    "requests": ["initialize", "initialized", "thread/read", "thread/turns/list", "thread/items/list"],
+    "requests": ["initialize", "initialized", "skills/list", "thread/read", "thread/turns/list", "thread/items/list"],
     "next": "Run again with --run to invoke the installed codex app-server --stdio.",
 }
 
@@ -110,6 +110,12 @@ def exchange(proc, directory, version):
     request("initialize", dict(clientInfo=dict(name="stillonpar_local_test", version="1.0.0"),
                                capabilities=dict(experimentalApi=True)))["result"]
     request("initialized", {}, notify=True)
+    scopes = request("skills/list", dict(cwds=[str(directory)], forceReload=True))["result"]["data"]
+    found = [skill for scope in scopes for skill in scope["skills"]
+             if skill["name"] == "stillonpar" and skill["enabled"]]
+    expected = directory.parent / "home/.agents/skills/stillonpar/SKILL.md"
+    if len(found) != 1 or Path(found[0]["path"]).resolve() != expected.resolve():
+        raise RuntimeError("Installed Skill not discovered by the local server")
     meta = request("thread/read", dict(threadId=THREAD, includeTurns=False))["result"]
     if meta["thread"]["id"] != THREAD:
         raise RuntimeError("Metadata did not match the selected thread")
@@ -173,10 +179,6 @@ def trial(root, binary):
     repo = sample / "repo"
     rollout = seed(codex, repo, version)
     original = rollout.read_bytes()
-    items_error = run_server(binary, env, local, version)
-    if rollout.read_bytes() != original:
-        raise RuntimeError("Local server changed the synthetic input")
-    exported = time.perf_counter()
     calls = 0
 
     def cli(*args):
@@ -187,6 +189,15 @@ def trial(root, binary):
         return json.loads(call(sys.executable, "-I", "-B", "-c", entry, ROOT / "src",
                                *args, "--format", "json"))
 
+    install = ("skill", "install", "--root", home / ".agents/skills")
+    skill = cli(*install)
+    if cli(*install, "--confirm", skill["id"])["status"] != "installed":
+        raise RuntimeError("Temporary Skill installation failed")
+    items_error = run_server(binary, env, local, version)
+    if rollout.read_bytes() != original:
+        raise RuntimeError("Local server changed the synthetic input")
+    exported = time.perf_counter()
+    calls = 0
     pages = ("--index", "index.json", "--repo", repo)
     inventory = cli("prepare", "list", *pages)
     raw = cli("prepare", "list", "--index", rollout)
@@ -230,7 +241,8 @@ def trial(root, binary):
             "git_candidates": len(inventory["git_candidates"]), "clauses": len(rules),
             "unmapped": [k for k, v in case["versions"].items() if not v], "verdicts": case["verdicts"],
             "action": case["action"], "cli_calls": calls, "manual_steps": None,
-            "fixture_api_ms": round((exported - start) * 1000),
+            "skill_discovered": True, "skill_calls": 2,
+            "fixture_skill_api_ms": round((exported - start) * 1000),
             "cli_ms": round((time.perf_counter() - exported) * 1000)}
 
 

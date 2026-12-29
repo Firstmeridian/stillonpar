@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 
+from . import integrations, panel, prepare, probe
 from .evaluate import evaluate, loads
 from .mappings import mapping_report, render_mappings, render_snapshot, snapshot
 from .timeline import render_timeline, timeline
@@ -50,10 +51,10 @@ def parser():
     snap.add_argument("--out", type=Path, help="New file outside the target repository")
     snap.add_argument("--confirm", help="ID printed by preview")
     output_format(snap)
-    from . import probe, panel, prepare
     probe.register(sub)
     panel.register(sub)
     prepare.register(sub)
+    integrations.register(sub)
     return root
 
 

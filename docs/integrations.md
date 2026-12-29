@@ -1,0 +1,47 @@
+# Codex Skill and external review
+
+[简体中文](integrations_ZH.md) · [Install the CLI](../README.md) · [Review packets](panel.md) · [Controlled probes](probe.md)
+
+## Install the Skill
+
+Install the CLI first. Make sure `stillonpar --help` works in the environment used by Codex. The wheel contains both [the entry point](../src/stillonpar/skill/SKILL.md) and its Chinese translation. They are instructions. They install no hooks, start no listeners and grant no permissions.
+
+Choose your personal skills root or an authorized tooling checkout. Keep it outside the project under audit. For example, run these in Bash.
+
+```bash
+root="$HOME/.agents/skills"
+stillonpar skill install --root "$root"
+# Read the proposed directory and both files before continuing.
+read -r -p "Installation ID: " id
+stillonpar skill install --root "$root" --confirm "$id"
+```
+
+The preview ID covers the resolved target and exact text. Repeating installation with identical files is harmless. An existing copy with changes or extra files blocks the operation. To update, move your old Skill directory outside the discovery roots, compare the preview and install again. To uninstall, remove only the verified `stillonpar` subdirectory you installed. Keep your evidence separately.
+
+Start a fresh Codex session in the approved workspace. Select `$stillonpar` and specify which input files may be used. Example request with the synthetic example available in the checkout.
+
+> $stillonpar Use the installed CLI to audit only acceptance/synthetic/evidence.json. Report missing deliveries separately. No network, model delegation or project execution.
+
+Codex itself may require network access to answer you. The offline CLI works independently. The [local API trial](../tools/codex_trial.py) previews by default. With `--run` it installs into a new temporary home, checks the enabled entry and exact path through `skills/list` and exercises the [synthetic history](prepare.md). This succeeded with Codex 0.172.0-alpha.2 on Linux. It checks discovery without a model turn. The [official App Server protocol](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/app-server/README.md) describes discovery and invocation.
+
+## Optional GitHub Copilot CLI
+
+Prefer manual G2 handoff when authorization, isolation, model availability or budget is uncertain. The adapter is experimental, may incur charges and sends the approved G2 packet to a provider. Never give it private sessions, nonpublic code or credentials embedded in material. See [the tested CLI release](https://github.com/github/copilot-cli/releases/tag/v1.0.129) and consult `copilot help permissions` in your environment.
+
+1. On an isolated host with a trusted executable and PATH, initialize and preview a [review](panel.md). Export the **G2** packet locally only after approving the specific content. Do not copy a private review store to another party. Only run this adapter on an operator-controlled host. Use manual packet transfer if the host cannot be separated from confidential material.
+2. With the exported round in `$store`, preview one new CLI session. The output directory must already exist outside the store. Choose a supported model ID and set `$model` explicitly.
+
+```bash
+stillonpar copilot --store "$store" --out "$work/copilot.json" --model "$model" --credits 30 --seconds 120
+```
+
+3. Stop at preview unless separate account and cost approval is in place. Check the executable, checksum, full packet, instructions, model, flags and limits. With explicit permission only, provision a dedicated `COPILOT_GITHUB_TOKEN` through a secure environment. Repeat the exact command with `--isolated --confirm "$adapter_id"` using **the adapter's** ID. This is a second authorization. It is separate from the local export ID.
+4. Inspect the new private response. If acceptable, use `stillonpar review import --store "$store" --input "$work/copilot.json"`. For missing or failed reviews use `review absent` and give the reason. A retry can cost credits. `review revoke` blocks subsequent adapter access. It cannot recall bytes already sent.
+
+A temporary home and empty work directory, minimal environment, stdin, exact version check, explicit model, 30–100 credit session limit, elapsed timeout and bounded output reduce exposure. Tool flags restrict available tools to `ask_user` while disabling questions and denying shell, file, URL and memory tools. Built-in MCP servers, custom instructions, automatic updates and client telemetry are disabled by request. These requests cannot prove isolation, total invoice cost or server-side retention. The checksum identifies the launcher. With an npm wrapper it does not cover the backing executable or Node. Verify the whole installation. Isolation remains unknown in the reply. Session IDs are local aliases and the model is a request.
+
+In a Linux offline test the real 1.0.129 CLI rejected a one-credit limit. At 30 it parsed the same options and stopped at missing authentication with new sockets blocked. A simulated CLI exercised full receipt validation and manual import. No paid run or live response was tested.
+
+## API extension
+
+A trusted host application may call `stillonpar.integrations.exchange(store, packet_id, adapter)`. The callable accepts canonical G2 bytes and returns one response dictionary. The boundary rechecks prior export and packet ID, then validates the reply without importing it. The host is responsible for endpoint approval, a second transfer preview, secrets, costs, log handling, timeouts and isolation. Never load adapter code from supplied evidence. No hosted API or third-party SDK is required.

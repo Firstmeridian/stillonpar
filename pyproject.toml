@@ -21,3 +21,6 @@ stillonpar = "stillonpar.cli:main"
 where = ["src"]
 include = ["stillonpar*"]
 namespaces = false
+
+[tool.setuptools.package-data]
+stillonpar = ["skill/SKILL.md", "skill/SKILL_ZH.md"]

@@ -41,3 +41,5 @@
 ### S02 · 证据准备
 
 [选择轮次](docs/prepare_ZH.md)、复核条款建议、确认 Git 映射并导入独立检查结果。可选现场试验工具仅输出汇总指标。
+
+wheel 内置 [Codex Skill](docs/integrations_ZH.md)、供可信程序使用的 API 接口及需单独授权的试验性 Copilot CLI 适配器。

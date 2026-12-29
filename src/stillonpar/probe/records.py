@@ -69,6 +69,10 @@ def validate(record):
         raise ValueError("unknown grader or trial status")
     for key in ("period", "trial", "runner", "engine", "tools", "environment", "model"):
         identifier(record.get(key))
+    for key, prefix in (("executable_sha256", ""), ("runner_profile", "sha256:")):
+        if key in record and not (isinstance(record[key], str)
+                                  and re.fullmatch(prefix + "[0-9a-f]{64}", record[key])):
+            raise ValueError("invalid runner binding")
     instant(record.get("started"))
     seconds = record.get("seconds")
     if type(seconds) is not int or not 1 <= seconds <= 1800:
@@ -86,21 +90,42 @@ def validate(record):
         raise ValueError("attempt exceeds 1 MiB")
 
 
+def _partial(record, grader, outcome):
+    """Retain a verified initial reading without counting the run as completed."""
+    task, role, turns = record["task"], record["role"], record["turns"]
+    prompts = brief(task, role)["prompts"]
+    if grader != "checks-3" or len(prompts) != 2 or not turns:
+        return outcome
+    first = turns[0]
+    if (first.get("delivered") is not True or first.get("prompt") != digest(prompts[0])
+            or not isinstance(first.get("session"), str) or not first["session"].strip()
+            or type(first.get("process_exit", 0)) is not int or first.get("process_exit", 0) != 0):
+        return outcome
+    observed = grade(task, role, [first.get("answer"), None], grader=grader)
+    detail = "initial" if role == "judge" else "turns"
+    return {detail: observed[detail], **outcome}
+
+
 def assess(record, grader):
     if record["status"] != "complete":
-        return {"outcome": record["status"]}
+        return _partial(record, grader, {"outcome": record["status"]})
     prompts = brief(record["task"], record["role"])["prompts"]
     turns = record["turns"]
     if len(prompts) != len(turns):
-        return {"outcome": "RUN_ERROR", "gap": "instruction count mismatch"}
+        return _partial(record, grader, {"outcome": "RUN_ERROR", "gap": "instruction count mismatch"})
+    if "process_exit" in record and (type(record["process_exit"]) is not int
+                                     or record["process_exit"] != 0):
+        return {"outcome": "RUN_ERROR", "gap": "trial process did not complete successfully"}
     for turn, prompt in zip(turns, prompts):
         session = turn.get("session")
         if ("process_exit" in turn and (type(turn["process_exit"]) is not int
                                         or turn["process_exit"] != 0)):
-            return {"outcome": "RUN_ERROR", "gap": "turn process did not complete successfully"}
+            return _partial(record, grader, {"outcome": "RUN_ERROR",
+                                             "gap": "turn process did not complete successfully"})
         if (not isinstance(session, str) or not session.strip() or session != turns[0].get("session")
                 or turn.get("delivered") is not True or turn.get("prompt") != digest(prompt)):
-            return {"outcome": "RUN_ERROR", "gap": "missing or inconsistent delivery receipt"}
+            return _partial(record, grader, {"outcome": "RUN_ERROR",
+                                             "gap": "missing or inconsistent delivery receipt"})
     if record.get("elapsed_ms") is not None and record["elapsed_ms"] > record["seconds"] * 1000:
         return {"outcome": "RUN_ERROR", "gap": "trial exceeded its budget"}
     return grade(record["task"], record["role"], [t.get("answer") for t in turns],

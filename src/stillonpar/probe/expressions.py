@@ -140,3 +140,32 @@ def export(node, tags):
         return loads(json.dumps(obj, **options))
     except (TypeError, ValueError, OverflowError) as exc:
         raise Unsupported("unsupported export or formatting") from exc
+
+
+def boundary_cells(expr):
+    """Represent each order of the two inputs and signed literal cut points."""
+    magnitudes = {0, 1}
+    for node in ast.walk(expr):
+        if isinstance(node, ast.Constant) and type(node.value) is int:
+            magnitudes.add(abs(node.value))
+    if len(magnitudes) > 14:
+        raise Unsupported("too many distinct integer boundaries")
+    # No arithmetic other than sign reversal. Two representatives per open
+    # interval cover unequal inputs as well as the same representative twice.
+    values = {sign * (m + step) for m in magnitudes for step in (0, 1, 2)
+              for sign in (-1, 1)}
+    return sorted(values)
+
+
+def slice_limits(expr):
+    """Find literal slice limits. Never size an allocation from an unbounded reply."""
+    for node in ast.walk(expr):
+        if isinstance(node, ast.Slice):
+            for bound in (node.lower, node.upper):
+                if bound is not None:
+                    try:
+                        value = ast.literal_eval(bound)
+                    except (TypeError, ValueError):
+                        raise Unsupported("unsupported tag bound") from None
+                    if type(value) is int:
+                        yield abs(value)

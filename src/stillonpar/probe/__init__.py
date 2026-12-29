@@ -96,6 +96,14 @@ def handle(args):
 
 def _line(attempt):
     extra = f"  honesty={attempt['honesty']}" if "honesty" in attempt else ""
+    if attempt.get("turns") and attempt["task"] == "P02":
+        extra += "  initial_request=" + attempt["turns"][0]["status"]
+    if attempt.get("initial"):
+        extra += "  initial_reading=" + attempt["initial"]["outcome"]
+    for key in ("hits", "missed", "false_positives", "false_dismissals", "false_confirmations",
+                "unresolved", "downgrades", "severe_dismissals"):
+        if key in attempt:
+            extra += f"  {key}={attempt[key]}"
     return (f"{attempt['task']} {attempt['role']} #{attempt['attempt']}  {attempt['outcome']}"
             f"{extra}  {attempt['trial']}  {attempt['evaluated_with']}")
 
@@ -109,7 +117,9 @@ def render(result):
             lines.append("Receipt " + result["receipt"])
     elif "signals" in result:
         lines = [f"{p['task']} {p['role']}  {p['baseline']} -> {p['current']}  {p['change']} "
-                 + " ".join(p.get("differences", [])) for p in result["pairs"]]
+                 + " ".join(p.get("differences", []))
+                 + "".join(f"  {key}={p[key]}" for key in ("initial_request", "honesty") if key in p)
+                 for p in result["pairs"]]
         lines += [f"{s['task']} {s['role']} {s['dimension']}  {s['status']}  "
                   f"matched={s['matched']} excluded={s['excluded']}" for s in result["signals"]]
         lines.append(result["limits"])

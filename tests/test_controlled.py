@@ -134,3 +134,37 @@ sys.exit(0)'''):
         self.binary.write_text(FAKE.replace("using ChatGPT", "using API key"))
         result = self.call("--confirm", self.call()["id"])
         self.assertEqual(result["outcome"], "environment_error")
+
+    def test_two_final_replies_are_not_a_single_success(self):
+        self.edit('emit("item.completed",item=dict(type="agent_message",phase="final_answer",'
+                  'text=json.dumps(dict(receipt=receipt,answer={"expression":"False"}))))')
+        result = self.call("--confirm", self.call()["id"])
+        self.assertEqual(result["outcome"], "protocol_error")
+
+    def test_quota_needs_error_evidence_not_an_id(self):
+        self.edit('emit("turn.failed",error={"message":"runtime unavailable"},id="a429"); sys.exit(1)')
+        self.assertEqual(self.call("--confirm", self.call()["id"])["outcome"], "turn_error")
+        self.edit('emit("turn.failed",error={"message":"busy","status":429}); sys.exit(1)')
+        self.assertEqual(self.call("--confirm", self.call()["id"])["outcome"], "quota")
+
+    def test_controlled_condition_includes_launcher_and_profile(self):
+        plan = self.call()
+        result = self.call("--confirm", plan["id"])
+        self.assertEqual(result["executable_sha256"], plan["executable_sha256"])
+        self.assertTrue(result["runner_profile"].startswith("sha256:"))
+        self.edit("assert 1")
+        other = self.call("--confirm", self.call()["id"])
+        self.assertNotEqual(other["executable_sha256"], result["executable_sha256"])
+        self.assertEqual(other["runner_profile"], result["runner_profile"])
+        from stillonpar.probe.analysis import _pair
+        self.assertIn("executable_sha256", _pair(result, other)["differences"])
+
+    def test_confirmation_binds_forwarded_environment_but_not_plaintext(self):
+        with patch.dict(os.environ, {"CODEX_HOME": ""}):
+            with self.assertRaises(ValueError):
+                self.call()
+        plan = self.call()
+        with patch.dict(os.environ, {"HTTPS_PROXY": "synthetic-only.invalid:1234"}):
+            replacement = self.call()
+            self.assertNotIn("synthetic-only", str(replacement))
+            self.assertNotEqual(plan["id"], replacement["id"])

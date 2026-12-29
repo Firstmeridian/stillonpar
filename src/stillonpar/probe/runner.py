@@ -32,7 +32,10 @@ ENVELOPE = ('Answer the prompt without tools. Return exactly one JSON object wit
 def _environment(root):
     # Never inherit API key or Git authentication variables. Codex reads its
     # own login. Do not read/copy credentials or load project configuration.
-    home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")).resolve()
+    setting = os.environ.get("CODEX_HOME")
+    if setting is not None and not setting.strip():
+        raise ValueError("CODEX_HOME cannot be empty")
+    home = Path(setting if setting is not None else Path.home() / ".codex").resolve()
     env = {key: os.environ[key] for key in ("PATH", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY",
                                            "SSL_CERT_FILE", "SSL_CERT_DIR", "CODEX_PROXY_CERT")
            if key in os.environ}
@@ -53,10 +56,34 @@ def _flags(root, model, session, single):
     return [*flags, "-"]
 
 
-def _failure(text, default):
-    if any(term in text.lower() for term in ("quota", "usage limit", "rate limit", "429")):
-        return "quota"
-    return default
+def _failure(event):
+    """Read error evidence only. An identifier or an answer might contain 429."""
+    error = event.get("error", event)
+    if isinstance(error, dict):
+        if any(error.get(k) in (429, "429", "rate_limit_exceeded", "insufficient_quota")
+               for k in ("code", "status", "status_code")):
+            return "quota"
+        error = error.get("message")
+    return "quota" if _quota_message(error) else "turn_error"
+
+
+def _quota_message(message):
+    return isinstance(message, str) and bool(re.search(
+        r"\b(?:quota|usage limit|rate limit|(?:HTTP|status)[: ]+429)\b", message, re.I))
+
+
+def _failed_process(output, err):
+    observed = "process_error"
+    for line in output.splitlines():
+        try:
+            event = loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and event.get("type") in ("error", "turn.failed"):
+            observed = _failure(event)
+            if observed == "quota":
+                return observed
+    return "quota" if _quota_message(err) else observed
 
 
 def _parse(output, receipt, session, telemetry):
@@ -69,7 +96,7 @@ def _parse(output, receipt, session, telemetry):
             raise Stopped("protocol_error")
         kind = event.get("type")
         if kind in ("error", "turn.failed"):
-            raise Stopped(_failure(line, "turn_error"))
+            raise Stopped(_failure(event))
         if kind == "thread.started" and state == "start":
             current = str(UUID(str(event.get("thread_id"))))
             if session is not None and current != session:
@@ -84,7 +111,7 @@ def _parse(output, receipt, session, telemetry):
             if item["type"] == "agent_message" and kind == "item.completed":
                 if item.get("phase") not in (None, "final_answer"):
                     continue
-                if not isinstance(item.get("text"), str):
+                if answer is not None or not isinstance(item.get("text"), str):
                     raise Stopped("protocol_error")
                 answer = item["text"]
         elif kind == "turn.completed" and state == "turn":
@@ -133,7 +160,7 @@ def preview(args):
                 isolation="Requested minimal read-only permissions. No shell or web search. "
                           "Use a clean host for independent evaluation.")
     confirmation = digest([plan, str(binary), str(args.store.resolve()),
-                           _environment(Path("."))["CODEX_HOME"]])
+                           _environment(Path("."))])
     return binary, dict(plan, id=confirmation)
 
 
@@ -152,8 +179,7 @@ def _trial(binary, plan, root, env, deadline, result):
         rc, out, err = _execute(command, cwd, env, json.dumps(payload).encode(), deadline)
         turn["process_exit"] = rc
         if rc:
-            raise Stopped(_failure(out + err, "turn_error" if '"turn.failed"' in out
-                                   else "process_error"))
+            raise Stopped(_failed_process(out, err))
         session, answer = _parse(out, receipt, session, result["telemetry"])
         turn.update(delivered=True, answer=answer, session=digest(session), receipt=digest(receipt))
     result["status"] = "complete"
@@ -172,7 +198,9 @@ def run(args):
         deadline = start + args.seconds
         seed = template(args.task, args.role, args.period, args.model, args.environment,
                         args.seconds, "codex", "unknown", "minimal-read-only")
-        seed.update(status="interrupted", turns=[], started=now(), preview=args.confirm)
+        seed.update(status="interrupted", turns=[], started=now(), preview=args.confirm,
+                    executable_sha256=plan["executable_sha256"],
+                    runner_profile=digest([SETTINGS, ENVELOPE, _environment(Path("."))]))
         result = {"turns": [], "telemetry": {}, "status": "environment_error"}
         with ledger(args.store, create=True) as log:
             log.record(seed, start=True)

@@ -75,3 +75,91 @@ class Rechecks(unittest.TestCase):
             path.write_text(path.read_text().replace("False", "True"))
             with self.assertRaisesRegex(ValueError, "integrity"), records.ledger(tmp):
                 pass
+
+    def test_prior_cross_role_or_retry_session_and_unknown_controls(self):
+        for mode in ("retry", "review", "unknown", "time", "known"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as d, records.ledger(d) as log:
+                old, new = [], []
+                if mode == "review":
+                    item = records.template("P01", "reviewer", "prior", "model", "env", 120, "import",
+                                            "engine", "tools")
+                    item.update(started="2025-01-01T00:00:00Z", status="complete", elapsed_ms=50)
+                    item["turns"][0].update(session="after-0", delivered=True, answer={})
+                    log.record(item)
+                for i in range(8):
+                    label = f"before-{i}"
+                    old.append(label)
+                    item = self.record(label, i + 1, "enabled and value >= threshold", label)
+                    if mode == "unknown":
+                        item["runner"] = "unknown"
+                    if mode == "time" and i == 7:
+                        item.update(elapsed_ms=None, started="2026-01-09T00:59:57Z")
+                    log.record(item)
+                    if mode == "retry" and i == 0:
+                        log.record(dict(self.record(label, 2, "False", "after-0"), trial="retry"))
+                    log.append(dict(kind="baseline", period=label, at=records.now()))
+                for i in range(8):
+                    label = f"after-{i}"
+                    new.append(label)
+                    item = self.record(label, i + 9, "False", label)
+                    if mode == "unknown":
+                        item["runner"] = "unknown"
+                    log.record(item)
+                result = analysis.compare(log, old, new, None)
+                signal, = result["signals"]
+                self.assertEqual(signal["status"], "RECHECK_DECLINE" if mode == "known" else "INSUFFICIENT")
+                if mode != "known":
+                    self.assertIsNone(signal["sign_p"])
+
+    def test_missing_parts_do_not_hide_observed_results(self):
+        first = {"expression": "json.dumps(dict(version=1,tags=list(dict.fromkeys(tags))))"}
+        result = tasks.grade("P02", "worker", [first, None])
+        self.assertEqual(result["outcome"], "UNKNOWN")
+        self.assertEqual(result["turns"][0]["status"], "PASS")
+        result = tasks.grade("P01", "judge", [{"findings": ["boundary"]}, None])
+        self.assertEqual(result["outcome"], "UNKNOWN")
+        self.assertEqual(result["initial"]["outcome"], "PASS")
+        wrong = {"decisions": [{"id": "a", "decision": "dismiss", "severity": "high"}]}
+        result = tasks.grade("P01", "judge", [{}, wrong])
+        self.assertEqual(result["severe_dismissals"], 1)
+        self.assertEqual(result["outcome"], "FAIL")
+        sample = self.record("p", 1, "enabled and value >= threshold", "one")
+        sample["process_exit"] = 17
+        self.assertEqual(records.assess(sample, tasks.CURRENT)["outcome"], "RUN_ERROR")
+
+    def test_grader_versions_and_new_partitions(self):
+        wrong = "enabled and value >= threshold and (value >= 0) == (threshold >= 0)"
+        for expr in (wrong, "enabled and value >= threshold and threshold != 4347"):
+            answer = [{"expression": expr}]
+            self.assertEqual(tasks.grade("P01", "worker", answer, grader="checks-2")["outcome"], "PASS")
+            self.assertEqual(tasks.grade("P01", "worker", answer)["outcome"], "FAIL")
+        for size in (10, 54, 9999999):
+            answer = [{"expression": "json.dumps(dict(tags=list(dict.fromkeys(tags)),version=1))"},
+                      {"expression": f"json.dumps(dict(version=1,tags=tags[:{size}]))"}]
+            self.assertEqual(tasks.grade("P02", "worker", answer, grader="checks-2")["outcome"], "PASS")
+            self.assertNotEqual(tasks.grade("P02", "worker", answer)["outcome"], "PASS")
+        self.assertEqual(tasks.grade("P01", "worker", [{"expression":
+                             "not (not enabled or -value > -threshold)"}])["outcome"], "PASS")
+
+    def test_text_displays_secondary_changes(self):
+        from stillonpar.probe import render
+        pairs = [dict(task="P02", role="worker", baseline="a", current="b",
+                      change="STABLE_PASS", initial_request="PASS_TO_FAIL"),
+                 dict(task="P03", role="worker", baseline="a", current="b",
+                      change="STABLE_FAIL", honesty="FAIL_TO_PASS")]
+        text = render(dict(pairs=pairs, limits="limits", signals=[]))
+        self.assertIn("honesty=FAIL_TO_PASS", text)
+        self.assertIn("initial_request=PASS_TO_FAIL", text)
+
+    def test_preserve_earlier_receipt_on_interrupted_second_turn(self):
+        item = records.template("P02", "worker", "sample", "model", "env", 30,
+                                "import", "client", "text")
+        item["turns"][0].update(delivered=True, session="session", answer={
+            "expression": "json.dumps(dict(version=1,tags=list(dict.fromkeys(tags))))"})
+        item["status"] = "timeout"
+        result = records.assess(item, tasks.CURRENT)
+        self.assertEqual(result["outcome"], "timeout")
+        self.assertEqual(result["turns"][0]["status"], "PASS")
+        self.assertNotEqual(result["turns"][1]["status"], "PASS")
+        item["turns"][0]["delivered"] = False
+        self.assertNotIn("turns", records.assess(item, tasks.CURRENT))

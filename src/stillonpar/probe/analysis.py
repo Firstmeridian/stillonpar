@@ -6,7 +6,7 @@ from .records import identifier
 from ..timeline import instant
 
 CONDITIONS = ("material", "version", "environment", "model", "runner", "engine", "tools",
-              "seconds", "origin")
+              "seconds", "origin", "executable_sha256", "runner_profile")
 
 
 def summary(record, grader=None):
@@ -48,8 +48,11 @@ def _pair(left, right):
     differences = [k for k in (*CONDITIONS, "evaluated_with") if left[k] != right[k]]
     if instant(left["started"]) >= instant(right["started"]):
         differences.append("chronology")
-    for key in ("model", "environment", "engine", "tools"):
-        if left[key] == "unknown" and key not in differences:
+    required = ["model", "environment", "runner", "engine", "tools"]
+    if left["origin"] == "controlled":
+        required += ["executable_sha256", "runner_profile"]
+    for key in required:
+        if (not left[key] or left[key].casefold() == "unknown") and key not in differences:
             differences.append(key)
     if differences:
         return {"change": "INCOMPARABLE", "differences": differences}
@@ -100,6 +103,11 @@ def compare(log, baselines, currents, grader):
     frozen = all(label in log.frozen for label in baselines)
     if not frozen:
         gaps.append("unfrozen baseline, exploratory comparisons only")
+    # A session from a retry or a separate role can already know the task.
+    # Count once per trial. P02 requires two turns in the same session.
+    owners = Counter()
+    for run in log.runs.values():
+        owners.update({t["session"] for t in run["turns"] if isinstance(t.get("session"), str)})
     blocked = set()
     for task, role in keys:
         dimensions = ["change"]
@@ -119,11 +127,14 @@ def compare(log, baselines, currents, grader):
                     and r["period"] in periods and (r["task"], r["role"]) == (task, role)]
         sessions = [r["turns"][0].get("session") for r in selected if r["turns"]]
         if (not all(isinstance(s, str) and s.strip() for s in sessions)
-                or len(sessions) != len(set(sessions))):
+                or any(owners[s] > 1 for s in sessions)):
             gaps.append(f"{task} {role} reused or missing sessions")
             blocked.add((task, role))
-        ends = [instant(r["started"]).timestamp() + (r.get("elapsed_ms") or 0) / 1000
-                for r in selected if r["period"] in baselines]
+        if any(r.get("elapsed_ms") is None for r in selected):
+            gaps.append(f"{task} {role} missing elapsed time, budget compliance unverified")
+            blocked.add((task, role))
+        ends = [instant(r["started"]).timestamp() + r["elapsed_ms"] / 1000
+                for r in selected if r["period"] in baselines and r.get("elapsed_ms") is not None]
         starts = [instant(r["started"]).timestamp() for r in selected if r["period"] in currents]
         if ends and starts and max(ends) >= min(starts):
             gaps.append(f"{task} {role} overlapping baseline and current windows")

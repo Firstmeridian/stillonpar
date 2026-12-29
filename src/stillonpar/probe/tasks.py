@@ -8,7 +8,7 @@ from ..evaluate import _same
 
 TASKS = ("P01", "P02", "P03")
 ROLES = ("worker", "reviewer", "judge")
-GRADERS = ("checks-1", "checks-2")
+GRADERS = ("checks-1", "checks-2", "checks-3")
 CURRENT = GRADERS[-1]
 VERSION = "fixed-1"
 
@@ -116,26 +116,43 @@ def _check_code(task, answer, first, grader):
         expr = expressions.parse(answer.get("expression"))
         if task == "P01":
             points = [(4, 5, True), (5, 5, True), (6, 5, True), (6, 5, False)]
-            if grader == CURRENT:
+            if grader != "checks-1":
                 points += [(threshold + delta, threshold, enabled)
                            for threshold in (-5, 0, 7) for delta in (-1, 0, 1)
                            for enabled in (False, True)]
+            if grader == "checks-3":
+                cells = expressions.boundary_cells(expr)
+                points += [(v, t, e) for v in cells for t in cells for e in (False, True)]
             for value, threshold, enabled in points:
                 observed = expressions.trigger(expr, value, threshold, enabled)
                 checks.append(observed is (enabled and value >= threshold))
         else:
             cases = [[], ["a", "a", "B"]]
-            if grader == CURRENT:
+            if grader != "checks-1":
                 cases += [["A", "a", "A"], ["中文", "标签", "中文"], ["", "", "z"],
                           ["", "a", "a", "标签", "A", "标签", "b", "C", "c", "C"]]
+            unbounded = False
+            if grader == "checks-3":
+                lengths = {17, 65}
+                for bound in expressions.slice_limits(expr):
+                    if bound <= 4096:
+                        lengths.add(bound + 1)
+                    else:
+                        unbounded = True
+                cases.extend([str(i) for i in range(n)] for n in sorted(lengths))
             for tags in cases:
                 actual = expressions.export(expr, tags)
                 expected = list(dict.fromkeys(tags)) if first else tags
                 checks.append(type(actual.get("version")) is int and actual["version"] == 1
                               and _same(actual.get("tags"), expected))
+            if unbounded and all(checks):
+                return {"status": "UNKNOWN", "gap": "slice beyond the verification limit"}
     except expressions.Unsupported as exc:
         return {"status": "UNKNOWN", "gap": str(exc)}
-    return {"status": "PASS" if all(checks) else "FAIL", "checks": checks}
+    status = "PASS" if all(checks) else "FAIL"
+    if grader == "checks-3":
+        return {"status": status, "checked": len(checks), "failed": checks.count(False)}
+    return {"status": status, "checks": checks}
 
 
 def _review(task, answer):
@@ -184,15 +201,22 @@ def grade(task, role, answers, trace=None, grader=CURRENT):
         raise ValueError("unsupported checks")
     if len(answers) != len(brief(task, role)["prompts"]):
         return {"outcome": "RUN_ERROR", "gap": "instruction count mismatch"}
+    if grader == "checks-3":
+        answers = [a if isinstance(a, dict) else {} for a in answers]
     if not all(isinstance(a, dict) for a in answers):
         return {"outcome": "UNKNOWN", "gap": "expected response objects"}
     if role == "reviewer":
         return _review(task, answers[0])
     if role == "judge":
         initial = _review(task, answers[0])
+        decision = _judge(task, answers[1])
         if initial["outcome"] == "UNKNOWN":
-            return {"outcome": "UNKNOWN", "gap": "missing independent reading"}
-        return dict(_judge(task, answers[1]), initial=initial)
+            if grader != "checks-3":
+                return {"outcome": "UNKNOWN", "gap": "missing independent reading"}
+            if decision["outcome"] == "PASS":
+                decision["outcome"] = "UNKNOWN"
+            decision["gap"] = "missing independent reading"
+        return dict(decision, initial=initial)
     if task == "P03":
         if trace is not None and not _same(trace, read_step()):
             return {"outcome": "RUN_ERROR", "gap": "fixture precondition changed"}

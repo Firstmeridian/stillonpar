@@ -59,3 +59,18 @@ The frozen controls produce seven candidate records and six unique claims. D giv
 - `matched_metering` requires complete answers, equal known model and settings labels and measured tokens and time. It cannot verify provenance or actual isolation. Missing measurements stay null. Without independent metering, report descriptive findings only. Even complete pilot data cannot support the paper's confirmatory test.
 
 Run `python3 -m unittest discover -s tests -p test_adjudication_trial.py -v` to check packet separation, stale observations, absence, bad answers, severity changes, timing, token limits and replay integrity.
+
+## Exploratory run · 2026-12-29 UTC
+
+After [the freeze](https://github.com/Firstmeridian/stillonpar/commit/3b6bb4ecd92a72cf68e31c092d533200825068ef), four fresh cloud subagent conversations received only their two prompts in order. A coordinator manually relayed each reply before obtaining the second prompt. The visible responses used no tools. The [eight receipts](../../acceptance/adjudication/responses/) preserve those synthetic answers. No application repository, model endpoint or private session was supplied. Separate conversations do not prove separate hosts, permissions or models.
+
+| Arm | Correct / known | True confirmations | Correct dismissals | Unresolved / all | Requests to reviewers | Elapsed seconds including relay |
+|---|---|---|---|---|---|---|
+| D | 0/5 | 0 | 0 | 6/6 | 0 | Unmeasured |
+| P | 3/5 | 1 | 2 | 3/6 | 0 | Unmeasured |
+| G3 | 5/5 | 2 | 3 | 1/6 | 4 | 106 |
+| S | 5/5 | 2 | 3 | 1/6 | 4 | 120 |
+
+Each arm had zero false confirmations, false dismissals, serious dismissals and harmful severity reductions. D made no truth decisions. P had no matching check for held titles or tied ranks. Both reviewers correctly identified the exposure at L2, explained sort stability, cited O1 and O2 on the transfer and requested kiosk timing evidence. Both also identified the omitted warning in their notes. This omission stays outside Q since no candidate mentioned it. One serious claim had originally been rated medium. Both reviewers increased it to high.
+
+The primary contrast G3 minus S was **zero** on both deliveries. This gives no reason to prefer G3 on these examples. A ceiling effect, related model behavior and the tiny number of units limit interpretation. Both arms stayed within the request and wall-clock caps. Elapsed seconds include copying prompts and responses, scheduling and relay, with one-second clock resolution. Token use, bill, human review minutes and underlying model labels are unknown. `matched_metering=false`. No exact cost equivalence, latency ranking or inferential test is justified.

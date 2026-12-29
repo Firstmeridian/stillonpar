@@ -76,3 +76,7 @@ Partial replies can still show an independently observed first step. A missing j
 The default `checks-4` retains the same prompts and test cases. An assessable but wrong first reply can be corrected by a passing second reply. An unassessable first reply makes an otherwise passing P02 UNKNOWN, with both step results still visible. A final failure remains visible. Aggregate process failures and overruns can retain a separately evidenced first answer. For adjudication a malformed or duplicate disposition leaves that candidate open. An independently supported error on another candidate survives.
 
 `matched-2` applies even to old grades. A missing or unknown step, unresolved adjudication, incomplete P03 report or missing reading makes the entire task and role descriptive for that window. The same applies to a trial with a missing session alias or a reused alias after trimming whitespace. Use a distinct pseudonym per session. Never use placeholders like `unknown`. The labels come from the collector and cannot establish provider independence. Regrade both windows before interpreting a change. Saved grades and the first collection attempt remain available.
+
+## From trials to recent deliveries
+
+Use [blind sampling and follow-up](sampling.md) to check whether confirmed changes identify documented corrections. Keep the sampling key private. Flag status is fixed at handoff. The two 28-day windows, 14-day outcome, original defects, gaps and weighted random comparison use separate fields. The shipped example is synthetic.

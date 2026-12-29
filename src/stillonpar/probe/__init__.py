@@ -1,4 +1,4 @@
-"""Fixed task command line. Manual import is the default workflow."""
+"""Fixed trials and offline follow-up on explicitly selected deliveries."""
 import json
 from pathlib import Path
 
@@ -9,7 +9,7 @@ from ..report import safe
 
 
 def register(sub):
-    root = sub.add_parser("probe", help="Repeat fixed tasks, initial reviews or adjudications.")
+    root = sub.add_parser("probe", help="Repeat fixed evaluations or sample recent work.")
     commands = root.add_subparsers(dest="action", required=True)
     for action, help_text in [
         ("plan", "Preview prompts and prepare a manual import template."),
@@ -20,11 +20,19 @@ def register(sub):
         ("report", "Inspect first and additional attempts separately."),
         ("compare", "Compare first attempts across matched periods in order."),
         ("regrade", "Append missing evaluations from retained responses."),
+        ("sample", "Draw a blind stratified sample from a private delivery frame."),
+        ("followup", "Compare independently labeled defects and subsequent corrections."),
     ]:
         p = commands.add_parser(action, help=help_text)
         p.add_argument("--format", choices=("text", "json"), default="text")
         p.set_defaults(handler=handle)
-        if action != "plan":
+        if action in ("sample", "followup"):
+            p.add_argument("--input", type=Path, required=True, help="Local probe-frame-1 file")
+            if action == "sample":
+                p.add_argument("--out", type=Path, required=True, help="New private labels file")
+            else:
+                p.add_argument("--labels", type=Path, required=True, help="Edited probe-labels-1 file")
+        elif action != "plan":
             p.add_argument("--store", type=Path, required=True, help="Private trial directory")
         if action in ("plan", "run", "baseline", "report"):
             p.add_argument("--period", required=True, help="Collection block, e.g. week-01")
@@ -67,6 +75,20 @@ def plan(args):
 def handle(args):
     if args.action == "plan":
         return plan(args), render
+    if args.action in ("sample", "followup"):
+        from . import sampling
+        try:
+            frame = loads(args.input.read_text(encoding="utf-8"))
+            if args.action == "sample":
+                key, labels = sampling.sample(frame)
+                private_file(args.out, labels)
+                return key, sampling.render_key
+            labels = loads(args.labels.read_text(encoding="utf-8"))
+            return sampling.followup(frame, labels), sampling.render
+        except FileExistsError as exc:
+            raise ValueError("choose a new output file for the blind labels") from exc
+        except OSError as exc:
+            raise ValueError("cannot access the selected sampling files") from exc
     if args.action == "run":
         from .runner import run
         return run(args), render

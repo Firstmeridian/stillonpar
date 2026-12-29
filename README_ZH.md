@@ -59,7 +59,7 @@ python acceptance/panel_demo.py "$work/review" > "$work/review.json"
 
 1. [选择获准文件并核准草稿](docs/prepare_ZH.md)。选择已保存的分页索引或支持的 rollout 副本，确认撤回和版本映射。报告问题时请勿附带个人会话或密钥。
 2. [审计独立检查结果](docs/usage_ZH.md)。快照需主动选择。缺失的 D 不能用 HEAD 代替。审计不会运行目标程序或执行记录里的命令。
-3. [复测固定任务](docs/probe_ZH.md)或[组织独立审查](docs/panel_ZH.md)。私人材料留在仓库外。[Codex Skill](docs/integrations_ZH.md) 调用已安装的 CLI。在线 Codex 与 Copilot 模型调用尚属实验功能，需单独批准，并可能产生费用。
+3. [复测固定任务](docs/probe_ZH.md)、[抽查近期交付](docs/sampling_ZH.md)或[组织独立审查](docs/panel_ZH.md)。私人材料留在仓库外。[Codex Skill](docs/integrations_ZH.md) 调用已安装的 CLI。在线 Codex 与 Copilot 模型调用尚属实验功能，需单独批准，并可能产生费用。
 
 ## 证据与开发
 

@@ -59,7 +59,7 @@ Compare the [terminal example](acceptance/example.txt). The audit leads with `ca
 
 1. [Select allowed files and approve a draft](docs/prepare.md). Choose a saved page index or supported rollout copy. Confirm withdrawals and version mappings. Never send a session or key with a bug report.
 2. [Audit independent checks](docs/usage.md). Snapshots are opt-in. Missing D cannot be replaced by HEAD. An audit neither runs the target nor executes commands from transcripts.
-3. [Run fixed tasks](docs/probe.md) or [collect separate reviews](docs/panel.md). Keep private artifacts outside the checkout. The [Codex Skill](docs/integrations.md) uses the installed CLI. Live Codex and Copilot model calls are experimental, require explicit approval and may incur cost.
+3. [Run fixed tasks](docs/probe.md), [sample recent deliveries](docs/sampling.md) or [collect separate reviews](docs/panel.md). Keep private artifacts outside the checkout. The [Codex Skill](docs/integrations.md) uses the installed CLI. Live Codex and Copilot model calls are experimental, require explicit approval and may incur cost.
 
 ## Evidence and development
 

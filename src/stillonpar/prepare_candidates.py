@@ -91,31 +91,42 @@ def _assignments(text):
 
 
 def proposals(turns, suggest, gaps):
-    result = []
-    for n, turn in enumerate(turns, 1):
-        alias = f"U{n}"
+    sources = {f"U{n}": turn for n, turn in enumerate(turns, 1)}
+    proposed, withdrawals = {}, []
+    for alias, turn in sources.items():
         messages = [i for i in turn["items"] if i["type"] == "userMessage"]
         if not messages:
             continue
-        before = len(result)
+        proposed[alias] = []
         if suggest:
             for item in messages:
                 text = item.get("text", "")
                 if not item["complete"] or "[hidden]" in text or "[path]" in text:
                     continue
-                for field in _WITHDRAW.findall(text):
-                    candidates = [r for r in result[:before] if r["field"] == field and "until" not in r]
-                    if len(candidates) == 1 and ordered_instructions(
-                            turns[int(candidates[0]["from"][1:]) - 1], turn):
-                        candidates[0]["until"] = alias
-                    else:
-                        gaps.append(f"{alias} withdrawal needs manual interpretation")
+                withdrawals.extend((alias, field) for field in _WITHDRAW.findall(text))
                 for field, value in _assignments(text):
                     check = "integer_equals" if type(value) is int else "sequence_equals"
-                    result.append({"id": f"R{len(result)+1}", "from": alias, "field": field,
-                                   "check": check, "value": value, "approved": False})
-        if len(result) == before and not any(r.get("until") == alias for r in result):
-            result.append({"id": f"R{len(result)+1}", "from": alias, "field": None,
-                           "check": "manual", "approved": False})
+                    proposed[alias].append({"field": field, "check": check, "value": value})
+
+    # A later instruction can belong to an earlier alias. Keep the selected
+    # alias order and only suggest a withdrawal proved by the user events.
+    retired = set()
+    for alias, field in withdrawals:
+        turn = sources[alias]
+        candidates = [(sources[key], rule) for key, rules in proposed.items() if key != alias
+                      for rule in rules if rule["field"] == field and "until" not in rule
+                      and not ordered_instructions(turn, sources[key])]
+        if len(candidates) == 1 and ordered_instructions(candidates[0][0], turn):
+            candidates[0][1]["until"] = alias
+            retired.add(alias)
+        else:
+            gaps.append(f"{alias} withdrawal needs manual interpretation")
+
+    result = []
+    for alias, rules in proposed.items():
+        if not rules and alias not in retired:
+            rules.append({"field": None, "check": "manual"})
             gaps.append(f"{alias} transcribe or remove the empty manual placeholder")
+        for rule in rules:
+            result.append({"id": f"R{len(result)+1}", "from": alias, **rule, "approved": False})
     return result

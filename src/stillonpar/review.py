@@ -150,7 +150,7 @@ def _case(entry, link, history, repo, selected):
         "turns": [{"id": alias} for alias in turns],
         "requirements": clauses,
         "cases": [{"id": entry["id"], "snapshots": snapshots, "self_check": test}],
-    })
+    }, instruction_precedes=lambda first, second: ordered_instructions(turns[first], turns[second]))
     if test:
         result["self_check"].update(test)
     for stage, verdict in result["verdicts"].items():

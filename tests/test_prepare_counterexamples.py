@@ -224,3 +224,91 @@ class PreparationCounterexamples(unittest.TestCase):
                          "--index", other, "--all-turns", "--suggest", "--out", name)
                 rule = json.loads((self.root / name).read_text())["entries"][0]["requirements"][0]
                 self.assertEqual(rule.get("until"), "U2" if not i else None)
+
+    def test_explicit_handoff_may_start_before_overlapping_clarification(self):
+        second = self.overlapping(user_offsets=(1, 2))
+        path = self.root / "other-page.json"
+        page = json.loads(path.read_text())
+        clarification = page["data"][0]
+        clarification["completedAt"] = self.turn["startedAt"] + 9
+        clarification["items"][0]["content"][0]["text"] = "withdraw version. version=1"
+        clarification["items"][-1]["phase"] = "commentary"
+        write(path, page)
+        inputs = ("--repo", self.repo, "--index", self.index, "--index", second)
+        handoff, change = self.cli("prepare", "list", *inputs)["turns"]
+        obs = self.entry["observations"]
+        self.cli("prepare", "draft", *inputs, "--turn", change["token"], "--turn", handoff["token"],
+                 "--suggest", "--map", "D=" + obs["D"]["version"], "--map", "N=" + obs["N"]["version"],
+                 "--test", "U1:2", "--assertion", "version", "--out", "draft.json")
+        draft, = json.loads((self.root / "draft.json").read_text())["entries"]
+        self.assertEqual(draft["at"], handoff["candidate_at"])
+        self.assertEqual(draft["source"], "U2")
+        self.assertEqual(draft["turns"][0]["thread"], "second")
+        self.assertEqual(draft["requirements"][1]["until"], "U1")
+        approve = ("prepare", "approve", *inputs, "--input", "draft.json")
+        preview = self.cli(*approve)
+        self.cli(*approve, "--confirm", preview["confirmation"], "--out", "approved.json")
+        approved = ("--repo", self.repo, "--input", "approved.json")
+        self.cli("prepare", "template", *approved, "--out", "checks.json")
+        checks = json.loads((self.root / "checks.json").read_text())
+        for row in checks["records"]:
+            row.update(obs[row["stage"]])
+        write(self.root / "checks.json", checks)
+        self.cli("prepare", "observe", *approved, "--observations", "checks.json", "--out", "ready.json")
+        case, = self.cli("audit", *inputs, "--input", "ready.json")["cases"]
+        self.assertEqual(case["action"], "PASS")
+        self.assertEqual(case["withdrawn"], [{"id": "R2", "from": "U2", "until": "U1"}])
+        self.assertTrue(case["edit_after_test"])
+
+    def test_bulk_selection_cannot_guess_a_later_tied_or_undated_handoff(self):
+        other = self.overlapping()
+        start = self.turn["startedAt"]
+        for n, end in enumerate((start + 12, start + 11, None)):
+            with self.subTest(end=end):
+                page = json.loads(self.page.read_text())
+                page["data"][0]["completedAt"] = end
+                write(self.page, page)
+                p = invoke(self.root, "prepare", "draft", "--repo", self.repo, "--index", self.index,
+                           "--index", other, "--all-turns", "--at", stamp(start + 12),
+                           "--out", f"guess-{n}.json")
+                self.assertEqual(p.returncode, 2, p.stderr)
+                self.assertIn("--turn", p.stderr)
+                self.assertIn("last", p.stderr)
+                self.assertFalse((self.root / f"guess-{n}.json").exists())
+
+    def test_legacy_withdrawal_before_its_clause_in_alias_order_needs_event_proof(self):
+        self.entry["requirements"][0]["from"] = "U3"
+        self.entry["requirements"].append(dict(self.entry["requirements"][0], id="old",
+                                               field="size", value=2, until="U2"))
+        for offsets, valid in [((8, 2), True), ((2, 8), False), ((2, 2), False), ((None, None), False)]:
+            with self.subTest(offsets=offsets):
+                other = self.overlapping(user_offsets=offsets)
+                for path, text in ((self.page, "withdraw size"),
+                                   (self.root / "other-page.json", "size=2, version=1")):
+                    page = json.loads(path.read_text())
+                    page["data"][0]["items"][0]["content"][0]["text"] = text
+                    write(path, page)
+                case = self.audit(self.index, other)
+                self.assertEqual(case["action"], "PASS" if valid else "RECOVER")
+                self.assertEqual(case["pending"], [] if valid else ["old"])
+                self.assertEqual(len(case["withdrawn"]), int(valid))
+
+    def test_reversed_nonoverlapping_turns_and_example_order_remain_invalid(self):
+        other = self.overlapping()
+        self.entry["turns"].reverse()
+        self.entry["source"] = "U2"
+        for end in (self.turn["startedAt"], None):
+            with self.subTest(end=end):
+                page = json.loads(self.page.read_text())
+                page["data"][0]["completedAt"] = end
+                write(self.page, page)
+                write(self.root / "review.json", {"format": "review-1", "entries": [self.entry]})
+                p = invoke(self.root, "audit", "--repo", self.repo, "--input", "review.json",
+                           "--index", self.index, "--index", other)
+                self.assertEqual(p.returncode, 2)
+        write(self.root / "policy.json", {
+            "format": "example-1", "turns": [{"id": "U2"}, {"id": "U3"}],
+            "requirements": [{"id": "old", "from": "U3", "until": "U2"}], "cases": [{"id": "one"}]})
+        p = invoke(self.root, "audit", "--input", "policy.json")
+        self.assertEqual(p.returncode, 2)
+        self.assertIn("later turn", p.stderr)

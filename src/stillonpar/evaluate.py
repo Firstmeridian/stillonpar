@@ -59,8 +59,13 @@ def _index(data, name):
     return result
 
 
-def _requirements(data):
+def _requirements(data, instruction_precedes):
     order = {turn: i for i, turn in enumerate(_index(data, "turns"))}
+    if instruction_precedes is None:
+        # A transcribed example has only the supplied order. A review can
+        # compare the actual user events even when the sessions overlap.
+        def instruction_precedes(first, second):
+            return order[first] < order[second]
     active, withdrawn = [], []
     for rule in _index(data, "requirements").values():
         start = _identifier(rule.get("from"), "requirement source")
@@ -70,7 +75,7 @@ def _requirements(data):
             active.append(rule)
             continue
         end = _identifier(rule["until"], "withdrawal turn")
-        if end not in order or order[end] <= order[start]:
+        if end not in order or not instruction_precedes(start, end):
             raise ValueError("withdrawal must reference a later turn")
         withdrawn.append({"id": rule["id"], "from": start, "until": end})
     return active, withdrawn
@@ -227,11 +232,11 @@ def _evaluate_case(case, criteria, conflicts, withdrawn):
     }
 
 
-def evaluate(data: dict) -> list[dict]:
+def evaluate(data: dict, *, instruction_precedes=None) -> list[dict]:
     """Evaluate D and N independently after applying ordered withdrawals."""
     if not isinstance(data, dict) or data.get("format") != "example-1":
         raise ValueError("unsupported input format, expected example-1")
-    active, withdrawn = _requirements(data)
+    active, withdrawn = _requirements(data, instruction_precedes)
     criteria, conflicts = _criteria(active)
     cases = _index(data, "cases")
     return [_evaluate_case(case, criteria, conflicts, withdrawn) for case in cases.values()]

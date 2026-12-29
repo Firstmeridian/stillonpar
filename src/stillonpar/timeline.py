@@ -90,6 +90,7 @@ def bind(entry, by_turn):
     aliases, gaps, refs = set(), [], []
     visible = []
     previous_start = None
+    session_starts = {}
     cutoff = instant(entry["at"]).timestamp()
     selected = set()
     for ref in records(entry.get("turns", []), "turns"):
@@ -118,11 +119,17 @@ def bind(entry, by_turn):
                 raise ValueError("duplicate resolved turn in one declaration")
             selected.add(identity)
             when = found["started_at"]
-            if when is not None and previous_start is not None and when < previous_start:
-                raise ValueError("list bound turns in chronological order")
-            if when is not None:
-                previous_start = when
             end_ms = turn_end_ms(found)
+            session = found["thread"], found["branch"]
+            if when is not None:
+                if previous_start is not None and when < previous_start:
+                    # The explicit source stays last even if its session was
+                    # already open when another session supplied a clarification.
+                    if (alias != entry.get("source") or end_ms is None
+                            or end_ms < previous_start * 1000 or when < session_starts.get(session, when)):
+                        raise ValueError("list bound turns in chronological order")
+                previous_start = when
+                session_starts[session] = when
             for item in found["items"]:
                 if not _available(found, item, cutoff, end_ms):
                     excluded.append(item["position"])

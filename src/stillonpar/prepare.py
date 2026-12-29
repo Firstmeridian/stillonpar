@@ -12,7 +12,7 @@ from .prepare_bindings import PREPARED, OBSERVATIONS, approval, binding, digest,
 from .prepare_candidates import candidate_time, commits, describe, proposals, token
 from .report import safe
 from .review import review
-from .timeline import instant, label, records, select, window
+from .timeline import instant, label, records, select, turn_end_ms, window
 
 
 def _read(path):
@@ -81,6 +81,21 @@ def _maps(args):
     return refs
 
 
+def _check_bulk_source(turns):
+    """A display order across sessions cannot resolve competing turn ends."""
+    source = turns[-1]
+    earliest = turn_end_ms(source)
+    for turn in turns[:-1]:
+        if (turn["thread"], turn["branch"]) == (source["thread"], source["branch"]):
+            continue
+        latest = turn_end_ms(turn)
+        if latest is not None and turn.get("completed_at_ms") is None:
+            latest = turn["completed_at"] * 1000 + 999
+        if earliest is None or latest is None or latest >= earliest:
+            raise ValueError("ambiguous handoff across sessions, repeat --turn TOKEN "
+                             "with the delivery source last")
+
+
 def _draft(args):
     history = load_histories(args.index, for_suggestions=args.suggest)
     turns = history["turns"]
@@ -91,6 +106,8 @@ def _draft(args):
         turns = [by_token[key] for key in args.turn]
     if not turns:
         raise ValueError("select at least one available turn")
+    if args.all_turns:
+        _check_bulk_source(turns)
     refs = [{"id": f"U{n}", "thread": t["thread"], "turn": t["id"], "branch": t["branch"],
              "revision": t["revision"], "source_version": t["source"]}
             for n, t in enumerate(turns, 1)]
@@ -319,7 +336,8 @@ def register(sub):
     listing.add_argument("--include-text", action="store_true", help="Show pre-sanitized previews")
     draft = command("draft", "Build an editable candidate. Last selected turn is the proposed source.")
     choose = draft.add_mutually_exclusive_group(required=True)
-    choose.add_argument("--turn", action="append", help="A list token. Repeat chronologically.")
+    choose.add_argument("--turn", action="append",
+                        help="Repeat chronologically, with the delivery source last even if it overlaps.")
     choose.add_argument("--all-turns", action="store_true", help="Use all turns from all selected files")
     draft.add_argument("--id", default="delivery-1", help="Unique delivery ID")
     draft.add_argument("--task", help="Reuse a task ID for rework")

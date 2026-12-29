@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import tempfile
 
-from .evaluate import loads
+from .evaluate import CHECKS, loads, valid_expected
 from .history import load_histories
 from .mappings import mappings, snapshot_paths
 from .prepare_bindings import PREPARED, OBSERVATIONS, approval, binding, digest, validate
@@ -159,10 +159,9 @@ def _approve(args):
                     rule["approved"] = True
                     continue
                 op = rule.get("check")
-                if op not in ("integer_equals", "sequence_equals", "manual"):
-                    raise ValueError("choose integer_equals, sequence_equals or manual")
-                if op != "manual" and type(rule.get("value")) is not (
-                        int if op == "integer_equals" else list):
+                if op not in (*CHECKS, "manual"):
+                    raise ValueError("choose integer_equals, sequence_equals, json_equals or manual")
+                if op != "manual" and not valid_expected(rule):
                     raise ValueError("invalid expected value for the selected check")
                 rule["approved"] = True
             entry["kind"] = "delivery"

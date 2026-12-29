@@ -116,3 +116,5 @@ python3 -I tools/wsl_trial.py --index "$SELECTED_COPY" --repo "$TARGET" --input 
 [可选的本地 API 试验](../tools/codex_trial.py)仅用合成的旧格式 rollout。先运行 `python3 -I tools/codex_trial.py` 预览，再加 `--run`，使用临时主目录和最小环境启动可信的 `codex app-server --stdio`。需要 Linux 的 libseccomp.so.2。若无法启用套接字限制，工具会拒绝启动。该限制只适用于本试验，不能证明一般性的进程隔离。
 
 在 2026-12-29 UTC 的一次 Linux 试验中，Codex 0.172.0-alpha.2 真实本地服务对两轮虚构内容返回了元数据和两页完整记录。旧格式下的 `thread/items/list` 返回 `-32601`。已保存分页未检测到缺口，直接导入 rollout 则记录了一项工具覆盖缺口。共找到四个 Git 候选和三条拟议要求，其中一条已撤回。D 失败，N 通过。四个版本中按设计缺少两个映射（B 和 T）。样例生成及 API 处理耗时 617 毫秒，八次脚本化 CLI 调用共耗时 704 毫秒。另一次合成试用在八个 D/N 位置中缺少一个版本。以上试验未测量人工成本、实际收益、私人历史覆盖、WSL 环境或在线模型行为。
+
+人工编写的条款也可使用 `json_equals`，须提供显式 `value`。自动建议只覆盖整数和数组。见[判据说明](usage_ZH.md)。

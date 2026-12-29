@@ -61,7 +61,7 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 {"id":"R3","from":"U2","approved":true,"field":"tags","check":"sequence_equals","value":["a","a","B"]}
 ```
 
-判据针对字面顶层字段，比较整数（`integer_equals`）或有序 JSON 数组（`sequence_equals`），区分布尔值与整数。未知判据、缺失或未核准的指令形成证据缺口。对同一字段的矛盾要求会被标记，其他字段上已确认的失败仍有效。D 和 N 都使用交付时的有效要求。若当前规范已改变，请另外按现行要求进行一次明确标识的检查并保留两份报告。
+判据针对字面顶层字段，比较整数（`integer_equals`）、有序 JSON 数组（`sequence_equals`）或指定类型的 JSON 值（`json_equals`）。显式 `null` 要求字段存在，省略预期的 `value` 无效。类型须准确一致，对象忽略键顺序，数组保留顺序、大小写与重复次数。未知判据、缺失或未核准的指令形成证据缺口。对同一字段的矛盾要求会被标记，其他字段上已确认的失败仍有效。D 和 N 都使用交付时的有效要求。若当前规范已改变，请另外按现行要求进行一次明确标识的检查并保留两份报告。
 
 精简的 `example-1` [观察文件](../acceptance/synthetic/evidence.json)含预先转写的回合、要求和案例，使用给定版本标识，不访问 Git。`review-1` 增加了人工核准、来源关联、版本核对和证据出处。
 
@@ -85,6 +85,19 @@ stillonpar versions --repo repo --input review.json --snapshot capture.json
 
 `stillonpar-report-1` 分开呈现事实与建议。`FIX` 表示当前存在反例。`NOT_REPRODUCED` 表示保留历史失败，同一案例在复查时通过。`RECOVER` 提示补证，`CONFLICT` 要求先解决判据矛盾，`NOT_DELIVERED` 单独列出未交付的情形。`PASS` 只对本次输入成立。版本明确但没有独立检查时可标为 `UNCHECKED`，证据缺失或无法信任时为 `UNKNOWN`。未交付任务不适用当前检查。即使某条通过，也应查看总体和各项证据缺口。
 
-报告可能包含参与比较的值、标识符、文件名和填写的理由。分享前请检查。当前预览不提供服务级退化估计、模型路由识别、主动复测或自动审查者。
+报告可能包含参与比较的值、标识符、文件名和填写的理由。分享前请检查。不估计服务级质量或推断模型路由。[固定复测](probe_ZH.md)与[独立审查](panel_ZH.md)需单独运行。
 
 已声明的交付在声明时须有可用的完整答复（最终答复或未标阶段），仅有进度说明无法定位 D。无时间的条目以回合终点为上界，缺失、矛盾或晚于交付时需补证。完整时间线仍保留。不支持解析时数值会悄然改变的 JSON 小数。
+
+## 无会话记录时比较指定观测
+
+`example-1` 可用于转录后的约定，包括不归因于任何智能体的公开规范。把每份带日期的来源用短别名列入 `turns`，另存来源映射。此格式的 `commit` 是用户提供的版本标识。审计不核实该版本是否存在，也不证明是谁交付。需要核对 Git 与 Codex 历史时用一份含多条记录的 `review-1`。
+
+```json
+{"format":"example-1","turns":[{"id":"policy-v1"}],
+ "requirements":[{"id":"public-only","from":"policy-v1","field":"hidden","check":"json_equals","value":true}],
+ "cases":[{"id":"draft","snapshots":{"D":{"commit":"v1","output_json":"{\"hidden\":false}"},
+                                     "N":{"commit":"v2","output_json":"{\"hidden\":true}"}}}]}
+```
+
+保存为 `policy.json`。运行 `stillonpar audit --input policy.json --input acceptance/synthetic/evidence.json --format json`。重复输入各用各自条款，案例 ID 不得重复。合并报告优先列当前失败项。此处草稿为历史失败、N 已修复。用到 `json_equals` 时报告标为 `field-checks-2`，其他比较保留 `field-checks-1`。用 `stillonpar --version` 核对安装版本。

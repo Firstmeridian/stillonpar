@@ -270,3 +270,23 @@ class PreparationTests(unittest.TestCase):
         only, = self.template()["records"]
         self.assertEqual(only["stage"], "N")
         self.assertEqual(self.audit("approved.json")["cases"][0]["verdicts"]["D"], "UNKNOWN")
+
+    def test_exact_null_requires_presence_and_explicit_approval(self):
+        self.change_instruction(1, "The field retired must be present and null.")
+        self.draft()
+        draft = read(self.root / "original.json")
+        draft["entries"][0]["requirements"] = [
+            {"id": "R1", "from": "U2", "field": "retired", "check": "json_equals"}]
+        write(self.root / "original.json", draft)
+        self.prepare("approve", *self.repo, *self.pages, "--input", "original.json", error=True)
+        draft["entries"][0]["requirements"][0]["value"] = None
+        write(self.root / "original.json", draft)
+        self.approve("original")
+        template = self.template()
+        for row in template["records"]:
+            row.update(checker="fixture-v1", environment="local",
+                       output_json='{"retired":null}' if row["stage"] == "N" else '{}')
+        self.observe(template)
+        report = self.audit("ready.json")
+        self.assertEqual(report["rules"], "field-checks-2")
+        self.assertEqual(report["cases"][0]["verdicts"], {"D": "FAIL", "N": "PASS"})

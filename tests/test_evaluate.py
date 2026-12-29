@@ -210,3 +210,25 @@ class EvaluationTests(unittest.TestCase):
         self.rules[2]["value"] = [1.1]
         self.snapshots["D"]["output_json"] = '{"revision":2,"items":[1.10]}'
         self.assertEqual(self.result()["verdicts"]["D"], "PASS")
+
+    def test_exact_json_including_explicit_null_and_absent_expected(self):
+        self.rules[:] = [dict(self.rules[0], check="json_equals", field="data")]
+        for value, wrong in [(None, "null"), (True, 1), (4, 4.0), (1.5, "1.5"),
+                             ("OK", "ok"), ({"a": [True, 0]}, {"a": [1, False]})]:
+            with self.subTest(value=value):
+                self.rules[0]["value"] = value
+                self.snapshots["D"]["output_json"] = json.dumps({"data": wrong})
+                self.snapshots["N"]["output_json"] = json.dumps({"data": value})
+                self.assertEqual(self.result()["verdicts"], {"D": "FAIL", "N": "PASS"})
+        self.rules[0]["value"] = None
+        self.snapshots["N"]["output_json"] = "{}"
+        self.assertEqual(self.result()["verdicts"]["N"], "FAIL")
+        self.rules[0].pop("value")
+        self.assertEqual(self.result()["verdicts"]["N"], "UNKNOWN")
+
+    def test_cross_check_conflict_retains_correct_types(self):
+        self.rules[:] = [self.rules[0], dict(self.rules[0], id="other", check="json_equals",
+                                               value=2.0)]
+        self.assertEqual(self.result()["verdicts"], {"D": "CONFLICT", "N": "CONFLICT"})
+        self.rules[1]["value"] = 2
+        self.assertEqual(self.result()["verdicts"], {"D": "PASS", "N": "PASS"})

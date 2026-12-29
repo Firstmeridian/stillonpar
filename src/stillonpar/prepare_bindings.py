@@ -2,7 +2,7 @@
 import hashlib
 import json
 
-from .report import report
+from .report import rule_version
 from .timeline import records
 
 PREPARED = "stillonpar-prepared-1"
@@ -16,7 +16,7 @@ def digest(value):
 
 def approval(entry):
     context = {k: v for k, v in entry.items() if k not in ("observations", "approval")}
-    return digest([PREPARED, report([])["rules"], context])
+    return digest([PREPARED, rule_version(entry.get("requirements", [])), context])
 
 
 def binding(entry, stage, version):

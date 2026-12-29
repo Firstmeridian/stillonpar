@@ -61,7 +61,7 @@ A confirmed clause looks like this.
 {"id":"R3","from":"U2","approved":true,"field":"tags","check":"sequence_equals","value":["a","a","B"]}
 ```
 
-The checker compares a literal top-level field with an integer (`integer_equals`) or an ordered JSON array (`sequence_equals`). It distinguishes booleans from integers. Unknown rules and missing or unconfirmed instructions leave gaps. Conflicting equalities are flagged. A failed check at another field remains valid. D and N both use requirements in force at the delivery. For changed current requirements, run a separate labeled assessment and retain both reports.
+The checker compares a literal top-level field with an integer (`integer_equals`), an ordered JSON array (`sequence_equals`) or a typed JSON value (`json_equals`). An explicit `null` requires the field to exist. Omitting the expected `value` is invalid. Types are exact. Objects ignore key order and arrays preserve order, case and multiplicity. Unknown rules and missing or unconfirmed instructions leave gaps. Conflicting equalities are flagged. A failed check at another field remains valid. D and N both use requirements in force at the delivery. For changed current requirements, run a separate labeled assessment and retain both reports.
 
 The smaller `example-1` [observation file](../acceptance/synthetic/evidence.json) contains pre-transcribed turns, requirements and cases. It uses supplied version labels without consulting Git. Review input `review-1` adds approval, source resolution, version checks and evidence provenance.
 
@@ -85,6 +85,19 @@ A capture includes selected paths, base blob IDs, index bytes and working bytes.
 
 `stillonpar-report-1` separates facts from recommendations. `FIX` indicates a present counterexample. `NOT_REPRODUCED` preserves an earlier failure with a pass now. `RECOVER` calls for better evidence, `CONFLICT` for resolving incompatible rules, and `NOT_DELIVERED` keeps unfinished cases separate. `PASS` is scoped to these inputs. A known version with no independent check can be `UNCHECKED`. Missing or unreliable evidence is `UNKNOWN`. A pending task has no applicable current check. Check global and per-entry gaps even when one clause passes.
 
-Reports may include compared values, IDs, file names and supplied reasons. Inspect them before sharing. This preview has no service-wide quality estimate, model-routing inference, active probe or automated reviewer.
+Reports may include compared values, IDs, file names and supplied reasons. Inspect them before sharing. There is no service-wide quality estimate or model-routing inference. Run [fixed trials](probe.md) or organize [independent review](panel.md) separately.
 
 A declared handoff must have a complete agent response (final or without a phase) available at the declaration. Commentary alone cannot anchor D. An undated item uses the turn end as an upper bound. If this is missing, inconsistent or later than the handoff, supply better evidence. The full timeline stays visible. JSON decimals that would silently change value during parsing are unsupported.
+
+## Compare scoped observations without a conversation
+
+Use `example-1` for a transcribed contract, including a public specification with no agent attribution. Assign each dated source a short alias in `turns` and keep an independent source map. A `commit` in this input is a supplied opaque version label. The audit does not verify its existence or prove who delivered it. For Git verification and Codex history use one `review-1` with separate entries.
+
+```json
+{"format":"example-1","turns":[{"id":"policy-v1"}],
+ "requirements":[{"id":"public-only","from":"policy-v1","field":"hidden","check":"json_equals","value":true}],
+ "cases":[{"id":"draft","snapshots":{"D":{"commit":"v1","output_json":"{\"hidden\":false}"},
+                                     "N":{"commit":"v2","output_json":"{\"hidden\":true}"}}}]}
+```
+
+Save as `policy.json`. Run `stillonpar audit --input policy.json --input acceptance/synthetic/evidence.json --format json`. Repeated inputs use their own clauses and must have distinct case IDs. The combined report prioritizes current failures. The draft is a historical failure fixed at N. Reports using `json_equals` show `field-checks-2`. Other comparisons retain `field-checks-1`. Use `stillonpar --version` to check the installed package.

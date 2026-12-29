@@ -135,6 +135,18 @@ def _same(a, b):
     return a == b
 
 
+CHECKS = ("integer_equals", "sequence_equals", "json_equals")
+
+
+def valid_expected(rule):
+    if "value" not in rule:
+        return False
+    op, value = rule.get("check"), rule["value"]
+    return ((op == "integer_equals" and type(value) is int)
+            or (op == "sequence_equals" and isinstance(value, list))
+            or op == "json_equals")
+
+
 def _criterion(rule):
     field, op, expected = rule.get("field"), rule.get("check"), rule.get("value")
     check = {
@@ -144,10 +156,9 @@ def _criterion(rule):
     }
     if not check["path"] or not isinstance(op, str) or not op:
         return dict(check, reason="invalid field or check")
-    if op not in ("integer_equals", "sequence_equals"):
+    if op not in CHECKS:
         return dict(check, reason="unsupported check")
-    required_type = int if op == "integer_equals" else list
-    if type(expected) is not required_type:
+    if not valid_expected(rule):
         return dict(check, reason="invalid expected value")
     return dict(check, expected=expected)
 

@@ -1,0 +1,101 @@
+"""Check retained public study outputs with the installed CLI. No new timing or provider calls."""
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+TOOLS = Path(__file__).resolve().parent
+DATA = TOOLS.parent / "acceptance"
+HELD = DATA / "holdout"
+
+
+def same(expected, observed, context):
+    if json.dumps(expected, sort_keys=True) != json.dumps(observed, sort_keys=True):
+        raise ValueError(f"study evidence differs at {context}")
+
+
+def check_rows(reference, rows):
+    same(sorted(reference), sorted(r["id"] for r in rows), "row IDs")
+    for row in rows:
+        ref = reference[row["id"]]
+        target, old, current = ref["expected"], ref["delivery"], ref["observed"]
+        if current is None:
+            action = "RECOVER"
+        elif current != target:
+            action = "FIX"
+        elif old is None:
+            action = "RECOVER"
+        elif old != target:
+            action = "NOT_REPRODUCED"
+        else:
+            action = "PASS"
+        same(dict(ref, action=action), row, row["id"])
+
+
+def verify(folder, repeat_matcher):
+    binary = shutil.which("stillonpar")
+    if not binary:
+        raise ValueError("activate an installed candidate first")
+    env = dict(HOME=folder, PATH=str(Path(binary).absolute().parent) + os.pathsep + os.defpath,
+               LC_ALL="C.UTF-8", STILLONPAR_BIN=str(Path(binary).absolute()))
+
+    def call(script, *args):
+        return json.loads(subprocess.check_output([sys.executable, "-I", "-B", TOOLS / script, *args],
+                          stdin=subprocess.DEVNULL, cwd=folder, env=env, timeout=120))
+
+    same("8939541e85d829bbe774ca4c705dec90e8a709461a1a96a1c89912e3e764d10e",
+         sha256((TOOLS / "holdout_metrics.py").read_bytes()).hexdigest(), "preregistered scorer")
+    if repeat_matcher:
+        from importlib.metadata import version
+        same("1.1.1", version("pathspec"), "optional matcher version")
+    study = json.loads((HELD / "machine.json").read_bytes())
+    same(["X", "Y", "Z"], [b["batch"] for b in study["batches"]], "selected batches")
+    for batch in study["batches"]:
+        key = batch["batch"]
+        args = ("--batch", key, "--arm")
+        ref = call("template_trial.py", *args, "reference")
+        same(batch["reference"], ref, f"{key} Git reference")
+        same(10, len(ref), f"{key} reference length")
+        for arm in ("git", "pathspec", "stillonpar"):
+            rows = batch["trials"][arm]["rows"]
+            check_rows(ref, rows)
+            if arm != "pathspec" or repeat_matcher:
+                same(rows, call("template_trial.py", *args, arm), f"{key} {arm} order and evidence")
+    for scripts, groups in [(("holdout_metrics.py", HELD / "machine.json"), "XYZ"),
+                            (("holdout_operators.py",), "XZ")]:
+        result = call(*scripts)["batches"]
+        same(sorted(groups), sorted(result), "scored batches")
+        for batch, arms in result.items():
+            same(["git", "pathspec", "stillonpar"], sorted(arms), "arms")
+            for metrics in arms.values():
+                same(3 if batch == "X" else 0, metrics["top5_hits"], "top five")
+                same([0, 0, 0], [metrics[k] for k in ("misses", "false_alarms", "unsupported")], "errors")
+    static = call("static_trial.py")
+    same({"export": "UNKNOWN", "backup": "UNKNOWN", "licensing": "PASS", "desktop": "PASS",
+          "toolchains": "PASS", "locks": "PASS"},
+         {row["id"]: row["verdicts"]["N"] for row in static["results"]}, "independent static reference")
+
+    pilot = call("adjudication_trial.py", "score", DATA / "adjudication")
+    same([True, False], [pilot["complete"], pilot["matched_metering"]], "pilot scope")
+    for arm, values in {"D": [0, 0, 6], "P": [1, 2, 3], "G3": [2, 3, 1], "S": [2, 3, 1]}.items():
+        metrics = pilot["arms"][arm]["overall"]
+        same(values + [0, 0, 0], [metrics[k] for k in (
+            "hits", "correct_dismissals", "unresolved", "false_confirmations",
+            "false_dismissals", "severity_undercalls")], f"pilot {arm}")
+    matcher = "pathspec rerun" if repeat_matcher else "retained pathspec rows"
+    print(f"Study replay passed ({matcher}). 3 Git batches, 6 operator reports, "
+          "6 static projections and 4 adjudication arms.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repeat-pathspec", action="store_true",
+                        help="also rerun the optional pathspec 1.1.1 comparator")
+    args = parser.parse_args()
+    with TemporaryDirectory(prefix="sop-replay-") as temp:
+        verify(temp, args.repeat_pathspec)

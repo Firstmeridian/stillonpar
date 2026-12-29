@@ -57,6 +57,9 @@ def verify(tmp):
                     "prepare", "skill", "copilot"):
         run(binary, command, "--help")
     run(python, "-I", "-m", "unittest", "discover", "-s", ROOT / "tests", "-v")
+    # Study replay uses only the installed product and preselected public data.
+    env["PATH"] = str(binary.parent) + os.pathsep + os.defpath
+    run(python, "-I", "-B", ROOT / "tools/verify_studies.py")
 
     # A separate final check supplies no answers, repo paths, Git or Codex.
     # This audit hook detects accidental dependencies. It is not a sandbox.

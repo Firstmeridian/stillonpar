@@ -1,0 +1,14 @@
+{
+  "format": "static-projection-1",
+  "repository": "Firstmeridian/listcove",
+  "source": "146de0e60a4434d4855785555409f7e7cf3f2875",
+  "pr": 1,
+  "clauses": [
+    {"id": "licensing", "from": "spec:L3,L41", "target": "Original code declared MIT, not all third-party code."},
+    {"id": "desktop", "from": "spec:L35", "target": "Desktop application's resolved tauri dependency has major version 2. CLI alone is insufficient."},
+    {"id": "export", "from": "spec:L287+sync:L122", "target": "A recorded production export contains format, schema_version, export time, scope and options. No such artifact leaves this unknown."},
+    {"id": "backup", "from": "spec:L291+sync:L128", "target": "Once enabled, a complete backup has a manifest and referenced attachment files from one snapshot. Without such a backup the check is open."},
+    {"id": "toolchains", "from": "guide:L28", "target": "Exact Rust, Node and package manager versions are pinned in committed configuration."},
+    {"id": "locks", "from": "guide:L28,L51", "target": "Dependency lockfiles are committed for the applicable package managers. Shared workspace locks are valid."}
+  ]
+}

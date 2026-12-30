@@ -38,12 +38,23 @@ def _lookup(link, history):
     return result
 
 
-def _delivery_response(source):
+def _delivery_response(source, gaps):
     """A truncated reply may still give a reliable cutoff, never proof of D."""
     if source and source["complete"]:
-        for item in reversed(source["items"]):
-            if item["type"] == "agentMessage" and item.get("phase") in (None, "final_answer"):
-                return source, item
+        replies = [item for item in source["items"] if item["type"] == "agentMessage"
+                   and item.get("phase") in (None, "final_answer")]
+        if replies:
+            # Precise times can supersede item order. Ties are broken by
+            # position. Mixed precision can make those comparisons cyclic,
+            # so verify the candidate against every other reply in a second pass.
+            last = replies[0]
+            for reply in replies[1:]:
+                if precedes((source, last), (source, reply)) is True:
+                    last = reply
+            if all(precedes((source, item), (source, last)) is True
+                   for item in replies if item is not last):
+                return source, last
+            gaps.append("cannot establish the last delivery response")
     return source, None
 
 
@@ -166,7 +177,7 @@ def _case(entry, link, history, repo, selected):
                 "checks": [], "edit_after_test": None}
     gaps = list(link["gaps"])
     turns = _lookup(link, history)
-    response = _delivery_response(turns.get(link["source"]))
+    response = _delivery_response(turns.get(link["source"]), gaps)
     clauses, pending = _clauses(entry, turns, response, gaps)
     version_data = mappings(repo, entry, selected)
     for stage, ref in version_data["references"].items():

@@ -97,6 +97,39 @@ class ResponseCutoff(unittest.TestCase):
                     dict(t["items"][-1], id="replacement", completedAtMs=at)))
                 self.assertEqual(self.audit()["verdicts"]["D"], expected)
 
+    def test_completion_evidence_precedes_array_order_for_multiple_answers(self):
+        self.page("B", "withdraw items", 5500)
+        for reverse in (False, True):
+            for damaged in ("early", "late", None):
+                with self.subTest(reverse=reverse, damaged=damaged):
+                    self.page("A", "size=1 items=3", 1500, answer=5000, end=8000)
+                    def add_reply(turn):
+                        proto = turn["items"].pop()
+                        a = dict(proto, id="early", truncated=damaged == "early")
+                        b = dict(proto, id="late", completedAtMs=6000, truncated=damaged == "late")
+                        turn["items"].extend([b, a] if reverse else [a, b])
+                    self.modify_turn("A", add_reply)
+                    row = self.audit()
+                    self.assertEqual(row["verdicts"]["D"], "UNKNOWN" if damaged == "late" else "PASS")
+                    self.assertEqual(row["verdicts"]["N"], "PASS")
+                    self.assertEqual(row["pending"], [])
+                    self.assertEqual(len(row["withdrawn"]), 1)
+
+    def test_tied_final_answers_retain_local_order_but_order_cycles_cannot_support_d(self):
+        self.page("B", "withdraw items", 3000)
+        for times, damaged, expected in (
+                ([5000, 5000], 0, "PASS"), ([5000, 5000], 1, "UNKNOWN"),
+                ([6000, None, 4000], None, "UNKNOWN"),
+                ([6000, None, 4000, 7000], None, "PASS")):
+            with self.subTest(times=times, damaged=damaged):
+                self.page("A", "size=1 items=3", 1500, answer=5000, end=8000)
+                def answers(turn):
+                    proto = turn["items"].pop()
+                    turn["items"].extend(dict(proto, id=str(i), completedAtMs=t,
+                                              truncated=i == damaged) for i, t in enumerate(times))
+                self.modify_turn("A", answers)
+                self.assertEqual(self.audit()["verdicts"]["D"], expected)
+
     def test_guided_approval_stops_an_instruction_after_a_truncated_reply(self):
         self.page("A", "size=1", 1500, answer=5000, end=6000)
         self.modify_turn("A", lambda t: t["items"][-1].update(truncated=True))

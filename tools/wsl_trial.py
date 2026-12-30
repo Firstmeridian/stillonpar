@@ -92,7 +92,7 @@ def trial(args, directory):
                      for t in turns)
     result.update(turns=len(turns), incomplete_turns=incomplete,
                   sessions=len({(t["thread"], t["branch"]) for t in turns}),
-                  history_gaps=len(history["gaps"]), deliveries=None, missing_D=None,
+                  history_gaps=len(history["gaps"]), deliveries=None, available_actions=None, missing_D=None,
                   missing_N=None, missing_version_fraction=None, unknown_verdicts=None,
                   unchecked_verdicts=None, mapping_corrections=None)
     if args.input:
@@ -102,6 +102,7 @@ def trial(args, directory):
         if not isinstance(data, dict) or data.get("format") != "review-1":
             raise ValueError
         report = review(args, data)
+        result["available_actions"] = len(report["cases"])
         rows = [r for r in report["cases"] if r["kind"] == "delivery"]
         for stage in ("D", "N"):
             result["missing_" + stage] = sum(r["versions"][stage] is None for r in rows)
@@ -116,6 +117,9 @@ def trial(args, directory):
                 len(turns) != 2 or report["counts"] != {
                     "FIX": 1, "NOT_REPRODUCED": 1, "RECOVER": 1, "NOT_DELIVERED": 1, "PASS": 1}):
             raise ValueError
+    if args.reviewed_actions is not None and (result["available_actions"] is None
+                                              or args.reviewed_actions > result["available_actions"]):
+        raise ValueError
     result["processing_ms"] = round(1000 * (time.perf_counter() - start))
     return result
 

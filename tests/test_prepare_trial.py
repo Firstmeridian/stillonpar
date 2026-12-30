@@ -59,3 +59,18 @@ class TrialTests(unittest.TestCase):
         self.assertEqual(result["seconds_saved"], -50)
         self.helper("--preparation-seconds", "12", "--correction-seconds", "50", error=True)
         self.helper("--manual-steps", "do-not-share", error=True)
+
+    def test_one_reviewed_action_per_report_case_including_unfinished_work(self):
+        self.helper("--reviewed-actions", "6", "--useful-actions", "6", error=True)
+        self.helper("--reviewed-actions", "4", "--useful-actions", "3",
+                    "--false-alarms", "2", error=True)
+        report = self.helper("--reviewed-actions", "5", "--useful-actions", "2",
+                             "--false-alarms", "1")
+        self.assertEqual(report["deliveries"], 4)
+        self.assertEqual(report["available_actions"], 5)
+        self.assertEqual(report["reviewed_actions"], 5)
+        self.assertEqual(report["useful_actions"], 2)
+        self.assertEqual(report["false_alarms"], 1)
+        bare = ("--index", ROOT / "acceptance/synthetic/codex/index.json")
+        self.assertIsNone(self.helper(*bare)["available_actions"])
+        self.helper(*bare, "--reviewed-actions", "1", error=True)

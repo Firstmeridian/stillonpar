@@ -132,18 +132,18 @@ class PanelCounterexamples(unittest.TestCase):
         self.assertIn("missing session alias", panel._render(report))
         self.assertEqual(ledger.read_bytes(), before)
 
-    def uuid_slate(self):
+    def uuid_slate(self, reporters=("G1B",)):
         self.external = UUID("aef07cb1-fca1-48bd-aab7-14b2706bd4bf")
         self.internal = UUID("166b3d7b-4e13-47d6-8695-90d435087121")
         for role, session in (("G1A", "first-reader"), ("G1B", str(self.internal)),
                               ("G2", self.external.hex), ("G3", "visit-G3")):
-            result = answer(self.export(role), [finding()] if role == "G1B" else [])
+            result = answer(self.export(role), [finding()] if role in reporters else [])
             result["reviewer"]["session"] = session
             self.record("import", result)
         with panel._session(self.store) as (state, _):
             slate = panel.slate_template(state.material_id, state.candidates())
-        row, = slate["candidates"]
-        row.update(approved=True, claim="Wrong length", evidence="One item", reproduce="Count")
+        for row in slate["candidates"]:
+            row.update(approved=True, claim="Wrong length", evidence="One item", reproduce="Count")
         return slate
 
     def test_slate_removes_alternate_uuid_spellings_from_every_prose_field(self):
@@ -192,6 +192,42 @@ class PanelCounterexamples(unittest.TestCase):
         self.assertIn("alias", panel._render(report))
         self.assertIn(row["id"], report["unresolved"])
         self.assertEqual(ledger.read_bytes(), before)
+
+    def test_dependent_duplicates_inherit_a_gap_on_their_confirmation(self):
+        slate = self.uuid_slate(("G1A", "G1B", "G2"))
+        target = slate["candidates"][0]
+        target["claim"] += " reported by " + self.external.urn
+        with panel._session(self.store) as (state, _):
+            packet = state.preview("G3-check", slate, replay=True)
+        ledger = self.store / "ledger.jsonl"
+        self.legacy_record(ledger, "export",
+                           dict(role="G3-check", packet=packet["id"], slate=slate))
+        self.reply = reply = answer(packet)
+        for d in reply["decisions"]:
+            d.update(reason="Inspect list", evidence="One element")
+            if d["id"] == target["id"]:
+                d.update(outcome="confirm", severity="high")
+            else:
+                d.update(outcome="duplicate", duplicate_of=target["id"])
+        self.legacy_record(ledger, "import", reply)
+        before = ledger.read_bytes()
+        report = self.report()
+        self.assertEqual(list(report["legacy_gaps"]), [target["id"]])
+        dependency = next(d for d in reply["decisions"] if d["outcome"] == "duplicate")
+        local = dict(format="review-note-1", author="owner", material=report["material"],
+                     decision=dict(dependency, reason="Another check"))
+        with self.subTest("prior dispositions"):
+            self.assertCountEqual(report["unresolved"], [r["id"] for r in slate["candidates"]])
+        with self.subTest("new local link"), self.assertRaisesRegex(ValueError, "unresolved"):
+            self.record("append", local)
+        with self.subTest("new linked amendment"), self.assertRaisesRegex(ValueError, "unresolved"):
+            self.record("append", self.amend(dependency["id"], "duplicate",
+                                             duplicate_of=target["id"]))
+        self.assertEqual(ledger.read_bytes(), before)
+        self.legacy_record(ledger, "append", local)
+        after = self.report()
+        self.assertEqual(after["unresolved"], report["unresolved"])
+        self.assertEqual(after["notes"][0]["note"], local)
 
     def test_review_excludes_common_assignments_and_codex_rollout_events(self):
         for n, excerpt in enumerate((

@@ -170,9 +170,12 @@ class _Round:
         decision(d, found)
         severity = d["severity"]
         if d["outcome"] == "duplicate":
-            outcomes = dispositions[d["duplicate_of"]]
+            linked = d["duplicate_of"]
+            outcomes = dispositions[linked]
             target = next(iter(outcomes)) if len(outcomes) == 1 else None
             verify_duplicate(d, target, found[d["id"]])
+            require(replay or (linked not in self.legacy_gaps and linked not in self.slate_gaps),
+                    "duplicate target has unresolved evidence")
             severity = target[1]
         # A duplicate inherits a confirmed severity even though its own
         # severity field is null. Preserve v1 records with a visible warning.
@@ -213,10 +216,12 @@ class _Round:
         for ident, warning in self.slate_gaps.items():
             gaps[ident] = f"{gaps[ident]}. {warning}" if ident in gaps else warning
         dissent = [k for k, values in dispositions.items() if len(values) > 1]
+        # Duplicate targets must be direct confirmations. A historical gap in
+        # the target leaves existing links open without rewriting the decision.
         unresolved = [k for k, values in dispositions.items() if self.version_gap or
-                      k in gaps or
-                      len(values) != 1 or
-                      any(v[0] in ("conflict", "request") or v[2] in dissent for v in values)]
+                      k in gaps or len(values) != 1 or
+                      any(v[0] in ("conflict", "request") or v[2] in dissent or v[2] in gaps
+                          for v in values)]
         inventory = {
             "clauses": {c["id"]: c["text"] for c in self.public["clauses"]},
             "files": {f["name"]: digest(f) for f in self.public["files"]},

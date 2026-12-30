@@ -9,11 +9,12 @@ from ..evaluate import _same
 TASKS = ("P01", "P02", "P03")
 ROLES = ("worker", "reviewer", "judge")
 GRADERS = ("checks-1", "checks-2", "checks-3", "checks-4", "checks-5", "checks-6", "checks-7",
-           "checks-8")
+           "checks-8", "checks-9")
 EXTENDED = GRADERS[2:]
 STEP_CHECKS = GRADERS[3:]
 REPORT_CHECKS = GRADERS[4:]
 UUID_CHECKS = GRADERS[5:]
+EXPANDED_SYNTAX = GRADERS[8:]
 CURRENT = GRADERS[-1]
 VERSION = "fixed-1"
 
@@ -141,6 +142,7 @@ def _check_code(task, answer, first, grader):
     checks = []
     try:
         expr = expressions.parse(answer.get("expression"))
+        expanded = grader in EXPANDED_SYNTAX
         if task == "P01":
             points = [(4, 5, True), (5, 5, True), (6, 5, True), (6, 5, False)]
             if grader != "checks-1":
@@ -150,6 +152,7 @@ def _check_code(task, answer, first, grader):
             if grader in EXTENDED:
                 cells = expressions.boundary_cells(expr)
                 points += [(v, t, e) for v in cells for t in cells for e in (False, True)]
+            expressions.validate_boundary(expr, extended=expanded)
             for value, threshold, enabled in points:
                 observed = expressions.trigger(expr, value, threshold, enabled)
                 checks.append(observed is (enabled and value >= threshold))
@@ -168,7 +171,7 @@ def _check_code(task, answer, first, grader):
                         unbounded = True
                 cases.extend([str(i) for i in range(n)] for n in sorted(lengths))
             for tags in cases:
-                actual = expressions.export(expr, tags)
+                actual = expressions.export(expr, tags, extended=expanded)
                 expected = list(dict.fromkeys(tags)) if first else tags
                 checks.append(type(actual.get("version")) is int and actual["version"] == 1
                               and _same(actual.get("tags"), expected))

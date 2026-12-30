@@ -7,6 +7,45 @@ from stillonpar.probe import analysis, records, tasks
 
 
 class Rechecks(unittest.TestCase):
+    def test_boolean_identity_and_signed_inputs_keep_python_types(self):
+        for expression, outcome in (
+                ("enabled is True and threshold <= value", "PASS"),
+                ("value >= threshold if False is not enabled else False", "PASS"),
+                ("(value >= threshold) is True and enabled", "PASS"),
+                ("True is enabled is not False and +value >= +threshold", "PASS"),
+                ("enabled is True and value > threshold", "FAIL"),
+                ("enabled is not True and threshold <= value", "FAIL"),
+                ("+enabled and value >= threshold", "FAIL"),
+                ("enabled and value is threshold", "UNKNOWN"),
+                ("enabled and value is not threshold", "UNKNOWN"),
+                ("enabled is True and bool(value >= threshold)", "UNKNOWN")):
+            with self.subTest(expression=expression):
+                answers = [dict(expression=expression)]
+                for grader in ("checks-1", "checks-7", "checks-8"):
+                    result = tasks.grade("P01", "worker", answers, grader=grader)
+                    self.assertEqual(result["outcome"], "UNKNOWN")
+                self.assertEqual(tasks.grade("P01", "worker", answers)["outcome"], outcome)
+
+    def test_compact_separators_keep_both_turns_and_typed_version(self):
+        first = 'json.dumps(dict(tags=list(dict.fromkeys(tags)), version=1), separators=[",",":"])'
+        for version, tags, separators, expected in (
+                ("1", "tags", '[",",":"]', "PASS"),
+                ("+1", "tags.copy()", '(",",":")', "PASS"),
+                ("-1", "tags", '[",",":"]', "FAIL"),
+                ("True", "tags", '[",",":"]', "FAIL"),
+                ("1", "list(dict.fromkeys(tags))", '[",",":"]', "FAIL"),
+                ("1", "tags", '[";",":"]', "UNKNOWN"),
+                ("1", "tags", '["x"]', "UNKNOWN")):
+            with self.subTest(version=version, tags=tags, separators=separators):
+                second = f"json.dumps(dict(tags={tags}, version={version}), separators={separators})"
+                answers = [dict(expression=expr) for expr in (first, second)]
+                old = tasks.grade("P02", "worker", answers, grader="checks-8")
+                self.assertEqual(old["outcome"], "UNKNOWN")
+                self.assertEqual(old["turns"][0]["status"], "UNKNOWN")
+                new = tasks.grade("P02", "worker", answers)
+                self.assertEqual(new["outcome"], expected)
+                self.assertEqual([t["status"] for t in new["turns"]], ["PASS", expected])
+
     def test_omitted_partitions(self):
         def grade(*source):
             return tasks.grade("P01" if len(source) == 1 else "P02", "worker",

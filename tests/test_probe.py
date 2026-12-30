@@ -62,6 +62,19 @@ class ProbeCLI(unittest.TestCase):
         self.assertEqual(old["trial"], current["trial"])
         self.assertEqual(current["available"], ["checks-4", "checks-5"])
 
+    def test_regrade_equivalent_syntax_leaves_historical_unknown_intact(self):
+        old = self.template(grader="checks-8")
+        old["turns"][0]["answer"]["expression"] = "enabled is True and value >= threshold"
+        self.assertEqual(self.submit(old)["outcome"], "UNKNOWN")
+        args = ("--store", "log", "--period", "day1")
+        receipt = self.cli("baseline", *args)["receipt"]
+        for count in (1, 0):
+            self.assertEqual(self.cli("regrade", "--store", "log", "--grader", "checks-9"),
+                             dict(appended=count, grader="checks-9"))
+        self.assertEqual(self.cli("baseline", *args)["receipt"], receipt)
+        self.assertEqual(self.cli("report", *args)["first"], {"UNKNOWN": 1})
+        self.assertEqual(self.cli("report", *args, "--grader", "checks-9")["first"], {"PASS": 1})
+
     def test_first_attempt_timeout_retry_and_insufficient_sample(self):
         original = self.template()
         self.submit(original)

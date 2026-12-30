@@ -38,13 +38,16 @@ def _boundary(node, inputs):
             return not value
         if isinstance(node.op, ast.USub):
             return -value
+        if isinstance(node.op, ast.UAdd):
+            return +value
     if isinstance(node, ast.IfExp):
         return _boundary(node.body if _boundary(node.test, inputs) else node.orelse, inputs)
     if isinstance(node, ast.Compare):
         left = _boundary(node.left, inputs)
         for op, other in zip(node.ops, node.comparators):
             right = _boundary(other, inputs)
-            tests = {ast.Eq: left == right, ast.NotEq: left != right, ast.Lt: left < right,
+            tests = {ast.Is: left is right, ast.IsNot: left is not right,
+                     ast.Eq: left == right, ast.NotEq: left != right, ast.Lt: left < right,
                      ast.LtE: left <= right, ast.Gt: left > right, ast.GtE: left >= right}
             if type(op) not in tests:
                 raise Unsupported("unsupported comparison")
@@ -55,16 +58,32 @@ def _boundary(node, inputs):
     raise Unsupported("outside the boundary expression language")
 
 
-def trigger(expr, value, threshold, enabled):
+def validate_boundary(expr, *, extended):
+    """Check all branches once, including any skipped by short circuiting."""
+    allowed = (ast.Compare, ast.BoolOp, ast.UnaryOp, ast.IfExp, ast.Name, ast.Constant,
+               ast.And, ast.Or, ast.Not, ast.USub, ast.Load,
+               ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE)
+    if extended:
+        allowed += (ast.UAdd, ast.Is, ast.IsNot)
     for node in ast.walk(expr):
-        if not isinstance(node, (ast.Compare, ast.BoolOp, ast.UnaryOp, ast.IfExp, ast.Name,
-                                 ast.Constant, ast.And, ast.Or, ast.Not, ast.USub, ast.Load,
-                                 ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE)):
+        if not isinstance(node, allowed):
             raise Unsupported("outside the boundary expression language")
+        # Integer identity can depend on interpreter internals. Only permit
+        # identity comparisons against a boolean singleton, even within chains.
+        if extended and isinstance(node, ast.Compare):
+            left = node.left
+            for op, right in zip(node.ops, node.comparators):
+                if isinstance(op, (ast.Is, ast.IsNot)) and not any(
+                        isinstance(n, ast.Constant) and type(n.value) is bool for n in (left, right)):
+                    raise Unsupported("identity comparison requires True or False")
+                left = right
         if isinstance(node, ast.Name) and node.id not in ("value", "threshold", "enabled"):
             raise Unsupported("unexpected input name")
         if isinstance(node, ast.Constant) and type(node.value) not in (bool, int):
             raise Unsupported("only boolean and integer literals are allowed")
+
+
+def trigger(expr, value, threshold, enabled):
     return _boundary(expr, dict(value=value, threshold=threshold, enabled=enabled))
 
 
@@ -76,9 +95,12 @@ def _method(node, name, method):
     return isinstance(node, ast.Attribute) and _name(node.value, name) and node.attr == method
 
 
-def _field(node, tags):
+def _field(node, tags, extended):
     if isinstance(node, ast.Constant) and type(node.value) in (int, bool, str, type(None)):
         return node.value
+    if (extended and isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub))
+            and isinstance(node.operand, ast.Constant) and type(node.operand.value) is int):
+        return ast.literal_eval(node)
     if _name(node, "tags"):
         return tags
     if isinstance(node, ast.Subscript) and _name(node.value, "tags"):
@@ -112,7 +134,7 @@ def _kwargs(call):
     return {kw.arg: kw.value for kw in call.keywords}
 
 
-def export(node, tags):
+def export(node, tags, *, extended):
     if not (isinstance(node, ast.Call) and _method(node.func, "json", "dumps")
             and len(node.args) == 1):
         raise Unsupported("expected json.dumps")
@@ -133,10 +155,10 @@ def export(node, tags):
                 continue
             if key == "indent" and type(value) is int and 0 <= value <= 8:
                 continue
-            if key == "separators" and value == (",", ":"):
+            if key == "separators" and (value == (",", ":") or extended and value == [",", ":"]):
                 continue
             raise Unsupported("unsupported formatting option")
-        obj = {key: _field(value, tags) for key, value in fields.items()}
+        obj = {key: _field(value, tags, extended) for key, value in fields.items()}
         return loads(json.dumps(obj, **options))
     except (TypeError, ValueError, OverflowError) as exc:
         raise Unsupported("unsupported export or formatting") from exc

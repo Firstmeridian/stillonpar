@@ -111,14 +111,14 @@ class SessionIdentity(unittest.TestCase):
                 for step, alias in zip(trial["turns"], aliases, strict=True):
                     step["session"] = alias
                 log.record(trial)
-            self.assertEqual(tasks.CURRENT, "checks-8")
-            for grader in ("checks-6", "checks-7", tasks.CURRENT):
+            self.assertEqual(tasks.CURRENT, "checks-9")
+            for grader in ("checks-6", "checks-7", "checks-8", tasks.CURRENT):
                 self.assertEqual(log.regrade(grader), 2)
                 self.assertEqual(log.regrade(grader), 0)
         with records.ledger(root) as log:
             for i, (old, new) in enumerate([("RUN_ERROR", "PASS"), ("PASS", "RUN_ERROR")]):
                 self.assertEqual(analysis.report(log, f"p{i}", "checks-5")["first"], {old: 1})
-                for grader in ("checks-6", "checks-7", tasks.CURRENT):
+                for grader in ("checks-6", "checks-7", "checks-8", tasks.CURRENT):
                     self.assertEqual(analysis.report(log, f"p{i}", grader)["first"], {new: 1})
             first, second = log.runs.values()
             self.assertEqual(first["turns"][0]["session"], SESSION.urn)

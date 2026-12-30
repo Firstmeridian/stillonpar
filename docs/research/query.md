@@ -17,3 +17,16 @@ Run three fresh, non-inheriting agent conversations per batch, one per method. G
 Operators may write local scripts. Do not run downloaded code. Do not access other repositories, results, conversations or network services. Supply one requested task per operator, with no retry or coaching. Include requirements recovery, queries, code writing, errors and report assembly. Charge from the coordinator's pre-dispatch clock through the first completed report file using local UTC milliseconds. The cap is 600 seconds. A report arrives as a batch. Time to first hit is submission time when any current issue is verified. Keep timeouts, incomplete answers and negative outcomes. Classify a missing or invalid submission as no verified hits. Measure wall time and one-time setup separately. Record human time, charges and tokens as unknown. Do not compare these times to the prepared-display times.
 
 Apply [the frozen metrics](../../tools/holdout_metrics.py) to the operator's actual row order. Require agreement on case, target, N version and value for a verified current hit. Count exact complete rows separately, including D and its version, and inspect nonalarms. Report first hit, top five, false positives, misses and positive batches without a hit. No dismissal stage. The original human study is still required. No product tuning from these outputs.
+
+## First submissions and input fault
+
+Protocol [a334eb2](https://github.com/Firstmeridian/stillonpar/commit/a334eb207d01b34d4fcf67d90ea1cf8f221243ef) preceded all six dispatches. [First reports](../../acceptance/holdout/queries.json) retain row order, times and the digest of each packet and guide together. Shared generation took 603 ms. The elapsed times include scheduling. Each arm returned all ten rows within budget.
+
+| Batch | Git (ms) | pathspec (ms) | StillOnPar + Git (ms) | Same outcome in all three arms |
+|---|---:|---:|---:|---|
+| X | 31,418 | 22,433 | 44,001 | Four alarms, three verified in the first five, one false alarm, no misses. Nine exact rows |
+| Z | 30,065 | 29,533 | 42,534 | No alarms, ten exact rows. D and N identical |
+
+For X each time is also the time to first verified issue. No positive batch lacked a hit. For Z a first hit is undefined. Inspecting all alarms and nonalarms exposed a coordinator error. In commit `daddfe224d8a370ccd1cf153fab31c28fab239e8`, `Rails.gitignore` before a fix and `OCaml.gitignore` after a different fix coexist. Keying text only by commit sent Rails bytes at N for both OCaml rows. `parser.conflicts` produced a false alarm in place of `NOT_REPRODUCED`. `parser.mly` matched `PASS` by coincidence. Only **eight** rows had correct input at both stages. An independent path-by-path check against Git blob IDs and SHA-256 found 18/20 correct exposures per X packet and 20/20 per Z packet. The fault was identified after dispatching X. Z was already generated and was checked separately. The original machine and prepared-display trials used the correct per-file digests.
+
+A shared input error can survive agreement between independent contexts and different matchers. No original report is replaced. Treat these times as descriptions of the supplied inputs, with no comparative inference.

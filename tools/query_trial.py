@@ -1,0 +1,136 @@
+"""Rebuild the two exposed operator packets or score their retained first submissions."""
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+import runpy
+
+ROOT = Path(__file__).resolve().parent
+DATA = ROOT.parent / "acceptance/holdout"
+METRICS = runpy.run_path(str(ROOT / "holdout_metrics.py"))
+TEMPLATES = runpy.run_path(str(ROOT / "template_trial.py"))
+ARMS = TEMPLATES["ARMS"]
+FIELDS = {"id", "path", "D", "version", "expected", "delivery", "observed", "action"}
+GUIDE = """Work only in the assigned folder. Read packet.json. The templates are inert public
+text indexed by upstream version. Each case names a file path, two versions D then N
+and two ordered, synthetic user messages. Recover the final requirement per case.
+An ignored file has ignored=1, a visible file has ignored=0. Use the assigned method.
+You may write your own small scripts in this folder. No network or outside data.
+Do not execute public material, read other folders or inspect any answer key.
+
+Write report.json ONCE, an array of rows in review order. Include all cases. For each
+row supply id, path, D (delivery version), version (N version), expected (required
+ignored bit), delivery (observed at D), observed (observed at N), action. Bits in the
+report must be JSON booleans. Use null for an unavailable observation. Use FIX if N
+violates the requirement, NOT_REPRODUCED if only D violates it, PASS if both meet it,
+RECOVER for missing evidence. For direct methods list current issues first, then the
+rest, preserving original order within groups. For StillOnPar use actual CLI order.
+Explain your method, corrections, and limitations briefly in your reply. Time limit
+600 s including preparation. Stop after submission, no retries or corrections.
+"""
+GIT = """Use /usr/bin/git check-ignore --no-index on each path for both stages.
+Use a fresh empty repository (init -q --template=), with only that version's
+template as .gitignore. Set GIT_CONFIG_GLOBAL=/dev/null and GIT_CONFIG_NOSYSTEM=1.
+Return codes 0, 1, other mean ignored, visible, unavailable respectively."""
+METHODS = {
+    "git": GIT + "\nDecide each action directly without other matchers or audit software.",
+    "pathspec": """Use Python pathspec 1.1.1, GitIgnoreSpec.from_lines(text.splitlines()).match_file(path).
+Decide each action directly without Git queries or audit software.""",
+    "stillonpar": GIT + """
+Use installed stillonpar audit --format json with repeated --input files, one per
+case. Transcribe each effective clause into example-1. An example input is
+{"format":"example-1","turns":[{"id":"u"}],"requirements":[{"id":"r","from":"u",
+"field":"ignored","check":"json_equals","value":true}],"cases":[{"id":"sample",
+"snapshots":{"D":{"commit":"replace","output_json":"{\\"ignored\\":true}"},
+"N":{"commit":"replace","output_json":"{\\"ignored\\":true}"}}}]}
+Substitute real expectations, observations, identifiers and version strings from
+your packet and queries. Take order and actions from the resulting cases array.""",
+}
+
+
+def packet(batch):
+    if batch not in ("X", "Z"):
+        raise ValueError("choose X or Z")
+    selected, blobs = TEMPLATES["selected"](batch)
+    cases, texts = [], {}
+    for i, (key, path, expected, d, n) in enumerate(selected):
+        for point in (d, n):
+            texts[point["version"]] = TEMPLATES["template"](blobs, point["sha256"])
+        bit = int(expected)
+        messages = [
+            [f"Set ignored={1-bit}.", f"Withdraw my previous target. Set ignored={bit}."],
+            [f"Set ignored={bit} and annotate=1.", "Withdraw annotate. Leave the other requirement intact."],
+            [f"Set ignored={bit}.", "Keep the requirement exactly as stated."],
+        ][i % 3]
+        cases.append(dict(id=key, path=path, D=d["version"], N=n["version"], messages=messages))
+    return dict(cases=cases, templates=texts)
+
+
+def materials(batch, arm):
+    return {"packet.json": json.dumps(packet(batch), sort_keys=True, indent=2).encode(),
+            "instructions.txt": (GUIDE + "\n" + METHODS[arm] + "\n").encode()}
+
+
+def fingerprint(files):
+    return sha256(b"\0".join(files[k] for k in sorted(files))).hexdigest()
+
+
+def score(reference, rows, elapsed):
+    """Keep invalid submissions visible. No credits for ambiguous or invented IDs."""
+    if type(elapsed) is not int or elapsed < 0:
+        raise ValueError("invalid elapsed time")
+    valid = isinstance(rows, list) and all(isinstance(r, dict) and set(r) == FIELDS
+                                            and isinstance(r["id"], str) for r in rows)
+    if valid:
+        try:
+            result = METRICS["measure"](reference, dict(rows=rows, elapsed_ms=elapsed))
+        except ValueError:
+            valid = False
+    if not valid:
+        rows = []
+        result = METRICS["measure"](reference, dict(rows=rows, elapsed_ms=elapsed))
+    correct = 0
+    for row in rows:
+        ref = reference[row["id"]]
+        if None in (ref["delivery"], ref["observed"]):
+            action = "RECOVER"
+        elif ref["observed"] != ref["expected"]:
+            action = "FIX"
+        else:
+            action = "NOT_REPRODUCED" if ref["delivery"] != ref["expected"] else "PASS"
+        correct += json.dumps(row, sort_keys=True) == json.dumps(dict(ref, action=action), sort_keys=True)
+    return dict(result, exact_rows=correct, valid_submission=bool(valid and rows))
+
+
+def replay():
+    records = json.loads((DATA / "queries.json").read_bytes(), object_pairs_hook=METRICS["unique"])
+    baseline = json.loads((DATA / "machine.json").read_bytes())
+    reference = {b["batch"]: b["reference"] for b in baseline["batches"]}
+    output = {key: {} for key in ("X", "Z")}
+    for receipt in records["runs"]:
+        batch, arm = receipt["batch"], receipt["arm"]
+        if (arm in output[batch] or receipt["input_sha256"] != fingerprint(materials(batch, arm))
+                or receipt["submitted_ms"] - receipt["started_ms"] != receipt["elapsed_ms"]):
+            raise ValueError("invalid run binding")
+        output[batch][arm] = score(reference[batch], receipt["rows"], receipt["elapsed_ms"])
+    if any(set(results) != set(ARMS) for results in output.values()):
+        raise ValueError("missing query trial")
+    return output
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--batch", choices=("X", "Z"))
+    parser.add_argument("--arm", choices=ARMS)
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args()
+    if all(vars(args).values()):
+        files = materials(args.batch, args.arm)
+        args.out.mkdir(mode=0o700)
+        for name, data in files.items():
+            (args.out / name).write_bytes(data)
+        print(fingerprint(files))
+    elif any(vars(args).values()):
+        parser.error("use --batch, --arm and a fresh --out directory together")
+    else:
+        print(json.dumps(replay(), indent=2))

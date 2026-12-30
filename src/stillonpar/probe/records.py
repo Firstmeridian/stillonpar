@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 
 from .tasks import CURRENT, EXTENDED, GRADERS, REPORT_CHECKS, STEP_CHECKS, UUID_CHECKS, brief, grade
 from ..evaluate import loads
-from ..labels import missing_label
+from ..labels import missing_label, unreported
 from ..timeline import strict_instant
 
 FORMAT = "probe-attempt-1"
@@ -140,11 +140,19 @@ def _alias(value, *, legacy=False):
     return key
 
 
-def session_key(value, *, legacy=False):
+def session_key(value, *, grader=CURRENT):
     """Use the runner's UUID digest for ownership without rewriting any receipt."""
     key = _alias(value)
-    if not key or (not legacy and missing_label(key)):
+    if not key:
         return None
+    # Grader 6 used _alias alone. Grade 7 checked the original placeholder list.
+    if grader == "checks-7" and missing_label(key):
+        return None
+    if grader not in ("checks-6", "checks-7"):
+        if unreported(key):
+            return None
+        if re.fullmatch(r"sha256:[0-9a-f]{64}", key, re.I | re.ASCII):
+            return key.lower()
     candidate = key.lower().removeprefix("urn:uuid:")
     if candidate.startswith("{") and candidate.endswith("}"):
         candidate = candidate[1:-1]
@@ -160,7 +168,7 @@ def _receipt_session(turn, grader):
     if grader in REPORT_CHECKS and (turn.get("additional_sessions") or turn.get("sessions_incomplete")):
         return None
     if grader in UUID_CHECKS:
-        return session_key(session, legacy=grader == "checks-6")
+        return session_key(session, grader=grader)
     if grader in STEP_CHECKS and not _alias(session, legacy=grader == "checks-4"):
         return None
     return session if isinstance(session, str) and session.strip() else None

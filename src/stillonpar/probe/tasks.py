@@ -8,7 +8,8 @@ from ..evaluate import _same
 
 TASKS = ("P01", "P02", "P03")
 ROLES = ("worker", "reviewer", "judge")
-GRADERS = ("checks-1", "checks-2", "checks-3", "checks-4", "checks-5", "checks-6", "checks-7")
+GRADERS = ("checks-1", "checks-2", "checks-3", "checks-4", "checks-5", "checks-6", "checks-7",
+           "checks-8")
 EXTENDED = GRADERS[2:]
 STEP_CHECKS = GRADERS[3:]
 REPORT_CHECKS = GRADERS[4:]

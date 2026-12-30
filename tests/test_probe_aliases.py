@@ -29,7 +29,15 @@ class SessionIdentity(unittest.TestCase):
         other = match(str(UUID(int=SESSION.int + 1)))
         self.assertEqual(other["signals"][0]["status"], "RECHECK_DECLINE")
         self.assertEqual(other["signals"][0]["sign_p"], 0.0078125)
-        self.assertEqual(other["comparison"], "matched-6")
+        self.assertEqual(other["comparison"], "matched-7")
+
+    def test_fullwidth_placeholder_blocks_legacy_grades(self):
+        def edit(run, i):
+            if i == 0:
+                run["turns"][0]["session"] = "ＮＩＬ"
+        result = window(edit, grader="checks-7")
+        self.assertEqual(result["signals"][0]["status"], "INSUFFICIENT")
+        self.assertIn("missing sessions", str(result["gaps"]))
 
     def test_digest_case_cannot_hide_ownership_by_a_failed_retry(self):
         digest = records.digest(str(SESSION))
@@ -59,6 +67,19 @@ class SessionIdentity(unittest.TestCase):
                     result = window(lambda run, i: run.update({key: name}), grader="checks-6")
                     self.assertEqual(result["signals"][0]["status"], "INSUFFICIENT")
                     self.assertIn(key, result["pairs"][0]["differences"])
+
+    def test_manual_template_default_is_not_a_provider_version(self):
+        for value in ("manual-1", "MANUAL-1", "client-1"):
+            with self.subTest(value=value):
+                result = window(lambda r, i: r.update(engine=value), grader="checks-7")
+                first, = result["signals"]
+                if value == "client-1":
+                    self.assertEqual(first["status"], "RECHECK_DECLINE")
+                    self.assertEqual(first["sign_p"], 0.0078125)
+                else:
+                    self.assertEqual(first["status"], "INSUFFICIENT")
+                    self.assertIsNone(first["sign_p"])
+                    self.assertIn("engine", result["pairs"][0]["differences"])
 
     def test_regular_session_aliases_with_a_digest_like_prefix_remain_case_sensitive(self):
         def edit(run, i):
@@ -90,18 +111,55 @@ class SessionIdentity(unittest.TestCase):
                 for step, alias in zip(trial["turns"], aliases, strict=True):
                     step["session"] = alias
                 log.record(trial)
-            self.assertEqual(tasks.CURRENT, "checks-7")
-            for grader in ("checks-6", tasks.CURRENT):
+            self.assertEqual(tasks.CURRENT, "checks-8")
+            for grader in ("checks-6", "checks-7", tasks.CURRENT):
                 self.assertEqual(log.regrade(grader), 2)
                 self.assertEqual(log.regrade(grader), 0)
         with records.ledger(root) as log:
             for i, (old, new) in enumerate([("RUN_ERROR", "PASS"), ("PASS", "RUN_ERROR")]):
                 self.assertEqual(analysis.report(log, f"p{i}", "checks-5")["first"], {old: 1})
-                for grader in ("checks-6", tasks.CURRENT):
+                for grader in ("checks-6", "checks-7", tasks.CURRENT):
                     self.assertEqual(analysis.report(log, f"p{i}", grader)["first"], {new: 1})
             first, second = log.runs.values()
             self.assertEqual(first["turns"][0]["session"], SESSION.urn)
             self.assertEqual(second["turns"][1]["session"], UUID(int=0).urn)
+
+    def test_unreported_session_cannot_certify_any_role(self):
+        for task in tasks.TASKS:
+            for role in tasks.ROLES:
+                trial = run_record(task, role, 0)
+                for alias in ("not_collected", "ＮＩＬ", "未采集", "Not reported", "TBC"):
+                    with self.subTest(task=task, role=role, alias=alias):
+                        for step in trial["turns"]:
+                            step["session"] = alias
+                        old = records.assess(trial, "checks-7")
+                        self.assertIn(old["outcome"], ("PASS", "FAIL"))
+                        new = records.assess(trial, tasks.CURRENT)
+                        self.assertEqual(new, {"outcome": "RUN_ERROR",
+                                               "gap": "missing or inconsistent delivery receipt"})
+
+    def test_receipt_digest_case_regrade_preserves_old_grades_and_unrelated_aliases(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        with records.ledger(root) as log:
+            for i, labels in enumerate(((str(SESSION), records.digest(str(SESSION)).upper()),
+                                        ("not_collected", "not_collected"), ("t1", "T1"))):
+                record = run_record("P02", "worker", i)
+                record["grader"] = "checks-7"
+                for step, alias in zip(record["turns"], labels, strict=True):
+                    step["session"] = alias
+                log.record(record)
+                log.append(dict(kind="baseline", period=record["period"], at=records.now()))
+            receipts = log.receipts.copy()
+            saved = {p: p.read_bytes() for p in root.iterdir()}
+            self.assertEqual(log.regrade(tasks.CURRENT), 3)
+        with records.ledger(root) as log:
+            self.assertEqual(log.receipts, receipts)
+            self.assertEqual(log.regrade(tasks.CURRENT), 0)
+            for i, expected in enumerate((("RUN_ERROR", "PASS"), ("PASS", "RUN_ERROR"),
+                                          ("RUN_ERROR", "RUN_ERROR"))):
+                for grader, outcome in zip(("checks-7", tasks.CURRENT), expected, strict=True):
+                    self.assertEqual(analysis.report(log, f"p{i}", grader)["first"], {outcome: 1})
+            self.assertEqual(saved, {p: p.read_bytes() for p in saved})
 
     def test_unresolved_receipts_lose_credit_only_under_new_checks(self):
         root = Path(self.enterContext(TemporaryDirectory()))

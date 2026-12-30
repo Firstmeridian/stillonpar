@@ -26,7 +26,8 @@ class ProbeCLI(unittest.TestCase):
     def template(self, period="day1", task="P01", role="worker", **changes):
         self.calls += 1
         plan = self.cli("plan", "--task", task, "--role", role, "--period", period,
-                        "--environment", "fixed", "--model", "declared")
+                        "--environment", "fixed", "--model", "declared",
+                        "--engine", "client-v1", "--tools", "text-only")
         record = plan["record"]
         record.update(status="complete", trial=f"trial-{self.calls}",
                       started=f"2026-12-01T00:{self.calls:02}:00Z", elapsed_ms=100)
@@ -105,6 +106,21 @@ class ProbeCLI(unittest.TestCase):
         self.submit(self.template("day3", environment="different"))
         result = self.cli("compare", "--store", "log", "--baseline", "day2", "--current", "day3")
         self.assertIn("environment", result["pairs"][0]["differences"])
+
+    def test_manual_defaults_cannot_supply_missing_comparison_conditions(self):
+        for period in ("day1", "day2"):
+            plan = self.cli("plan", "--period", period, "--task", "P01",
+                            "--environment", "fixed", "--model", "declared")["record"]
+            control = self.template(period)
+            for key in ("engine", "tools"):
+                with self.subTest(period=period, key=key):
+                    self.assertEqual(plan[key], "unknown")
+                control[key] = plan[key]
+            control["turns"][0]["session"] = period
+            self.assertEqual(self.submit(control)["outcome"], "PASS")
+        pair, = self.compare()["pairs"]
+        self.assertEqual(pair["change"], "INCOMPARABLE")
+        self.assertEqual(set(pair["differences"]), {"engine", "tools"})
 
     def test_bad_metadata_no_silent_assumptions(self):
         base = self.template()

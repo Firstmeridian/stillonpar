@@ -13,7 +13,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 RC1 = "0.1.0rc1"
-NEW_GRADES = ("checks-4", "checks-5", "checks-6", "checks-7")
+NEW_GRADES = ("checks-4", "checks-5", "checks-6", "checks-7", "checks-8")
 # The two dev0 wheels have the same filename. Pin their inputs independently,
 # including the synthetic driver, and never share a wheel or pip cache.
 BASES = {

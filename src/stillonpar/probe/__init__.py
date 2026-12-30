@@ -44,8 +44,8 @@ def register(sub):
             p.add_argument("--seconds", type=int, default=120, metavar="1..1800")
         if action == "plan":
             p.add_argument("--out", type=Path, help="Create a new editable attempt file")
-            p.add_argument("--engine", default="manual-1", help="Provider or client version")
-            p.add_argument("--tools", default="text-only", help="Tool permission label")
+            p.add_argument("--engine", default="unknown", help="Provider or client version for comparison")
+            p.add_argument("--tools", default="unknown", help="Tool permissions for comparison, or none")
         if action == "run":
             p.add_argument("--confirm", help="Preview ID. Calls Codex using the current login.")
         if action == "interrupt":
@@ -69,7 +69,8 @@ def plan(args):
         private_file(args.out, record)
     return {"material": brief(args.task, args.role), "record": record,
             "instructions": "Use one fresh session. Send each prompt only after the previous "
-                            "response. Record receipts, answers and any failures. Import in order."}
+                            "response. Record receipts, answers and any failures. Import in order. "
+                            "Set model, environment, engine and tools to compare periods."}
 
 
 def handle(args):

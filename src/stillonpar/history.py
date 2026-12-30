@@ -339,6 +339,26 @@ def full_sources(turn):
             if loc["full_request"] and not loc["page_truncated"]}
 
 
+def _link_pages(pages, parents, order_gaps):
+    """A page can repeat an earlier suffix. Never discard its own order."""
+    positions, tail = {}, None
+    for page in pages:
+        overlap = any(node in positions for node in page)
+        if tail is not None and not overlap:
+            parents[page[0]][tail] = None
+        last = -1
+        for node in page:
+            if node not in positions:
+                positions[node] = len(positions)
+                tail = node
+            if positions[node] < last:
+                order_gaps.append(f"overlapping pages disagree on order for thread {node[0]} turn {node[2]}")
+            last = positions[node]
+        for earlier, later in pairwise(page):
+            if earlier != later:
+                parents[later][earlier] = None
+
+
 def _check_bulk_source(nodes, groups, parents, order_gaps):
     """The chosen last turn needs cursor evidence or a strictly later end."""
     if len(nodes) < 2:
@@ -369,7 +389,7 @@ def load_histories(indexes: Iterable[Path], *, include_text=False, for_suggestio
     text_mode = "suggest" if for_suggestions else "preview" if include_text else None
     gaps, order_gaps, revisions, parents, groups = [], [], {}, {}, {}
     for ordinal, index in enumerate(indexes, 1):
-        chain = {}
+        pages = {}
         for turn in _read_index(index, ordinal, gaps, text_mode, order_gaps):
             key = turn["thread"], turn["branch"], turn["id"]
             # Revisions with the same time bounds share a cursor position,
@@ -379,7 +399,7 @@ def load_histories(indexes: Iterable[Path], *, include_text=False, for_suggestio
                 when, latest = bounds(turn, "completed_at")
             node = (*key, when, latest)
             parents.setdefault(node, {})
-            chain[node] = None  # repeated pages contribute locations only
+            pages.setdefault(turn["locations"][0]["page"], []).append(node)
             previous = revisions.setdefault(key, {})
             revision = turn["revision"]
             if revision in previous:
@@ -389,8 +409,7 @@ def load_histories(indexes: Iterable[Path], *, include_text=False, for_suggestio
                 gaps.append(f"multiple revisions for thread {key[0]} turn {key[2]}")
             previous[revision] = turn
             groups.setdefault(node, []).append(turn)
-        for earlier, later in pairwise(chain):
-            parents[later][earlier] = None
+        _link_pages(pages.values(), parents, order_gaps)
 
     keys = _sort_keys(parents, order_gaps)
     gaps.extend(order_gaps)

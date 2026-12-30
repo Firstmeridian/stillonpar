@@ -144,3 +144,35 @@ class SelectionOrderTests(unittest.TestCase):
         manifest = json.loads(index.read_text())
         manifest["pages"].extend(json.loads(other.read_text())["pages"])
         index.write_text(json.dumps(manifest))
+
+    def test_cursor_pages_must_agree_on_the_position_of_a_shared_turn(self):
+        subprocess.run(["git", "init", "-q", "repo"], cwd=self.root, check=True)
+        for left, right, legal in (("AB", "BC", True), ("ABC", "BCD", True),
+                                   ("AB", "CD", True), ("AB", "AB", True),
+                                   ("AC", "BC", False), ("AB", "BA", False), ("AB", "CA", False)):
+            for order in ("asc", "desc"):
+                with self.subTest(parts=(left, right), order=order):
+                    pages = (left, right) if order == "asc" else (right, left)
+                    first, last = (self.index(f"page{i}", ids, order) for i, ids in enumerate(pages))
+                    self._merge_pages(first, last)
+                    index = json.loads(first.read_text())
+                    page = self.root / index["pages"][0]["file"]
+                    page.write_text(json.dumps(dict(json.loads(page.read_text()), nextCursor="next")))
+                    index["pages"][1]["params"]["cursor"] = "next"
+                    first.write_text(json.dumps(index))
+                    result = load_histories([first])
+                    self.assertCountEqual([t["id"] for t in result["turns"]], set(left + right))
+                    self.assertEqual(sum(len(t["locations"]) for t in result["turns"]), len(left + right))
+                    path = self.root / f"{order}-{left}-{right}.json"
+                    draft = invoke(self.root, "prepare", "draft", "--repo", "repo", "--index", first,
+                                   "--all-turns", "--out", path)
+                    if legal:
+                        self.assertFalse(result["gaps"])
+                        self.assertEqual(draft.returncode, 0, draft.stderr)
+                        turns = json.loads(path.read_text())["entries"][0]["turns"]
+                        self.assertEqual([t["turn"] for t in turns], sorted(set(left + right)))
+                    else:
+                        self.assertTrue(result["gaps"])
+                        self.assertEqual(draft.returncode, 2, draft.stderr)
+                        self.assertIn("--turn", draft.stderr)
+                        self.assertFalse(path.exists())

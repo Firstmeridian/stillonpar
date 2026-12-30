@@ -64,6 +64,8 @@ class InterchangeTests(unittest.TestCase):
                         (probe / f"{grader}-{n}").write_bytes(b"grade")
                     if fault == "replace":
                         original.write_bytes(b"edited")
+                    if fault == "replace-middle" and grader == "checks-9":
+                        (probe / "checks-8-0").write_bytes(b"edited")
                     if fault == "replace-grade" and grader == "checks-8":
                         (probe / "checks-7-0").write_bytes(b"edited")
                 if len(calls) == 2 and fault == "extra":
@@ -78,7 +80,8 @@ class InterchangeTests(unittest.TestCase):
                         row["evaluated_with"] = grader
                 if action == "report":
                     del data["receipt"]
-                    if (fault == "new" or (fault == "latest" and grader == "checks-8")
+                    if (fault == "new" or (fault == "latest" and grader == "checks-9")
+                            or (fault == "middle" and grader == "checks-8")
                             or (fault == "prior" and grader == "checks-7"
                                 and "checks-8" in calls)):
                         data["attempts"][-1]["outcome"] = "PASS"
@@ -91,7 +94,7 @@ class InterchangeTests(unittest.TestCase):
             return json.dumps(data).encode()
 
         for fault in (None, "read", "panel", "replace", "extra", "repeat", "new", "receipt", "old",
-                      "latest", "replace-grade", "prior"):
+                      "latest", "middle", "replace-middle", "replace-grade", "prior"):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
                 calls = []
                 root = Path(tmp)
@@ -105,7 +108,8 @@ class InterchangeTests(unittest.TestCase):
                         self.tool["read_copy"](*args)
                 else:
                     self.tool["read_copy"](*args)
-                    self.assertEqual(calls, ["checks-7", "checks-7", "checks-8", "checks-8"])
+                    self.assertEqual(calls, ["checks-7", "checks-7", "checks-8", "checks-8",
+                                             "checks-9", "checks-9"])
 
     def test_two_paths_to_one_python_minor_are_insufficient(self):
         versions = self.tool["interpreters"]

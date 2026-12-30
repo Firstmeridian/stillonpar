@@ -13,7 +13,7 @@ import tempfile
 FIXTURES = Path(__file__).resolve().parents[1] / "acceptance"
 CASES = [(task, role) for task in ("P01", "P02", "P03") for role in ("judge", "reviewer", "worker")]
 PERIOD = ("--period", "relay02")
-GRADES = ("checks-7", "checks-8")
+GRADES = ("checks-7", "checks-8", "checks-9")
 
 
 def require(ok, message):
@@ -102,7 +102,7 @@ def read_copy(run, cli, root, baseline, panel, original):
         require(previous.items() <= updated.items() and len(added) == len(CASES)
                 and all(p.parent == Path("probe") for p in added), "Regrading replaced evidence")
         regrade(grader, 0)
-        # On these nine controls both later graders preserve every checks-6 result.
+        # On these nine controls all three later graders preserve every checks-6 result.
         available = GRADES[:i]
         rows = [dict(r, available=[*r["available"], *available]) for r in baseline["attempts"]]
         same(probe(run, cli, root, "baseline", *PERIOD), dict(baseline, attempts=rows),

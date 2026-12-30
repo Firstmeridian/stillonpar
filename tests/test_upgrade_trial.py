@@ -40,7 +40,7 @@ class UpgradeTests(unittest.TestCase):
         for grader in grades:
             old[grader] = {"attempts": [dict(a, evaluated_with=grader) for a in attempts]}
         current = deepcopy(old)
-        new_grades = ["checks-4", "checks-5", "checks-6", "checks-7", "checks-8"]
+        new_grades = ["checks-4", "checks-5", "checks-6", "checks-7", "checks-8", "checks-9"]
         for report in current.values():
             for attempt in report["attempts"]:
                 attempt["available"] = grades + new_grades
@@ -61,6 +61,7 @@ class UpgradeTests(unittest.TestCase):
         damaged["checks-6"]["attempts"][1]["turns"][1]["status"] = "UNKNOWN"
         damaged["checks-7"]["additional"] = {"FAIL": 1}
         damaged["checks-8"]["attempts"][1]["turns"][0]["status"] = "FAIL"
+        damaged["checks-9"]["attempts"][1]["turns"][1]["status"] = "UNKNOWN"
         for key, report in damaged.items():
             with self.subTest(key=key), self.assertRaises(RuntimeError):
                 check(old, {**current, key: report})

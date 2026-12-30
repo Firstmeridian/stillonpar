@@ -293,6 +293,39 @@ class PreparationCounterexamples(unittest.TestCase):
                 self.assertEqual(case["pending"], [] if valid else ["old"])
                 self.assertEqual(len(case["withdrawn"]), int(valid))
 
+    def test_a_timed_delivery_can_prove_overlap_without_a_turn_end(self):
+        other = self.overlapping()
+        self.entry["turns"].reverse()
+        self.entry["source"] = "U2"
+        start = self.turn["startedAt"]
+        page = json.loads(self.page.read_text())
+        source = page["data"][0]
+        source["completedAt"] = None
+        reply = source["items"][-1]
+        for offset, phase in ((0, "final_answer"), (13, "final_answer"), (10, "commentary")):
+            reply.update(completedAtMs=(start + offset) * 1000, phase=phase)
+            write(self.page, page)
+            write(self.root / "review.json", {"format": "review-1", "entries": [self.entry]})
+            p = invoke(self.root, "audit", "--repo", self.repo, "--input", "review.json",
+                       "--index", self.index, "--index", other)
+            with self.subTest(offset=offset, phase=phase):
+                self.assertEqual(p.returncode, 2)
+                self.assertIn("chronological order", p.stderr)
+        reply.update(completedAtMs=(start + 10) * 1000, phase="final_answer")
+        write(self.page, page)
+        inputs = ("--repo", self.repo, "--index", self.index, "--index", other)
+        with self.subTest(command="audit"):
+            self.assertTrue(self.audit(self.index, other)["delivery_confirmed"])
+        with self.subTest(command="draft"):
+            listing = self.cli("prepare", "list", *inputs)["turns"]
+            delivery, change = sorted(listing, key=lambda t: t["candidate_at"] is not None)
+            self.assertIsNone(delivery["candidate_at"])
+            self.cli("prepare", "draft", *inputs, "--turn", change["token"], "--turn",
+                     delivery["token"], "--at", self.entry["at"], "--suggest", "--out", "draft.json")
+            draft, = json.loads((self.root / "draft.json").read_text())["entries"]
+            self.assertEqual(draft["source"], "U2")
+            self.assertEqual(draft["at"], self.entry["at"])
+
     def test_reversed_nonoverlapping_turns_and_example_order_remain_invalid(self):
         other = self.overlapping()
         self.entry["turns"].reverse()

@@ -6,7 +6,7 @@ from pathlib import PurePosixPath
 import re
 
 
-CURRENT_PROTOCOL = 4
+CURRENT_PROTOCOL = 5
 INITIAL = ("G1A", "G1B", "G2", "G3")
 ROLES = (*INITIAL, "G3-check")
 ABSENCES = ("absent", "declined", "timeout", "error", "unparseable")
@@ -232,6 +232,16 @@ def packet(case, nonce, role, candidates=None, *, protocol=CURRENT_PROTOCOL):
                 " Use null for inapplicable severity and duplicate_of. Link duplicates directly "
                 "to a confirmed candidate on the same clause. A lower linked severity also "
                 "requires counterevidence. Keep counterevidence an array of strings.")
+    if protocol >= 5:
+        payload["instructions"] += (
+            " Use a private pseudonym for session (1-96 ASCII letters, digits, dots, dashes "
+            "or underscores, starting with a letter or digit). No placeholders or real IDs. "
+            "Use unknown for unavailable provider, model or tool information. Use none for "
+            "tools only if explicitly disabled.")
+        if role != "G1A":
+            payload["instructions"] += (
+                " If shared context exposed other reviews or process history outside this "
+                "packet, stop and report the loss of independence to the coordinator.")
     response = {
         "format": "review-result-1", "role": role, "status": "complete",
         "reviewer": {"session": "", "provider": "", "model": "", "tools": "",

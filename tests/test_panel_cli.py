@@ -46,6 +46,9 @@ class PanelCommands(unittest.TestCase):
             self.assertIn("No automatic suppression", text.stdout)
             self.assertIn("Serious dismissals  1", text.stdout)
             self.assertIn("G3 amendment", text.stdout)
+            self.assertIn("Open after review", text.stdout)
+            self.assertIn("First adjudication only", text.stdout)
+            self.assertIn("retained disagreements", text.stdout)
             self.assertIn(sample["dissent"][0], text.stdout)
             self.assertEqual(private.read_bytes(), original)
             replay = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True,

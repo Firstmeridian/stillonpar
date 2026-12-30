@@ -4,7 +4,7 @@ import re
 from itertools import combinations
 from uuid import UUID
 
-from .labels import missing_label
+from .labels import unreported
 from .panel_material import (DIMENSIONS, INITIAL, SEVERITY, digest, fields, inventory, items,
                              require, screen_process, slug, text, unique)
 
@@ -70,7 +70,7 @@ def _session_uuid(session):
 
 
 def _session_key(session):
-    if missing_label(session):
+    if unreported(session):
         return "unknown"
     uuid = _session_uuid(session)
     return uuid.hex if uuid else session.strip().casefold()
@@ -158,7 +158,7 @@ def _comparison_label(key, value):
     label = value.strip().casefold()
     if key == "tools" and label == "none":
         return label
-    return "unknown" if missing_label(value) else label
+    return "unknown" if unreported(value) else label
 
 
 def comparisons(replies):

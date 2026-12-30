@@ -117,7 +117,8 @@ class PanelCounterexamples(unittest.TestCase):
     def test_new_session_placeholders_rejected_and_earlier_alias_retained(self):
         self.record("import", answer(self.export("G1B")))
         result = answer(self.export("G2"))
-        for session in ("N.A.", "none", "NULL", "not_available", "Un-known", "unavailable"):
+        for session in ("N.A.", "none", "NULL", "not_available", "Un-known", "unavailable",
+                        "not_reported", "NIL", "not_collected"):
             result["reviewer"]["session"] = session
             with self.subTest(session=session), self.assertRaisesRegex(ValueError, "alias"):
                 panel.validate_group2(self.store, result)
@@ -487,6 +488,13 @@ class PanelCounterexamples(unittest.TestCase):
                 args = ([{"id": "one"}],) if role == "G3-check" else ()
                 current = panel.packet(case(), "fixture", role, *args)
                 old = panel.packet(case(), "fixture", role, *args, protocol=3)
+                prior = panel.packet(case(), "fixture", role, *args, protocol=4)
+                self.assertEqual(current["material"], prior["material"])
+                self.assertNotEqual(prior["id"], current["id"])
+                self.assertIn("ASCII", current["instructions"])
+                self.assertIn("unknown", current["instructions"])
+                if role != "G1A":
+                    self.assertIn("shared context", current["instructions"])
                 self.assertNotEqual(current["id"], old["id"])
                 self.assertEqual(current["material"], old["material"])
                 self.assertIn("inspected.process", current["instructions"])
@@ -494,4 +502,4 @@ class PanelCounterexamples(unittest.TestCase):
                 if role == "G3-check":
                     self.assertIn("null", current["instructions"])
                     self.assertIn("same clause", current["instructions"])
-        self.assertEqual(self.report()["protocol"], 4)
+        self.assertEqual(self.report()["protocol"], 5)

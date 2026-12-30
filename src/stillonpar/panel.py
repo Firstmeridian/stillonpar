@@ -389,9 +389,12 @@ def _render(data):
         note = entry["note"]
         label = "G3 amendment" if note["format"] == "review-amendment-1" else "Local note"
         lines.extend(_decision_lines(f"{label}  {note['author']}", note["decision"]))
-    for heading in ("dissent", "unresolved", "limitations"):
-        if data[heading]:
-            lines.append(heading + "  " + ", ".join(data[heading]))
+    if data["dissent"]:
+        lines.append("Dissent  " + ", ".join(data["dissent"]))
+    lines.append("Open after review (includes retained disagreements)  " +
+                 (", ".join(data["unresolved"]) or "none"))
+    if data["limitations"]:
+        lines.append("Limitations  " + ", ".join(data["limitations"]))
     for ident, gap in data["legacy_gaps"].items():
         kind = "session" if ident in INITIAL else "note"
         lines.append(f"Legacy {kind} needs review  {ident}  {gap}")
@@ -415,7 +418,7 @@ def _render(data):
                              f"Unlabeled  {initial['unlabeled']}")
         judge = metrics["adjudication"]
         if judge:
-            lines.append(f"First adjudication  {judge['candidates']} candidates")
+            lines.append(f"First adjudication only  {judge['candidates']} candidates, before amendments")
             for field, count in judge.items():
                 if field not in ("candidates", "error_ids"):
                     lines.append(f"  {field.replace('_', ' ').capitalize()}  {count}")

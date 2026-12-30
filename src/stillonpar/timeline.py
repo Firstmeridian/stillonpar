@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .evaluate import loads
 from .history import full_sources, load_histories
-from .order import bounds, edit_after, epoch_us, turn_end_us
+from .order import bounds, edit_after, epoch_us, event_span, turn_end_us
 from .report import safe
 
 
@@ -48,13 +48,12 @@ def window(since=None, until=None, timezone="UTC"):
     return includes
 
 
-def _available(item, cutoff, end_us):
+def _available(turn, item, cutoff, end_us):
     """An undated item is bounded by the end of its turn, never by its start."""
     if item.get("time_conflict"):
         return False
-    done, _ = bounds(item, "completed_at")
-    if done is None:
-        done = end_us
+    done = (end_us if bounds(item, "completed_at")[0] is None
+            else event_span(turn, item)[0])
     return done is not None and done <= cutoff
 
 
@@ -94,17 +93,21 @@ def bind(entry, by_turn):
             selected.add(identity)
             end_us = turn_end_us(found)
             session = found["thread"], found["branch"]
+            if previous_start is not None and end_us is not None:
+                # Even a missing or coarse start cannot follow a proven end.
+                if bounds(found, "completed_at")[1] < previous_start:
+                    raise ValueError("list bound turns in chronological order")
             if when is not None:
                 if previous_start is not None and latest < previous_start:
                     # The explicit source stays last even if its session was
                     # already open when another session supplied a clarification.
                     if (alias != entry.get("source") or end_us is None
-                            or end_us < previous_start or latest < session_starts.get(session, when)):
+                            or latest < session_starts.get(session, when)):
                         raise ValueError("list bound turns in chronological order")
                 previous_start = when if previous_start is None else max(when, previous_start)
                 session_starts[session] = max(when, session_starts.get(session, when))
             for item in found["items"]:
-                if not _available(item, cutoff, end_us):
+                if not _available(found, item, cutoff, end_us):
                     excluded.append(item["position"])
                     continue
                 if item["type"] in ("commandExecution", "fileChange"):

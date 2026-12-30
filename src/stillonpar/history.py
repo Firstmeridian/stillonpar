@@ -146,7 +146,8 @@ def _turn(raw, location, metadata, where, gaps, text_mode, *, recorded=None):
     unambiguous = consistent_turn(times)
     if status not in _STATUSES:
         gaps.append(f"{where} missing or unknown turn status")
-    if started is None or ended is None or not unambiguous:
+    if (not unambiguous or bounds(times, "started_at")[0] is None
+            or bounds(times, "completed_at")[0] is None):
         gaps.append(f"{where} incomplete or inconsistent times")
     view = _identifier(raw.get("itemsView") or "unknown")
     if view != "full" or _incomplete(raw):

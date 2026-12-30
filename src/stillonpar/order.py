@@ -28,22 +28,27 @@ def bounds(record, field):
 def consistent_turn(turn):
     first, _ = bounds(turn, "started_at")
     _, last = bounds(turn, "completed_at")
-    return ((first is None or first // SECOND == turn["started_at"]) and
-            (last is None or last // SECOND == turn["completed_at"]) and
+    return ((turn.get("started_at") is None or first // SECOND == turn["started_at"]) and
+            (turn.get("completed_at") is None or last // SECOND == turn["completed_at"]) and
             (first is None or last is None or first <= last))
 
 
 def consistent_item(turn, item):
     """An explicit item time must agree with its other units and fit the turn."""
-    times = [bounds(turn, "started_at")[0]]
+    earliest, _ = bounds(turn, "started_at")
     for field in ("started_at", "completed_at"):
-        value, _ = bounds(item, field)
-        if item.get(field) is not None and item[field] != value // SECOND:
+        lower, upper = bounds(item, field)
+        if lower is None:
+            continue
+        if item.get(field) is not None and item[field] != lower // SECOND:
             return False
-        times.append(value)
-    times.append(bounds(turn, "completed_at")[1])
-    known = [value for value in times if value is not None]
-    return known == sorted(known)
+        # Keep the earliest feasible instant in each successive interval.
+        # A second-only completion can follow a precise start in that second.
+        if earliest is not None and earliest > upper:
+            return False
+        earliest = lower if earliest is None else max(lower, earliest)
+    _, end = bounds(turn, "completed_at")
+    return earliest is None or end is None or earliest <= end
 
 
 def turn_end_us(turn):
@@ -63,14 +68,13 @@ def turn_end_us(turn):
     return latest
 
 
-def _span(turn, item):
-    lower, upper = bounds(item, "completed_at")
-    if lower is not None:
-        return lower, upper
-    lower, _ = bounds(item, "started_at")
-    if lower is None:
-        lower, _ = bounds(turn, "started_at")
-    return lower, bounds(turn, "completed_at")[1]
+def event_span(turn, item):
+    """Intersect the item's completion range with all known start and end bounds."""
+    done, latest = bounds(item, "completed_at")
+    lower = (bounds(turn, "started_at")[0], bounds(item, "started_at")[0], done)
+    upper = (latest, bounds(turn, "completed_at")[1])
+    return (max((t for t in lower if t is not None), default=None),
+            min((t for t in upper if t is not None), default=None))
 
 
 def precedes(first, second):
@@ -79,8 +83,8 @@ def precedes(first, second):
     b, y = second
     if x.get("time_conflict") or y.get("time_conflict"):
         return None
-    low, high = _span(a, x)
-    other_low, other_high = _span(b, y)
+    low, high = event_span(a, x)
+    other_low, other_high = event_span(b, y)
     if high is not None and other_low is not None and high < other_low:
         return True
     if other_high is not None and low is not None and other_high < low:

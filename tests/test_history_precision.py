@@ -219,3 +219,90 @@ class HistoryPrecision(unittest.TestCase):
                         "--index", second, "--all-turns", "--out", "draft.json")
         self.assertEqual(result.returncode, 2)
         self.assertIn("--turn", result.stderr)
+
+    def test_mixed_units_need_a_feasible_timeline(self):
+        ms = BASE * 1000
+        path = self.page(dict(startedAt=BASE, completedAtMs=ms + 400),
+                         dict(startedAtMs=ms + 1500, completedAt=BASE + 1),
+                         startedAtMs=ms + 300)
+        self.assertFalse(self.cli("history", "--index", path)["gaps"])
+        self.assertEqual(self.audit(path, stamp(1_499_999))["verdicts"], {"D": "UNKNOWN", "N": "PASS"})
+        self.assertEqual(self.audit(path, stamp(2_000_000))["action"], "PASS")
+        for bad in (dict(startedAtMs=ms + 2000, completedAt=BASE + 1),
+                    dict(startedAtMs=ms + 1300, completedAt=BASE + 1, completedAtMs=ms + 1200)):
+            path = self.page(dict(completedAtMs=ms + 400), bad, end=3)
+            self.assertEqual(self.audit(path, stamp(3_000_000))["verdicts"]["D"], "UNKNOWN")
+
+    def test_turn_milliseconds_are_usable_without_duplicate_whole_seconds(self):
+        ms = BASE * 1000
+        path = self.page(dict(completedAtMs=ms + 300), {}, startedAtMs=ms + 100,
+                         completedAtMs=ms + 4500, end=None)
+        src = self.root / "sample-page.json"
+        page = json.loads(src.read_text())
+        del page["data"][0]["startedAt"]
+        src.write_text(json.dumps(page))
+        row, = self.cli("prepare", "list", "--index", path)["turns"]
+        self.assertEqual(row["candidate_at"], stamp(4_500_000))
+        self.assertEqual(self.audit(path, stamp(4_499_999))["verdicts"], {"D": "UNKNOWN", "N": "PASS"})
+        self.assertEqual(self.audit(path, stamp(4_500_000))["action"], "PASS")
+
+    def test_turn_bound_narrows_a_coarse_withdrawal_interval(self):
+        ms = BASE * 1000
+        first = self.page(dict(completedAt=BASE + 1), {}, completedAtMs=ms + 1200, end=1)
+        for delta in (1199, 1200, 1201, 1500):
+            other = self.page(dict(completedAtMs=ms + delta), {}, thread="other")
+            turns = {t["thread"]: t for t in load_histories([first, other])["turns"]}
+            with self.subTest(delta=delta):
+                self.assertEqual(ordered_instructions(turns["sample"], turns["other"]), delta > 1200)
+
+    def test_explicit_overlap_takes_whole_range_of_coarse_source_end(self):
+        from stillonpar.timeline import bind
+        support = self.page({}, {}, base=BASE + 1, end=0, thread="other",
+                            startedAtMs=BASE * 1000 + 1400, completedAtMs=BASE * 1000 + 1700)
+        entry = dict(id="E", task="job", kind="delivery", at=stamp(1_900_000), source="reply",
+                     turns=[dict(id="support", thread="other", turn="one"),
+                            dict(id="reply", thread="sample", turn="one")])
+        for explicit in (None, 1300, 1700):
+            source = self.page(dict(completedAtMs=BASE * 1000 + 100), {}, end=1,
+                               completedAtMs=None if explicit is None else BASE * 1000 + explicit)
+            by_turn = {(t["thread"], t["id"]): [t] for t in load_histories([source, support])["turns"]}
+            if explicit == 1300:
+                with self.assertRaises(ValueError):
+                    bind(entry, by_turn)
+            else:
+                self.assertFalse(bind(entry, by_turn)["gaps"])
+
+    def test_proven_end_before_clarification_overrides_coarse_or_missing_start(self):
+        from stillonpar.timeline import bind
+        ms = BASE * 1000
+        support = self.page(dict(completedAtMs=ms + 1500), {}, base=BASE + 1, end=0,
+                            thread="other", startedAtMs=ms + 1400, completedAtMs=ms + 1600)
+        entry = dict(id="E", task="job", kind="delivery", at=stamp(1_900_000), source="reply",
+                     turns=[dict(id="support", thread="other", turn="one"),
+                            dict(id="reply", thread="sample", turn="one")])
+        for missing in (False, True):
+            for end in (1200, 1700):
+                with self.subTest(missing=missing, end=end):
+                    src = self.page(dict(completedAtMs=ms + 1100), {}, base=BASE + 1, end=0,
+                                    completedAtMs=ms + end)
+                    if missing:
+                        path = self.root / "sample-page.json"
+                        page = json.loads(path.read_text())
+                        del page["data"][0]["startedAt"]
+                        path.write_text(json.dumps(page))
+                    by_turn = {(t["thread"], t["id"]): [t] for t in load_histories([src, support])["turns"]}
+                    if end == 1200:
+                        with self.assertRaisesRegex(ValueError, "chronological"):
+                            bind(entry, by_turn)
+                    else:
+                        self.assertFalse(bind(entry, by_turn)["gaps"])
+
+    def test_rollout_line_timestamp_still_bounds_turn_without_payload_seconds(self):
+        path = self.rollout(reply=None, end=3_123_456)
+        rows = [json.loads(line) for line in path.read_text().splitlines()]
+        del rows[1]["payload"]["started_at"], rows[-1]["payload"]["completed_at"]
+        path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        row, = self.cli("prepare", "list", "--index", path)["turns"]
+        self.assertEqual(row["candidate_at"], stamp(3_123_456))
+        self.assertEqual(self.audit(path, stamp(3_123_455))["verdicts"], {"D": "UNKNOWN", "N": "PASS"})
+        self.assertEqual(self.audit(path, stamp(3_123_456))["action"], "PASS")

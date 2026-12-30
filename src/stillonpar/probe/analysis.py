@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 from datetime import timedelta
 import math
+import re
 
 from .records import identifier, session_key
 from .tasks import dimensions, valid_report
@@ -11,6 +12,20 @@ CONDITIONS = ("material", "version", "environment", "model", "runner", "engine",
               "seconds", "origin", "executable_sha256", "runner_profile")
 USAGE_FIELDS = ("input_tokens", "output_tokens", "cached_input_tokens",
                 "reasoning_output_tokens", "cache_write_input_tokens")
+
+
+def _comparison_key(value):
+    """Ownership recognizes encoded session digests. Opaque local aliases keep case."""
+    key = session_key(value)
+    if key is None:
+        return None
+    if re.fullmatch(r"sha256:[0-9a-f]{64}", key, re.I | re.ASCII):
+        return key.lower()
+    words = "".join(c for c in key.casefold() if c.isalnum())
+    if words in {"nil", "tba", "tbc", "unassigned", "notcollected", "notreported",
+                 "notdisclosed", "unverified", "未采集", "未报告", "未填写", "待定", "不明"}:
+        return None
+    return key
 
 
 def conflicting_sessions(turns):
@@ -76,7 +91,7 @@ def _pair(left, right):
     for key in required:
         if key == "tools" and left[key].casefold() == "none":
             continue
-        if not session_key(left[key]) and key not in differences:
+        if not _comparison_key(left[key]) and key not in differences:
             differences.append(key)
     if differences:
         return {"change": "INCOMPARABLE", "differences": differences}
@@ -117,7 +132,7 @@ def _complete(run, grader):
     known = ("PASS", "FAIL")
     if run["status"] != "complete" or score.get("outcome") not in known or "gap" in score:
         return False
-    if any(not session_key(t.get("session")) or t.get("additional_sessions")
+    if any(not _comparison_key(t.get("session")) or t.get("additional_sessions")
            or t.get("sessions_incomplete") for t in run["turns"]):
         return False
     if run["role"] == "judge":
@@ -155,10 +170,10 @@ def compare(log, baselines, currents, grader):
     for run in log.runs.values():
         seen = set()
         for turn in run["turns"]:
-            seen.add(session_key(turn.get("session")))
+            seen.add(_comparison_key(turn.get("session")))
             extras = turn.get("additional_sessions")
             if isinstance(extras, list):
-                seen.update(session_key(v) for v in extras)
+                seen.update(_comparison_key(v) for v in extras)
             if run["origin"] == "controlled" and turn.get("sessions_incomplete"):
                 lost_ownership = True
         owners.update(seen)
@@ -183,7 +198,7 @@ def compare(log, baselines, currents, grader):
         if lost_ownership and any(r["origin"] == "controlled" for r in selected):
             gaps.append(f"{task} {role} incomplete controlled session ownership")
             blocked.add((task, role))
-        sessions = [session_key(r["turns"][0].get("session")) for r in selected if r["turns"]]
+        sessions = [_comparison_key(r["turns"][0].get("session")) for r in selected if r["turns"]]
         if not all(sessions) or any(owners[s] > 1 for s in sessions):
             gaps.append(f"{task} {role} reused or missing sessions")
             blocked.add((task, role))
@@ -210,7 +225,7 @@ def compare(log, baselines, currents, grader):
             gaps.append(f"{task} {role} mixes conditions across pairs")
             for dimension in outcomes:
                 series[task, role, dimension] = ["INCOMPARABLE"] * len(currents)
-    return {"comparison": "matched-5", "pairs": pairs, "gaps": gaps, "signals": [
+    return {"comparison": "matched-6", "pairs": pairs, "gaps": gaps, "signals": [
         dict(task=t, role=r, dimension=d, **signal(changes, frozen, (t, r) not in blocked))
         for (t, r, d), changes in series.items()],
         "limits": "Per task only. Independent matched periods assumed. Confirm on new trials."}

@@ -29,7 +29,44 @@ class SessionIdentity(unittest.TestCase):
         other = match(str(UUID(int=SESSION.int + 1)))
         self.assertEqual(other["signals"][0]["status"], "RECHECK_DECLINE")
         self.assertEqual(other["signals"][0]["sign_p"], 0.0078125)
-        self.assertEqual(other["comparison"], "matched-5")
+        self.assertEqual(other["comparison"], "matched-6")
+
+    def test_digest_case_cannot_hide_ownership_by_a_failed_retry(self):
+        digest = records.digest(str(SESSION))
+        for grader in ("checks-3", "checks-6", "checks-7"):
+            for variant in (digest, digest.upper(), "sha256:" + digest[7:].upper()):
+                with self.subTest(grader=grader, variant=variant):
+                    retry = run_record("P02", "worker", 7)
+                    retry.update(attempt=2, status="process_error",
+                                 started="2026-03-08T13:00:00Z")
+                    for t in retry["turns"]:
+                        t["session"] = str(SESSION)
+
+                    def edit(run, i):
+                        if i == 10:
+                            for t in run["turns"]:
+                                t["session"] = variant
+
+                    result = window(edit, "P02", grader=grader, extras=[scored(retry)])
+                    self.assertIn("reused", str(result["gaps"]))
+                    self.assertEqual({s["status"] for s in result["signals"]}, {"INSUFFICIENT"})
+                    self.assertTrue(all(s["sign_p"] is None for s in result["signals"]))
+
+    def test_unreported_comparison_settings_do_not_count_as_matched(self):
+        for key in ("engine", "model", "environment"):
+            for name in ("not-collected", "not.reported", "NIL", "not_disclosed"):
+                with self.subTest(key=key, name=name):
+                    result = window(lambda run, i: run.update({key: name}), grader="checks-6")
+                    self.assertEqual(result["signals"][0]["status"], "INSUFFICIENT")
+                    self.assertIn(key, result["pairs"][0]["differences"])
+
+    def test_regular_session_aliases_with_a_digest_like_prefix_remain_case_sensitive(self):
+        def edit(run, i):
+            if i in (0, 8):
+                run["turns"][0]["session"] = "sha256:" + ("CAB" if i else "cab")
+        result = window(edit)
+        self.assertEqual(result["signals"][0]["status"], "RECHECK_DECLINE")
+        self.assertEqual(result["signals"][0]["sign_p"], 0.0078125)
 
     def test_missing_uuid_suppresses_even_legacy_comparisons(self):
         nil = UUID(int=0)

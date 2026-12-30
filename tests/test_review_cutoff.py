@@ -56,6 +56,78 @@ class ResponseCutoff(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)["cases"][0]
 
+    def modify_turn(self, thread, change):
+        path = self.root / f"{thread}-page.json"
+        page = json.loads(path.read_text())
+        change(page["data"][0])
+        path.write_text(json.dumps(page))
+
+    def test_reply_content_and_temporal_evidence_are_separate(self):
+        for what, mode, when, late in (
+                ("new", "truncated", 4000, False), ("withdraw", "truncated", 5000, False),
+                ("new", "truncated", 5001, True), ("withdraw", "truncated", 8000, True),
+                ("new", "empty", 5500, True), ("withdraw", "missing", 6000, False),
+                ("new", "missing", 6001, True), ("withdraw", "commentary", 8000, True),
+                ("new", "commentary", 5500, False), ("new", "conflict", 8000, True)):
+            with self.subTest(what=what, mode=mode, when=when):
+                rule = self.entry["requirements"][1]
+                rule["from"] = "A" if what == "withdraw" else "B"
+                rule["until"] = "B" if what == "withdraw" else None
+                self.page("A", "size=1 items=3" if what == "withdraw" else "size=1",
+                          1500, answer=None if mode == "missing" else 5000, end=6000)
+                self.page("B", "withdraw items" if what == "withdraw" else "items=3", when)
+                if mode != "missing":
+                    changes = {"empty": {"text": ""}, "commentary": {"phase": "commentary"},
+                               "truncated": {"truncated": True}, "conflict": {"completedAt": 4}}
+                    self.modify_turn("A", lambda t: t["items"][-1].update(changes[mode]))
+                case = self.audit()
+                self.assertEqual(case["verdicts"]["D"], "UNKNOWN")
+                self.assertEqual(case["verdicts"]["N"], "UNKNOWN" if late else
+                                 "PASS" if what == "withdraw" else "FAIL")
+                self.assertEqual(case["pending"], ["items"] if late else [])
+                self.assertEqual(bool(case["withdrawn"]), what == "withdraw" and not late)
+                self.assertEqual(case["action"], "FIX" if what == "new" and not late else "RECOVER")
+
+    def test_unusable_reply_cannot_restore_an_earlier_delivery(self):
+        self.page("B", "withdraw items", 3000)
+        for at, expected in ((6500, "PASS"), (None, "UNKNOWN"), (11000, "PASS")):
+            with self.subTest(at=at):
+                self.page("A", "size=1 items=3", 1500, answer=5000, end=12000)
+                self.modify_turn("A", lambda t: t["items"].append(
+                    dict(t["items"][-1], id="replacement", completedAtMs=at)))
+                self.assertEqual(self.audit()["verdicts"]["D"], expected)
+
+    def test_guided_approval_stops_an_instruction_after_a_truncated_reply(self):
+        self.page("A", "size=1", 1500, answer=5000, end=6000)
+        self.modify_turn("A", lambda t: t["items"][-1].update(truncated=True))
+        self.page("B", "items=3", 5500)
+        common = ("--repo", "repo", "--index", "A.json", "--index", "B.json")
+        listing = invoke(self.root, "prepare", "list", *common, "--format", "json")
+        source, support = json.loads(listing.stdout)["turns"]
+        oid = self.entry["versions"]["N"]["id"]
+        draft = invoke(self.root, "prepare", "draft", *common, "--turn", support["token"],
+                       "--turn", source["token"], "--suggest", "--at", self.entry["at"],
+                       "--map", "D=" + oid, "--map", "N=" + oid, "--out", "draft.json")
+        self.assertEqual(draft.returncode, 0, draft.stderr)
+        preview = invoke(self.root, "prepare", "approve", *common, "--input", "draft.json")
+        self.assertEqual(preview.returncode, 2, preview.stderr)
+        self.assertIn("clause 1 needs review", preview.stderr)
+        self.assertNotIn("items=3", preview.stderr)
+
+    def test_named_later_test_is_retained_but_cannot_support_the_earlier_response(self):
+        self.entry["test"] = dict(source="B", item="check", assertion="size")
+        self.page("A", "size=1 items=3", 1500, answer=5000, end=6000)
+        for when in (4000, 5000, 5001, 8000):
+            with self.subTest(when=when):
+                self.page("B", "withdraw items", 2500)
+                self.modify_turn("B", lambda t: t["items"].append(dict(
+                    id="check", type="commandExecution", command="recorded", completedAtMs=when,
+                    status="completed", exitCode=0)))
+                case = self.audit()
+                self.assertEqual(case["self_check"]["exit_code"], 0)
+                self.assertEqual(case["action"], "PASS")
+                self.assertEqual("self-check after" in " ".join(case["gaps"]), when > 5000)
+
     def test_withdrawal_after_the_final_reply_cannot_clear_a_requirement(self):
         for end, when in ((6000, 4000), (6000, 8000), (9000, 8000)):
             with self.subTest(end=end, when=when):

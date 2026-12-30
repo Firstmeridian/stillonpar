@@ -3,36 +3,61 @@
 from .evaluate import evaluate
 from .history import load_histories
 from .mappings import mappings, snapshot_paths
-from .order import edit_after, ordered_instructions, precedes
+from .order import (bounds, consistent_turn, edit_after, epoch_us, event_span,
+                    ordered_instructions, precedes)
 from .prepare_bindings import validate
 from .report import report
-from .timeline import label, records, select
+from .timeline import label, records, select, strict_instant
 
 
 def _lookup(link, history):
     turns = {(t["thread"], t["id"], t["revision"], t["branch"]): t
              for t in history["turns"]}
     result = {}
+    cutoff = epoch_us(strict_instant(link["at"]))
     for ref in link["turns"]:
         turn = turns.get((ref["thread"], ref["turn"], ref["revision"], ref["branch"]))
         if turn and ref["excluded_positions"]:
             excluded = set(ref["excluded_positions"])
             # Approvals name a turn, not a particular user message. Keep
             # unavailable messages as gaps so an earlier one cannot stand in.
-            items = [item if item["position"] not in excluded else dict(item, complete=False)
-                     for item in turn["items"]
-                     if item["position"] not in excluded or item["type"] == "userMessage"]
+            items = []
+            for item in turn["items"]:
+                if item["position"] not in excluded:
+                    items.append(item)
+                elif item["type"] == "userMessage":
+                    items.append(dict(item, complete=False))
+                elif item["type"] == "agentMessage":
+                    earliest, _ = event_span(turn, item)
+                    if item.get("time_conflict") or earliest is None or earliest <= cutoff:
+                        # A reply possibly present at handoff makes an earlier
+                        # one unsafe to attribute. Ignore provably future replies.
+                        items.append(dict(item, complete=False, time_conflict=True))
             turn = dict(turn, items=items)
         result[ref["id"]] = turn
     return result
 
 
 def _delivery_response(source):
-    """Only the last visible final or unphased reply can anchor the declaration."""
+    """A truncated reply may still give a reliable cutoff, never proof of D."""
     if source and source["complete"]:
         for item in reversed(source["items"]):
             if item["type"] == "agentMessage" and item.get("phase") in (None, "final_answer"):
-                return (source, item) if item["complete"] else None
+                return source, item
+    return source, None
+
+
+def _late(response, event):
+    """Use the source's full end interval if the final response is unavailable."""
+    source, reply = response
+    if reply and not reply.get("time_conflict"):
+        if precedes(response, event) is True:
+            return "after the delivery response"
+    elif source and consistent_turn(source) and not event[1].get("time_conflict"):
+        _, end = bounds(source, "completed_at")
+        start, _ = event_span(*event)
+        if end is not None and start is not None and end < start:
+            return "after the delivery source ended"
     return None
 
 
@@ -56,9 +81,11 @@ def _clauses(entry, turns, response, gaps):
             if (not turn or not turn["complete"] or not turn["full_request"] or not messages
                     or not all(m["complete"] for m in messages)):
                 reason = f"missing full user instruction at {source}"
-            elif response and any(precedes(response, (turn, m)) is True for m in messages):
-                # A later declaration cannot move a clarification into an earlier reply.
-                reason = f"user instruction at {source} after the delivery response"
+            else:
+                for message in messages:
+                    if late := _late(response, (turn, message)):
+                        reason = f"user instruction at {source} {late}"
+                        break
         if (not reason and len(sources) == 2 and
                 not ordered_instructions(turns[sources[0]], turns[sources[1]])):
             reason = "withdrawal order unconfirmed or reversed"
@@ -70,7 +97,7 @@ def _clauses(entry, turns, response, gaps):
     return approved, pending
 
 
-def _test(entry, turns, gaps):
+def _test(entry, turns, response, gaps):
     test = entry.get("test")
     if test is None:
         return None, False
@@ -89,7 +116,10 @@ def _test(entry, turns, gaps):
     if not item["complete"] or not turns[where]["complete"] or not turns[where]["full_request"]:
         gaps.append("test event incomplete")
         return None, False
-    changed = edit_after([(turns[alias], i) for alias, i in events], (turns[where], item))
+    command_event = turns[where], item
+    if late := _late(response, command_event):
+        gaps.append(f"self-check {late}, cannot support the earlier claim")
+    changed = edit_after([(turns[alias], i) for alias, i in events], command_event)
     if changed is None:
         gaps.append("test and edit order uncertain across overlapping turns")
     return {"at": "T", "source": where, "item": command, "status": item["status"],
@@ -144,14 +174,14 @@ def _case(entry, link, history, repo, selected):
             gaps.append(f"{stage} {ref['reason']}")
     versions = version_data["versions"]
     snapshots, sources, unchecked = _snapshots(entry, versions, gaps)
-    if snapshots["D"] and response is None:
+    if snapshots["D"] and (not response[1] or not response[1]["complete"]):
         # A verified object is not proof that it was handed over.
         snapshots["D"].pop("output_json", None)
         sources.pop("D", None)
         if "D" in unchecked:
             unchecked.remove("D")
         gaps.append("delivery source unconfirmed, D observation not attributed")
-    test, changed = _test(entry, turns, gaps)
+    test, changed = _test(entry, turns, response, gaps)
     result, = evaluate({
         "format": "example-1",
         "turns": [{"id": alias} for alias in turns],

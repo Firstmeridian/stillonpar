@@ -55,6 +55,8 @@ Repeat preview and export for the other authorized slots. Export writes a new ow
 
 The reviewer returns only the packet's `response` object as a separate JSON file. Keep `format`, `packet` and `role` unchanged. Supply a unique session alias, provider, declared model and tools. Use `unknown` for unavailable model or tool information. Report `isolated`, `shared` or `unknown` separately for context, permissions, model and tools. Reused initial session aliases and admitted shared blind contexts are rejected. Matching model or tool labels are surfaced under `comparisons`. Different labels cannot prove independence. Packet checks enforce local ordering and inventory only.
 
+Session aliases are compared without regard to case. Compact and hyphenated spellings of a UUID identify the same session. New imports reject all-zero UUIDs. Earlier records remain readable. In `comparisons`, check for `same` or `unknown` session labels before relying on those reviews.
+
 Use `complete` only after inspecting the entire inventory, including every clause against every file. Otherwise set `status` to `partial`, remove uninspected names from `inspected` and omit their per-clause rows. Give a nonempty `summary`.
 
 For a partial review, add `inspected.pairs` to specify which clauses you checked on each file, including pairs with no finding. In this example the reviewer checked length only on `queue.py` and format only on `output.py`. Neither check covers the other file.

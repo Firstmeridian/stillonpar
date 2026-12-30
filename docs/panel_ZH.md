@@ -55,6 +55,8 @@ stillonpar review export --store "$store" --role G1B --confirm "$ID" --out "$wor
 
 审查者仅返回包中的 `response` 对象，保存为单独的 JSON 文件。保持 `format`、`packet` 和 `role` 不变。填写唯一会话别名、服务商、声明模型和工具。模型或工具信息缺失时用 `unknown`。分别为上下文、权限、模型和工具填写 `isolated`、`shared` 或 `unknown`。拒绝复用初审会话别名或盲审时明确共用上下文。模型或工具标签相同会在 `comparisons` 中列出。标签不同不能证明独立。程序只能核查本地流程次序和材料清单。
 
+比较会话别名时忽略大小写。同一 UUID 的紧凑写法和带连字符的写法代表同一会话。新导入的回复不得使用全零 UUID，旧记录仍可读取。采信旧审查结果前，请检查 `comparisons` 中是否有会话标签为 `same` 或 `unknown`。
+
 只有检查完整份清单，且已对每个文件逐条核查所有要求，才使用 `complete`。否则将 `status` 设为 `partial`，从 `inspected` 与对应逐条记录中移除未检查项。填写非空的 `summary`。
 
 部分检查时，加上 `inspected.pairs`，列出对各文件实际检查的条款，包括没有发现问题的组合。以下示例只对 `queue.py` 检查长度，只对 `output.py` 检查格式，两项检查均不覆盖另一个文件。

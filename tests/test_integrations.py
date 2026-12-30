@@ -184,6 +184,93 @@ print(json.dumps(r))
                             send()
             self.assertNotIn("revoked", dispatched)
 
+    def _pending_external_review(self, alias):
+        store = self.root / "round"
+        self.cli("review", "init", "--store", store, "--input", ROOT / "acceptance/panel_case.json")
+
+        def packet(role):
+            common = ("--store", store, "--role", role)
+            view = self.cli("review", "preview", *common)
+            self.cli("review", "export", *common, "--confirm", view["id"], "--out", self.root / role)
+            answer = view["response"]
+            answer["summary"] = "Inspected the selected file."
+            answer["reviewer"].update(provider="github-copilot", model="requested", tools="unknown")
+            return answer
+
+        initial = packet("G1B")
+        initial["reviewer"]["session"] = alias
+        path = self.root / "reply.json"
+        path.write_text(json.dumps(initial))
+        self.cli("review", "import", "--store", store, "--input", path)
+        return store, initial, packet("G2")
+
+    def test_copilot_cannot_hide_a_reused_initial_session_behind_a_local_alias(self):
+        from types import SimpleNamespace
+        from stillonpar.integrations import exchange, _send
+        alias = "5db48d21-0d28-49b7-8909-cf339b15cdf4"
+        store, initial, reply = self._pending_external_review(alias)
+        path = self.root / "reply.json"
+        args = SimpleNamespace(store=store, model="requested", credits=30, seconds=5)
+
+        def stub(command, cwd, env, data, deadline):
+            if "--version" in command:
+                return 0, "GitHub Copilot CLI 1.0.129.", ""
+            return 0, json.dumps(reply), ""
+
+        def send():
+            return exchange(store, reply["packet"], lambda data: _send(args, "stub", data))
+
+        with patch.dict(os.environ, {"COPILOT_GITHUB_TOKEN": "synthetic-only"}), \
+                patch("stillonpar.integrations._execute", side_effect=stub):
+            for session in (alias, alias.upper(), alias.replace("-", ""), "{" + alias + "}",
+                            "urn:uuid:" + alias):
+                with self.subTest(session=session):
+                    reply["reviewer"]["session"] = session
+                    with self.assertRaisesRegex(ValueError, "distinct sessions"):
+                        send()
+            for session in ("", "unknown", "0" * 32, "another-session", alias[:-1] + "5"):
+                with self.subTest(session=session):
+                    reply["reviewer"]["session"] = session
+                    result = send()
+                    self.assertTrue(result["reviewer"]["session"].startswith("copilot-"))
+                    self.assertEqual(result["reviewer"]["isolation"]["context"], "unknown")
+        for session in (alias, alias.upper(), alias.replace("-", "")):
+            with self.subTest(session=session):
+                reply["reviewer"]["session"] = session
+                path.write_text(json.dumps(reply))
+                error = self.cli("review", "import", "--store", store, "--input", path, ok=False)
+                self.assertIn("distinct sessions", error)
+        report = self.cli("review", "report", "--store", store)
+        self.assertEqual(report["roles"]["G2"]["status"], "missing")
+        self.assertEqual(report["roles"]["G1B"]["result"], initial)
+
+    def test_uuid_spelling_in_manual_import_and_earlier_ledger(self):
+        from stillonpar.panel import validate_group2
+        from stillonpar.panel_material import digest, encoded
+        alias = "f9749364-71b7-4810-8729-34df516ded81"
+        store, initial, reply = self._pending_external_review(alias.replace("-", ""))
+        ledger = store / "ledger.jsonl"
+        original = ledger.read_bytes()
+        for session in ("0" * 32, "00000000-0000-0000-0000-000000000000", alias):
+            with self.subTest(session=session), self.assertRaises(ValueError):
+                reply["reviewer"]["session"] = session
+                validate_group2(store, reply)
+
+        # Earlier protocol 3 stores could retain both UUID spellings.
+        last = json.loads(original.splitlines()[-1])
+        row = dict(index=last["index"] + 1, at=last["at"], previous=last["digest"],
+                   event="import", data=reply)
+        row["digest"] = digest(row)
+        before = original + encoded(row) + b"\n"
+        ledger.write_bytes(before)
+        report = self.cli("review", "report", "--store", store)
+        self.assertEqual(ledger.read_bytes(), before)
+        self.assertEqual(report["roles"]["G1B"]["result"], initial)
+        self.assertEqual(report["roles"]["G2"]["result"], reply)
+        pair, = report["comparisons"]
+        self.assertEqual(pair["labels"]["session"], "same")
+        self.assertFalse(pair["independence_verified"])
+
     def test_skill_preview_can_be_read_in_both_languages(self):
         result = invoke(self.root, "skill", "install", "--root", self.root / "skills")
         self.assertEqual(result.returncode, 0)

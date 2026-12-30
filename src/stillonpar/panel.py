@@ -13,8 +13,8 @@ from .panel_accuracy import assess, reference_template
 from .panel_material import (ABSENCES, CURRENT_PROTOCOL, INITIAL, ROLES, SEVERITY, digest, encoded,
                              fields, material, packet, require, screen_disclosure, screen_process,
                              slug, text, version_gap)
-from .panel_results import (amendment_covered, anonymize, comparisons, decision, findings, slate_template,
-                            validate, verify_duplicate)
+from .panel_results import (amendment_covered, anonymize, check_session, comparisons, decision,
+                            findings, slate_template, validate, verify_duplicate)
 from .report import safe
 
 
@@ -94,7 +94,7 @@ class _Round:
         return view
 
     def check_reply(self, role, data, *, replay=False):
-        unchecked = validate(data, self.issued(role, replay=replay), self.replies)
+        unchecked = validate(data, self.issued(role, replay=replay), self.replies, replay=replay)
         if role != "G1A":
             screen_process(self.case, data)
         return unchecked
@@ -309,6 +309,10 @@ def screen_group2(store: Path, raw: dict) -> None:
         state.issued("G2")
         require(isinstance(raw, dict), "expected a G2 response object")
         screen_process(state.case, raw)
+        # A generated local alias must not hide a collision disclosed by the reviewer.
+        reviewer = raw.get("reviewer")
+        if isinstance(reviewer, dict) and isinstance(reviewer.get("session"), str):
+            check_session(reviewer["session"], state.replies, optional=True)
 
 
 def validate_group2(store: Path, result: dict) -> dict:

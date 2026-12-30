@@ -54,10 +54,33 @@ def _scope(packet, inspected, status):
     return unchecked, pairs
 
 
-def _reviewer(role, reviewer, prior):
+def _session_key(session):
+    """Compare UUID spellings without collapsing punctuation in ordinary aliases."""
+    alias = session.strip().casefold()
+    uuid = alias.removeprefix("urn:uuid:")
+    if uuid.startswith("{") and uuid.endswith("}"):
+        uuid = uuid[1:-1]
+    if re.fullmatch(r"[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", uuid):
+        compact = uuid.replace("-", "")
+        return compact if compact != "0" * 32 else "unknown"
+    return alias or "unknown"
+
+
+def check_session(session, prior, *, replay=False, optional=False):
+    # Earlier ledgers compared literal aliases ignoring case, including UUIDs.
+    key = str.casefold if replay else _session_key
+    alias = key(session)
+    if optional and alias == "unknown":
+        return
+    require(alias != "unknown", "give each session a distinct alias")
+    require(all(key(r["reviewer"]["session"]) != alias for r in prior.values()),
+            "initial reviews require distinct sessions")
+
+
+def _reviewer(role, reviewer, prior, *, replay):
     fields(reviewer, "session provider model tools isolation", "reviewer")
     session = slug(reviewer["session"], "session")
-    require(session.casefold() != "unknown", "give each session a distinct alias")
+    check_session(session, {} if role == "G3-check" else prior, replay=replay)
     for key in ("provider", "model", "tools"):
         text(reviewer[key], key)
     isolation = reviewer["isolation"]
@@ -70,10 +93,6 @@ def _reviewer(role, reviewer, prior):
         prep = prior["G3"]["reviewer"]
         require(all(reviewer[k] == prep[k] for k in ("session", "provider", "model", "tools")),
                 "G3 must adjudicate in its own prepared session")
-    else:
-        require(all(r["reviewer"]["session"].casefold() != session.casefold()
-                    for r in prior.values()),
-                "initial reviews require distinct sessions")
 
 
 def _finding(finding, inspected, pairs):
@@ -114,7 +133,8 @@ def comparisons(replies):
         left, right = (replies[r]["reviewer"] for r in (a, b))
         labels = {}
         for key in ("session", "provider", "model", "tools"):
-            pair = (left[key].casefold(), right[key].casefold())
+            normalize = _session_key if key == "session" else str.casefold
+            pair = (normalize(left[key]), normalize(right[key]))
             labels[key] = ("unknown" if "unknown" in pair else
                            "same" if pair[0] == pair[1] else "different")
         yield {"roles": [a, b], "labels": labels, "independence_verified": False,
@@ -157,7 +177,7 @@ def verify_duplicate(row, target, original):
         require(row["counterevidence"], "duplicate would lower severity without evidence")
 
 
-def validate(response, packet, prior):
+def validate(response, packet, prior, *, replay=False):
     """Return unchecked inventory. Never translate absence or a timeout into a pass."""
     role = packet["role"]
     adjudication = role == "G3-check"
@@ -168,7 +188,7 @@ def validate(response, packet, prior):
             response["packet"] == packet["id"], "wrong review role or packet version")
     status = response["status"]
     require(status in ("complete", "partial"), "use complete, partial or record absence separately")
-    _reviewer(role, response["reviewer"], prior)
+    _reviewer(role, response["reviewer"], prior, replay=replay)
     unchecked, pairs = _scope(packet, response["inspected"], status)
     require(status == "partial" or not any(unchecked.values()), "complete review omitted material")
     text(response["summary"], "review summary")

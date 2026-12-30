@@ -2,14 +2,13 @@
 from datetime import datetime, timezone
 import json
 from pathlib import Path
-import shutil
 import tempfile
 import unittest
 
 from stillonpar.history import load_history
 from stillonpar.timeline import select
 
-from test_command import ROOT, invoke
+from test_command import copy_pages, invoke
 
 
 class SourceTests(unittest.TestCase):
@@ -129,7 +128,7 @@ class SourceTests(unittest.TestCase):
         self.assertNotIn("private-custom", json.dumps(result))
 
     def test_production_manifest_and_deferred_output_and_millisecond_page_items(self):
-        folder = shutil.copytree(ROOT / "acceptance/synthetic/codex", self.root / "pages")
+        folder = copy_pages(self.root / "pages")
         path = folder / "index.json"
         index = json.loads(path.read_text())
         index.pop("fixture")
@@ -171,7 +170,7 @@ class SourceTests(unittest.TestCase):
                 self.assertFalse(result["turns"][0]["complete"])
 
     def test_no_turns_in_an_api_response_is_an_evidence_gap(self):
-        folder = shutil.copytree(ROOT / "acceptance/synthetic/codex", self.root / "pages")
+        folder = copy_pages(self.root / "pages")
         path = folder / "index.json"
         index = json.loads(path.read_text())
         index["pages"] = index["pages"][:1]

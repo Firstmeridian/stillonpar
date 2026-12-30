@@ -1,7 +1,6 @@
 """Exercise only explicit copies of the synthetic Codex pages, offline."""
 
 import json
-import shutil
 import tempfile
 import unittest
 from datetime import datetime
@@ -10,8 +9,7 @@ from zoneinfo import ZoneInfo
 
 from stillonpar.history import load_histories, load_history
 
-
-FIXTURE = Path(__file__).resolve().parents[1] / "acceptance" / "synthetic" / "codex"
+from test_command import copy_pages
 
 
 class HistoryTests(unittest.TestCase):
@@ -19,7 +17,7 @@ class HistoryTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        self.pages = shutil.copytree(FIXTURE, self.root / "export")
+        self.pages = copy_pages(self.root / "export")
         self.index = self.pages / "index.json"
         self.manifest = json.loads(self.index.read_text(encoding="utf-8"))
         self.newer = self.pages / "page-1.json"
@@ -31,6 +29,24 @@ class HistoryTests(unittest.TestCase):
     def write(path, value):
         path.write_text(json.dumps(value), encoding="utf-8")
         return path
+
+    def test_read_only_export_can_be_edited_only_in_a_disposable_copy(self):
+        original = self.index.read_bytes()
+        self.index.chmod(0o444)
+        self.pages.chmod(0o555)
+        self.addCleanup(self.pages.chmod, 0o700)
+
+        work = copy_pages(self.root / "work", source=self.pages)
+        index = work / self.index.name
+        self.assertEqual(index.read_bytes(), original)
+        self.assertTrue(index.stat().st_mode & 0o200)
+        self.assertTrue(work.stat().st_mode & 0o200)
+        index.write_bytes(b"{}")
+        (work / "added.json").write_bytes(b"[]")
+        self.assertEqual(self.index.read_bytes(), original)
+        self.assertFalse((self.pages / "added.json").exists())
+        self.assertEqual(self.index.stat().st_mode & 0o777, 0o444)
+        self.assertEqual(self.pages.stat().st_mode & 0o777, 0o555)
 
     def test_newest_first_keeps_item_order_locations_and_command_outcome(self):
         result = load_history(self.index)
@@ -178,7 +194,7 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(len(result["turns"][1]["locations"]), 4)
         branch = self.write(self.pages / "fork.json", dict(self.manifest, branch="alternate"))
         self.assertEqual(len(load_histories([self.index, branch])["turns"]), 4)
-        variant = shutil.copytree(self.pages, self.root / "revised")
+        variant = copy_pages(self.root / "revised", source=self.pages)
         self.turn["items"][0]["content"][0]["text"] = "Revised requirement"
         self.write(variant / self.newer.name, self.page)
         result = load_histories([self.index, variant / self.index.name])
@@ -188,7 +204,7 @@ class HistoryTests(unittest.TestCase):
         self.assertTrue(result["gaps"])
 
     def test_archived_thread_cross_day_rework_interruption_and_cancellation(self):
-        previous = shutil.copytree(self.pages, self.root / "previous")
+        previous = copy_pages(self.root / "previous", source=self.pages)
         self.manifest["archived"] = True
         for page in self.manifest["pages"]:
             page["params"]["threadId"] = "different-session"
@@ -269,7 +285,7 @@ class HistoryTests(unittest.TestCase):
             load_history(self.index)
 
     def test_partial_page_cannot_supply_complete_turn_but_full_copy_can(self):
-        full = shutil.copytree(self.pages, self.root / "full") / "index.json"
+        full = copy_pages(self.root / "full", source=self.pages) / "index.json"
         self.write(self.newer, dict(self.page, truncated=True))
         partial = load_history(self.index)
         self.assertTrue(partial["gaps"])

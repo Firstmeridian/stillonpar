@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -9,6 +10,14 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 INPUT = ROOT / "acceptance/synthetic/evidence.json"
+
+
+def copy_pages(destination, *, source=ROOT / "acceptance/synthetic/codex"):
+    """Copy the flat synthetic export without inheriting read-only archive modes."""
+    destination.mkdir(mode=0o700)
+    for page in source.iterdir():
+        shutil.copyfile(page, destination / page.name)
+    return destination
 
 
 def invoke(cwd, *args, no_tools=False):

@@ -45,7 +45,7 @@ git status --short --branch &&
 git rev-parse HEAD
 ```
 
-Prepare the build tools from the repository root. Upgrade pip to a version compatible with the interpreter. Pip 23.0.1 cannot start on Python 3.12. Cloning and installing dependencies can require network access. For a local wheel directory, add `--no-index --find-links /path/to/wheels` to the pip command.
+Prepare the build tools from the repository root. Upgrade pip to a version compatible with the interpreter. For example, `pip list` fails with pip 23.0.1 on Python 3.12. Cloning and installing dependencies can require network access. For a local wheel directory, add `--no-index --find-links /path/to/wheels` to the pip command.
 
 ```bash
 python3 -m venv .venv &&

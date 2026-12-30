@@ -13,7 +13,7 @@ The read-only fixture and Skill packaging fixes keep version `0.1.0rc2`. The tab
 | Object after the fixes | ID |
 |---|---|
 | Package source tree | `3c613026342ef92643922c7d368d3e7a8ce7e7d0` |
-| Test tree | `da82a7938890ef1313b314a19ce59700543f681b` |
+| Test tree | `188dd235ddf69ae45523c808f1fd88f56ada3371` |
 | [Build input digest](implementation/upgrade.md) | `85ab8db467db004cd891d459db84e76c558a261b419ed2728409ca4dc44b0707` |
 
 ## Review by task

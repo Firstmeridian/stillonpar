@@ -20,6 +20,17 @@ def guides(stem):
 
 
 class CandidateGuides(unittest.TestCase):
+    def test_current_status_identifies_main(self):
+        for stem in ("README", "docs/implementation/wsl", "docs/implementation/plan", "docs/handoff"):
+            for path, text in guides(stem):
+                with self.subTest(guide=path):
+                    intro = text.partition("\n## ")[0]
+                    self.assertIn(PROJECT["version"], intro)
+                    self.assertIn("`main`", intro)
+        for path, text in guides("docs/page"):
+            with self.subTest(guide=path):
+                self.assertIn(f"]({REPOSITORY}/tree/main)", text)
+
     def test_install_examples_clone_the_default_branch(self):
         for stem in START:
             for path, text in guides(stem):
@@ -52,3 +63,5 @@ class CandidateGuides(unittest.TestCase):
                     branch, path = link.split("/", 1)
                     self.assertEqual(branch, "main")
                     self.assertTrue((ROOT / path).is_file())
+                    if path.endswith(".md"):
+                        self.assertEqual(path.endswith("_ZH.md"), guide.name.endswith("_ZH.md"))

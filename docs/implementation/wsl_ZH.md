@@ -45,7 +45,7 @@ git status --short --branch &&
 git rev-parse HEAD
 ```
 
-在仓库根目录准备构建工具。请使用与当前 Python 兼容的 pip 版本，旧版 pip 23.0.1 在 Python 3.12 上无法启动。克隆和安装依赖时可能需要联网。如使用本地 wheel 目录，可在 pip 命令中加上 `--no-index --find-links /path/to/wheels`。
+在仓库根目录准备构建工具。请使用与当前 Python 兼容的 pip 版本，例如，pip 23.0.1 在 Python 3.12 上执行 `pip list` 时会失败。克隆和安装依赖时可能需要联网。如使用本地 wheel 目录，可在 pip 命令中加上 `--no-index --find-links /path/to/wheels`。
 
 ```bash
 python3 -m venv .venv &&

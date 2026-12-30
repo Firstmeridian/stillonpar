@@ -14,6 +14,15 @@ TOOLS = Path(__file__).resolve().parent
 DATA = TOOLS.parent / "acceptance"
 HELD = DATA / "holdout"
 PILOT = ("A-G3", "A-S", "B-G3", "B-S")
+# This verifier can run in a different Python environment from the installed CLI.
+# The pilot's receipt format permits only ASCII letters, digits, dots, dashes and underscores.
+PLACEHOLDERS = {
+    "unknown", "missing", "none", "null", "na", "nan", "unavailable", "unspecified",
+    "notavailable", "notapplicable", "notknown", "notprovided", "notrecorded",
+    "notspecified", "notset", "undisclosed", "unrecorded", "pending", "tbd",
+    "nil", "tba", "tbc", "unassigned", "notcollected", "notreported", "notdisclosed",
+    "unverified",
+}
 
 
 def same(expected, observed, context):
@@ -23,20 +32,28 @@ def same(expected, observed, context):
 
 def check_sessions(rows):
     """Additional eligibility check. Keep the preregistered scorer unchanged."""
-    same(sorted((trial, n) for trial in PILOT for n in (1, 2)),
-         sorted((r["trial"], r["phase"]) for r in rows), "session coverage")
+    pending = {(trial, n) for trial in PILOT for n in (1, 2)}
     owners, aliases = {}, {}
     for row in rows:
-        trial, alias = row["trial"], row["session"]
+        if (not isinstance(row, dict) or row.get("trial") not in PILOT
+                or type(row.get("phase")) is not int or (row["trial"], row["phase"]) not in pending):
+            raise ValueError("invalid or repeated pilot session receipt")
+        trial, alias = row["trial"], row.get("session")
+        pending.remove((trial, row["phase"]))
         if not isinstance(alias, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", alias):
             raise ValueError("invalid pilot session alias")
         key = alias.casefold()
+        # Ignore separators for missing labels only. Keep ordinary aliases distinct.
+        label = re.sub(r"[_.-]", "", key)
+        if (not label or label in PLACEHOLDERS
+                or re.fullmatch(r"(?:urnuuid)?0{32}|(?:sha1)?0{40}|(?:sha256)?0{64}", label)):
+            raise ValueError("unidentified pilot session")
         if re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", key):
             key = key.replace("-", "")
-        if key in ("0" * 32, "unknown", "missing", "none", "null", "unavailable", "pending", "-"):
-            raise ValueError("unidentified pilot session")
         if aliases.setdefault(trial, alias) != alias or owners.setdefault(key, trial) != trial:
             raise ValueError("pilot session changed within or repeated across trials")
+    if pending:
+        raise ValueError("missing pilot session receipt")
 
 
 def verify_sessions(folder):

@@ -63,7 +63,9 @@ class StudyTests(unittest.TestCase):
         self.tool.check_sessions(rows)
         canonical = "abcdefff-e4d0-4771-bd44-1234567890ee"
         for alias in (canonical.upper(), canonical.replace("-", ""), "0" * 32,
-                      "unknown", "missing", "pending", "-"):
+                      "unknown", "missing", "pending", "-", "._.", "NIL", "TBD",
+                      "not_collected", "Not-Available", "n.a.", "not.REPORTED",
+                      "0" * 40, "sha256-" + "0" * 64, None, [], "未知"):
             trial = [dict(r, session={"A-G3": canonical, "A-S": alias}.get(r["trial"], r["session"]))
                      for r in rows]
             with self.subTest(alias=alias), self.assertRaisesRegex(ValueError, "session"):
@@ -73,6 +75,13 @@ class StudyTests(unittest.TestCase):
                 self.tool.check_sessions(trial)
         self.tool.check_sessions([dict(r, session={"A-G3": "judge-a", "A-S": "judgea"}.get(
             r["trial"], r["session"])) for r in rows])
+
+    def test_malformed_pilot_receipt_cannot_supply_a_session(self):
+        rows = [dict(trial=t, phase=n, session=t) for t in self.tool.PILOT for n in (1, 2)]
+        for bad in (None, {"trial": "A-G3", "phase": 1}, dict(rows[0], phase=True),
+                    dict(rows[0], trial=[]), dict(rows[0], phase="1")):
+            with self.subTest(receipt=bad), self.assertRaisesRegex(ValueError, "session"):
+                self.tool.check_sessions([bad, *rows[1:]])
 
     def test_relevance_replay_binds_citations_and_injected_controls(self):
         path = self.tool.DATA / "relevance.json"

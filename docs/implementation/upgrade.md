@@ -15,7 +15,7 @@ Save the candidate wheel name and input digest printed by the trial. The digest 
 
 ## Upgrade to 0.1.0rc2 · 2026-12-29 and 30 UTC
 
-The repeat with protocol 4 used build input digest `6cd2f0debe0fbc10e5e50c3254a8189550b88a1e3493f91b3245255f9d839d84`. This identifies the source inputs. Archive metadata can vary between builds.
+An earlier repeat with protocol 4 used build input digest `6cd2f0debe0fbc10e5e50c3254a8189550b88a1e3493f91b3245255f9d839d84`. The repeat at `0aad639` used `0b80a9e7d9816a706b70800c6deda650027cab912b5f4f914f15f1fc2edbc02f`. These identify the source inputs. Archive metadata can vary between builds.
 
 Each starting point gets its own build directory and empty virtual environment. The trial installs the historical wheel, upgrades in place with `--upgrade`, then uses `--force-reinstall` on that same candidate wheel. All nine installations passed version checks and `pip check`.
 
@@ -34,14 +34,28 @@ The precision control compares an observed array containing `1e-999` against `[0
 
 Only RC1 shipped both ledger formats. The trial uses the installed RC1 CLI to create all of the following in temporary directories before upgrading.
 
-- **[Probe](../probe.md)** · A synthetic P02 worker supplies an empty object for the first answer and a correct revision for the second. A retry answers both instructions correctly. RC1 grades both attempts PASS with `checks-3`. It also saves `checks-1` and `checks-2` grades and freezes the period. RC2 reopens all three sets of grades and the same freeze receipt. Regrading with `checks-4`, `checks-5` and `checks-6` appends two records per grader. The first attempt becomes UNKNOWN (UNKNOWN, PASS) under each grader and the retry stays PASS (PASS, PASS). Repeating after reinstall appends zero records. Earlier ledger files remain byte-identical.
+- **[Probe](../probe.md)** · A synthetic P02 worker supplies an empty object for the first answer and a correct revision for the second. A retry answers both instructions correctly. RC1 grades both attempts PASS with `checks-3`. It also saves `checks-1` and `checks-2` grades and freezes the period. RC2 reopens all three sets of grades and the same freeze receipt. Regrading with `checks-4`, `checks-5`, `checks-6` and `checks-7` appends two records per grader. The first attempt becomes UNKNOWN (UNKNOWN, PASS) under each grader and the retry stays PASS (PASS, PASS). Repeating after reinstall appends zero records. Earlier ledger files remain byte-identical.
 - **[Independent review](../panel.md)** · The archived fictional demo creates a protocol 2 round with two findings, a serious dismissal, a challenge, a correction and revoked sharing. After both operations the report retains protocol 2, packet IDs, replies, decisions and counts. The reliability grader changes from `panel-accuracy-2` to `panel-accuracy-3`. All files from the old round remain byte-identical. A new round uses protocol 4 and reopens after reinstall. A [separate RC2 trial](../../acceptance/relay/README.md) replays an earlier protocol 3 ledger unchanged.
 - **[Skill](../integrations.md)** · The trial installs the RC1 Skill in two roots and adds a synthetic edit to one. A matching copy returns `unchanged`. A different bundle or a local edit must block confirmation and leave both files intact. The candidate is installed separately in a fresh root.
 
-The four new verifier tests initially failed because RC1 coverage was absent. A further counterexample showed that the verifier accepted a missing second turn in the new report. It now checks both turns on both attempts. All seven verifier tests passed. On 2026-12-30 UTC the historical-grade test first rejected the enlarged grade list. After adding `checks-6`, it requires all three new grades and checks each independently. A separate installed CLI test regrades an all-null P03 report from FAIL to UNKNOWN for accuracy. The known task failure and original receipt survive.
+The four new verifier tests initially failed because RC1 coverage was absent. A further counterexample showed that the verifier accepted a missing second turn in the new report. It now checks both turns on both attempts. All seven verifier tests passed. On 2026-12-30 UTC the historical-grade test first rejected the enlarged grade list. It first required three new grades through `checks-6`, then all four through `checks-7`. It checks each independently. A separate installed CLI test regrades an all-null P03 report from FAIL to UNKNOWN for accuracy. The known task failure and original receipt survive.
 
 ## Earlier upgrade to 0.1.0rc1 · 2026-12-29 UTC
 
 Both `0.1.0.dev0` starting points passed the original six installations and audit checks. Neither shipped probe or review ledgers. The first two verifier tests failed before the script existed. All three original tests then passed, including rejection of changed archives. The RC1 build input digest was `0269e2d305bdef361c97954b6ba0b31242df55ca21397654af145c21006a0e77`.
 
 Both runs used Linux, Python 3.12.14, pip 25.0.1, setuptools 84.2.1, wheel 0.48.0 and system Git 2.47.3. No personal histories, user installations, live integrations, WSL or published packages were tested.
+
+## Exchange ledgers across Python versions · 2026-12-30 UTC
+
+Run the [offline trial](../../tools/interchange_trial.py) from a trusted clean source tree. Supply two or more distinct minor versions with `venv`. Adjust paths to the available interpreters. Use a controlling `python3` with build prerequisites and a pip compatible with **all** the selected versions. In our trial, pip 25.0.1 under Python 3.12 could not install into Python 3.15 because its bundled typing helpers used a removed API. Pip 26.2.2 worked on the same wheel.
+
+```sh
+python3 -I -m pip wheel --no-index --no-build-isolation --no-deps -w dist .
+python3 -I tools/interchange_trial.py --wheel dist/stillonpar-0.1.0rc2-py3-none-any.whl \
+  --python "$(command -v python3.11)" --python "$(command -v python3.12)" \
+  --python "$(command -v python3.13)" --python "$(command -v python3.14)" \
+  --python "$(command -v python3.15)"
+```
+
+One wheel built from the package at `0aad639` passed all 25 ordered writer/reader pairs on Linux using CPython 3.11.18, 3.12.14, 3.13.18, 3.14.10 and 3.15.2. Five pairs used the same interpreter. Each writer imported all [nine trials](../../acceptance/relay/README.md) under `checks-6` and froze the period. Each reader opened a private copy, checked the receipt, reports and original bytes, then appended nine `checks-7` records and zero on repeat. Eight first attempts passed. The P03 worker failed completion and passed report accuracy. A fictional review preserved both a serious dismissal and its correction. Deliberately changing the stored freeze digest or period initially escaped the trial. The verifier now checks those fields too. These observations cover these inputs and interpreters only.

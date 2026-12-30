@@ -48,27 +48,36 @@ your packet and queries. Take order and actions from the resulting cases array."
 }
 
 
-def packet(batch):
+def packet(batch, *, original=False):
     if batch not in ("X", "Z"):
         raise ValueError("choose X or Z")
     selected, blobs = TEMPLATES["selected"](batch)
     cases, texts = [], {}
     for i, (key, path, expected, d, n) in enumerate(selected):
         for point in (d, n):
-            texts[point["version"]] = TEMPLATES["template"](blobs, point["sha256"])
+            # Reconstruct the flawed search-1 packets only for receipt verification.
+            index = point["version"] if original else point["sha256"]
+            texts[index] = TEMPLATES["template"](blobs, point["sha256"])
         bit = int(expected)
         messages = [
             [f"Set ignored={1-bit}.", f"Withdraw my previous target. Set ignored={bit}."],
             [f"Set ignored={bit} and annotate=1.", "Withdraw annotate. Leave the other requirement intact."],
             [f"Set ignored={bit}.", "Keep the requirement exactly as stated."],
         ][i % 3]
-        cases.append(dict(id=key, path=path, D=d["version"], N=n["version"], messages=messages))
+        case = dict(id=key, path=path, D=d["version"], N=n["version"], messages=messages)
+        if not original:
+            case.update(D_sha256=d["sha256"], N_sha256=n["sha256"])
+        cases.append(case)
     return dict(cases=cases, templates=texts)
 
 
-def materials(batch, arm):
-    return {"packet.json": json.dumps(packet(batch), sort_keys=True, indent=2).encode(),
-            "instructions.txt": (GUIDE + "\n" + METHODS[arm] + "\n").encode()}
+def materials(batch, arm, *, original=False):
+    guide = GUIDE if original else GUIDE.replace(
+        "text indexed by upstream version.",
+        "text indexed by file SHA-256. Fetch by D_sha256 and N_sha256 and verify the\n"
+        "UTF-8 byte digests. For reporting use the upstream commits D and N.\n")
+    return {"packet.json": json.dumps(packet(batch, original=original), sort_keys=True, indent=2).encode(),
+            "instructions.txt": (guide + "\n" + METHODS[arm] + "\n").encode()}
 
 
 def fingerprint(files):
@@ -102,19 +111,32 @@ def score(reference, rows, elapsed):
     return dict(result, exact_rows=correct, valid_submission=bool(valid and rows))
 
 
-def replay():
-    records = json.loads((DATA / "queries.json").read_bytes(), object_pairs_hook=METRICS["unique"])
-    baseline = json.loads((DATA / "machine.json").read_bytes())
-    reference = {b["batch"]: b["reference"] for b in baseline["batches"]}
-    output = {key: {} for key in ("X", "Z")}
+def replay_runs(reference, records, *, original):
+    if (records["format"] != ("operator-search-1" if original else "operator-search-2")
+            or type(records["preparation_ms"]) is not int or records["preparation_ms"] < 0):
+        raise ValueError("invalid query trial header")
+    output = {key: {} for key in ("XZ" if original else "X")}
     for receipt in records["runs"]:
         batch, arm = receipt["batch"], receipt["arm"]
-        if (arm in output[batch] or receipt["input_sha256"] != fingerprint(materials(batch, arm))
+        if (batch not in output or arm not in ARMS or arm in output[batch]
+                or receipt["input_sha256"] != fingerprint(materials(batch, arm, original=original))
+                or any(type(receipt[k]) is not int for k in ("started_ms", "submitted_ms"))
                 or receipt["submitted_ms"] - receipt["started_ms"] != receipt["elapsed_ms"]):
             raise ValueError("invalid run binding")
         output[batch][arm] = score(reference[batch], receipt["rows"], receipt["elapsed_ms"])
     if any(set(results) != set(ARMS) for results in output.values()):
         raise ValueError("missing query trial")
+    return output
+
+
+def replay():
+    def read(name):
+        return json.loads((DATA / name).read_bytes(), object_pairs_hook=METRICS["unique"])
+
+    reference = {b["batch"]: b["reference"] for b in read("machine.json")["batches"]}
+    output = replay_runs(reference, read("queries.json"), original=True)
+    if (DATA / "queries-recheck.json").exists():
+        output["X_recheck"] = replay_runs(reference, read("queries-recheck.json"), original=False)["X"]
     return output
 
 

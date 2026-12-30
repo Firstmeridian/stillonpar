@@ -1,5 +1,6 @@
 """Operator packets must not supply measured outcomes or unselected revisions."""
 from copy import deepcopy
+from hashlib import sha1, sha256
 import json
 from pathlib import Path
 import runpy
@@ -21,11 +22,32 @@ class Queries(unittest.TestCase):
             self.assertEqual(len(data["cases"]), 10)
             self.assertEqual(set(data), {"cases", "templates"})
             for case in data["cases"]:
-                self.assertEqual(set(case), {"id", "path", "D", "N", "messages"})
+                self.assertEqual(set(case), {"id", "path", "D", "N", "messages", "D_sha256", "N_sha256"})
                 ref = batch["reference"][case["id"]]
                 self.assertEqual(len(case["messages"]), 2)
                 self.assertEqual([case[t] for t in ("D", "N")], [ref["D"], ref["version"]])
-            self.assertEqual(set(data["templates"]), {r[t] for r in data["cases"] for t in ("D", "N")})
+            self.assertEqual(set(data["templates"]), {r[t + "_sha256"] for r in data["cases"] for t in ("D", "N")})
+
+    def test_each_packet_supplies_exactly_the_selected_file_at_each_stage(self):
+        pairs = json.loads((ROOT / "acceptance/holdout/selection.json").read_bytes())["pairs"]
+        for batch in ("X", "Z"):
+            data = self.tool["packet"](batch)
+            for case in data["cases"]:
+                pair, = [p for p in pairs if case["path"] in dict(p["targets"])]
+                for stage in ("D", "N"):
+                    point, = [p for p in pair["points"] if p["version"] == case[stage]]
+                    key = case.get(stage + "_sha256", case[stage])
+                    body = data["templates"][key].encode()
+                    with self.subTest(batch=batch, path=case["path"], stage=stage):
+                        self.assertEqual(sha256(body).hexdigest(), point["sha256"])
+                        self.assertEqual(sha1(f"blob {len(body)}\0".encode() + body).hexdigest(), point["blob"])
+
+    def test_original_six_reports_keep_the_adverse_result(self):
+        scores = self.tool["replay"]()
+        for key, match, false in (("X", 9, 1), ("Z", 10, 0)):
+            for arm in self.tool["ARMS"]:
+                record = scores[key][arm]
+                self.assertEqual((record["exact_rows"], record["false_alarms"]), (match, false))
 
     def test_measurement_preserves_bad_observations_missed_hits_and_cost(self):
         rows = deepcopy(self.x["trials"]["git"]["rows"])

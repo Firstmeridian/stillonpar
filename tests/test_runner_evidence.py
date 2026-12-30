@@ -93,6 +93,53 @@ class RunnerEvidence(unittest.TestCase):
         self.assertEqual(result["telemetry"], dict(expected_turns=2, usage_turns=1,
                                                    input_tokens=15, output_tokens=7))
 
+    def test_resumed_thread_reports_cumulative_usage(self):
+        first = stream(task="P02")
+        second = stream(task="P02", index=1)
+        for step, n in ((first, 1), (second, 2)):
+            step["events"][-1]["usage"].update(input_tokens=107*n, output_tokens=13*n,
+                                                 cached_input_tokens=3*n, private="PRIVATE_EVENT")
+        result, trial = self.attempt(first, second, task="P02")
+        self.assertEqual(result["outcome"], "PASS")
+        self.assertEqual(result["telemetry"], dict(expected_turns=2, usage_turns=2,
+                                                   input_tokens=214, output_tokens=26, cached_input_tokens=6))
+        self.assertEqual(result["usage_basis"], "thread_total")
+        self.assertEqual([t["usage"]["input_tokens"] for t in trial["turns"]], [107, 214])
+        self.assertIsNone(result["cost_usd"])
+
+    def test_inconsistent_totals_preserve_readings_without_combining_them(self):
+        for session in (SESSION, OTHER):
+            with self.subTest(session=session):
+                first, second = stream(task="P02"), stream(session, "P02", 1)
+                second["events"][-1]["usage"]["input_tokens"] = 10 if session == SESSION else 40
+                result, trial = self.attempt(first, second, task="P02")
+                self.assertEqual(result["outcome"], "PASS" if session == SESSION else "protocol_error")
+                self.assertNotIn("input_tokens", result["telemetry"])
+                self.assertEqual(result["usage_basis"], "inconsistent")
+                self.assertEqual(trial["turns"][0]["usage"]["input_tokens"], 15)
+
+    def test_zero_default_usage_is_not_evidence_of_zero_cost(self):
+        step = stream()
+        step["events"][-1]["usage"].update(input_tokens=0, output_tokens=0)
+        result, trial = self.attempt(step)
+        self.assertEqual(result["telemetry"], dict(expected_turns=1, usage_turns=0))
+        self.assertEqual(trial["turns"][0]["usage"]["output_tokens"], 0)
+        self.assertIsNone(result["cost_usd"])
+
+    def test_conflicting_thread_fields_cannot_certify_a_response(self):
+        for field in ("start", "event", "item", "complete"):
+            for supplied in (OTHER, SESSION.upper(), "missing"):
+                with self.subTest(field=field, session=supplied):
+                    step = stream()
+                    _, start, event, complete = step["events"]
+                    where = dict(start=start, event=event, item=event["item"], complete=complete)
+                    where[field]["thread_id"] = supplied
+                    result, trial = self.attempt(step)
+                    self.assertEqual(result["outcome"], "PASS" if supplied == SESSION.upper()
+                                     else "protocol_error")
+                    if supplied == OTHER:
+                        self.assertEqual(trial["turns"][0]["additional_sessions"], [records.digest(OTHER)])
+
     def test_cache_writes_are_observed_only_when_reported(self):
         step = stream(exit=7, diagnostic="HTTP 429")
         step["events"][-1]["usage"].update(cache_write_input_tokens=3, cached_input_tokens=9,
@@ -198,6 +245,7 @@ class RunnerEvidence(unittest.TestCase):
 
     def test_contradictory_completion_cannot_pass(self):
         for where, conflict in [("item", dict(status="failed")), ("item", dict(incomplete=True)),
+                                ("turn", dict(canceled=True)), ("item", dict(cancelled=True)),
                                 ("event", dict(truncated=True)), ("turn", dict(status="failed")),
                                 ("turn", dict(error=dict(message="PRIVATE_EVENT")))]:
             with self.subTest(where=where, conflict=conflict):

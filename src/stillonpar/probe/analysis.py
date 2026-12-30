@@ -17,6 +17,10 @@ def summary(record, grader=None):
         "cost_usd", "grader", *CONDITIONS)}
     telemetry = record.get("telemetry")
     if isinstance(telemetry, dict):
+        if record.get("origin") == "controlled":
+            basis = record.get("usage_basis")
+            result["usage_basis"] = (basis if basis in ("thread_total", "cli_snapshot", "inconsistent")
+                                     else "legacy_sum")
         result["telemetry"] = {k: v for k, v in telemetry.items()
                                if k in ("input_tokens", "output_tokens", "cached_input_tokens",
                                         "cache_write_input_tokens",

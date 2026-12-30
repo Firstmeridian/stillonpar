@@ -41,7 +41,8 @@ reply = {"expression":"json.dumps(dict(version=1,tags=tags))" if second else
 #inject
 emit("item.completed", item=dict(type="agent_message",
     text=json.dumps(dict(receipt=receipt, answer=reply))))
-emit("turn.completed", usage=dict(input_tokens=23, output_tokens=15))
+# The pinned CLI emits thread totals on resume, including the first turn.
+emit("turn.completed", usage=dict(input_tokens=46 if second else 23, output_tokens=30 if second else 15))
 '''
 
 
@@ -71,6 +72,10 @@ class ControlledTests(unittest.TestCase):
     def test_preview_no_execution_and_binding(self):
         plan = self.call()
         self.assertEqual(plan["calls"], 2)
+        for flag in ("features.goals=false", "features.view_image=false",
+                     "features.default_mode_request_user_input=false",
+                     "tools.experimental_request_user_input.enabled=false"):
+            self.assertIn(flag, plan["settings"])
         self.assertFalse(self.store.exists())
         self.edit("raise SystemExit(3)")
         with self.assertRaises(ValueError):

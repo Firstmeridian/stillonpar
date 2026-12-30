@@ -61,7 +61,14 @@ The adapter uses `codex exec --json`, an empty temporary directory, no user conf
 
 The private record keeps the digest of each observed nonzero thread UUID, even on a failed or mismatched resume. A complete verified envelope can preserve the delivery receipt and answer alongside a nonzero exit or timeout. The process still failed. A null exit means it was not observed. The runner stops before sending another prompt. It stores no raw client log. Treat all stored answers and digests as private.
 
-A CLI invocation with contradictory threads cannot pass. The first valid thread is recorded under `session` and others under `additional_sessions`. Beyond 1,024 distinct IDs in one invocation, `sessions_incomplete` suppresses controlled alerts in that store. Byte and time limits can prevent observation of later events. Do not treat absent telemetry as zero. The runner retains available integer counts including `cache_write_input_tokens`. `usage_turns` counts turns with both input and output counts. No charge is inferred.
+A CLI invocation with contradictory threads cannot pass. The first valid thread is recorded under `session` and others under `additional_sessions`. Beyond 1,024 distinct IDs in one invocation, `sessions_incomplete` suppresses controlled alerts in that store. Byte and time limits can prevent observation of later events. Do not treat absent telemetry as zero. The runner retains allowlisted integer counts, including `cache_write_input_tokens`, on each turn. `usage_turns` counts snapshots with both input and output counts and some positive usage. [The pinned CLI](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L120-L130) reports a cumulative thread total and can return zeroes without a notification. The summary reports the latest usable snapshot. Compare coverage with `expected_turns` before using it. No charge is inferred.
+
+| `usage_basis` | Interpretation |
+|---|---|
+| `thread_total` | Last observed total for the pinned CLI. Do not add earlier snapshots. |
+| `cli_snapshot` | The version's accumulation convention is unverified. |
+| `inconsistent` | A counter fell or session evidence disagreed. Inspect individual readings locally. No aggregate is attributed. |
+| `legacy_sum` | Older ledger summed CLI readings. Multi-turn counts may double count. No retrospective correction without original readings. |
 
 ## Grading and comparison
 

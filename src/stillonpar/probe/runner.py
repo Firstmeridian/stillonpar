@@ -24,6 +24,8 @@ SETTINGS = (
     'features.shell_tool=false', 'features.unified_exec=false', 'features.shell_snapshot=false',
     'features.plugins=false', 'features.apps=false', 'features.hooks=false',
     'features.multi_agent=false', 'features.browser_use=false', 'features.image_generation=false',
+    'features.goals=false', 'features.view_image=false', 'features.default_mode_request_user_input=false',
+    'tools.experimental_request_user_input.enabled=false',
 )
 ENVELOPE = ('Answer the prompt without tools. Return exactly one JSON object with key receipt '
             'copied verbatim from this request and key answer containing the requested JSON object.')
@@ -98,16 +100,34 @@ def _thread(value, seen, turn):
     return current
 
 
-def _usage(telemetry, usage):
-    if not isinstance(usage, dict):
-        return
-    fields = ("input_tokens", "output_tokens", "cached_input_tokens",
-              "reasoning_output_tokens", "cache_write_input_tokens")
-    counts = {k: v for k, v in usage.items() if k in fields and type(v) is int and 0 <= v < 2**63}
-    for key, amount in counts.items():
-        telemetry[key] = telemetry.get(key, 0) + amount
-    if "input_tokens" in counts and "output_tokens" in counts:
-        telemetry["usage_turns"] += 1
+USAGE_FIELDS = ("input_tokens", "output_tokens", "cached_input_tokens",
+                "reasoning_output_tokens", "cache_write_input_tokens")
+
+
+def _usage(result):
+    """Codex 0.172.0-alpha.2 emits the thread total again on each resume."""
+    turns = result["turns"]
+    basis = "thread_total" if result.get("engine") == "0.172.0-alpha.2" else "cli_snapshot"
+    telemetry = result["telemetry"]
+    telemetry["usage_turns"] = 0
+    totals = {}
+    for turn in turns:
+        counts = turn.get("usage", {})
+        # With no usage notification the CLI emits zeroes by default.
+        if not any(counts.values()):
+            continue
+        if "input_tokens" in counts and "output_tokens" in counts:
+            telemetry["usage_turns"] += 1
+        if (not turn["session"] or turn["session"] != turns[0]["session"]
+                or turn.get("additional_sessions") or turn.get("sessions_incomplete")
+                or any(v < totals.get(k, 0) for k, v in counts.items())):
+            basis = "inconsistent"
+        totals = counts
+    for key in USAGE_FIELDS:
+        telemetry.pop(key, None)
+    if basis != "inconsistent":
+        telemetry.update(totals)
+    result["usage_basis"] = basis
 
 
 def _consistent(data, completed):
@@ -116,7 +136,7 @@ def _consistent(data, completed):
             and data.get("error") is None
             and data.get("completed", completed) is completed
             and all(data.get(key, False) is False for key in
-                    ("failed", "incomplete", "partial", "truncated", "interrupted", "cancelled")))
+                    ("failed", "incomplete", "partial", "truncated", "interrupted", "cancelled", "canceled")))
 
 
 def _object(text):
@@ -128,7 +148,7 @@ def _object(text):
     return value if isinstance(value, dict) else {}
 
 
-def _observe(output, receipt, session, turn, telemetry):
+def _observe(output, receipt, session, turn):
     """Keep observed threads and usage even when the stream cannot certify delivery."""
     current = None
     sessions = set()
@@ -144,6 +164,11 @@ def _observe(output, receipt, session, turn, telemetry):
         # for later thread starts and error evidence without saving the stream.
         if kind == "thread.started":
             current = _thread(event.get("thread_id"), sessions, turn)
+        for obj in (event, event.get("item")):
+            if isinstance(obj, dict) and "thread_id" in obj:
+                observed = _thread(obj["thread_id"], sessions, turn)
+                if not observed or observed != current:
+                    state = "invalid"
         if kind == "turn.completed":
             usage = None if completed else event.get("usage")
             completed = True
@@ -176,7 +201,9 @@ def _observe(output, receipt, session, turn, telemetry):
             state = "done"
         else:
             state = "invalid"
-    _usage(telemetry, usage)
+    if isinstance(usage, dict):
+        turn["usage"] = {k: v for k, v in usage.items()
+                         if k in USAGE_FIELDS and type(v) is int and 0 <= v < 2**63}
     if state == "done" and answer and len(answer) <= 16384:
         response = _object(answer)
         if response.get("receipt") == receipt and isinstance(response.get("answer"), dict):
@@ -203,6 +230,8 @@ def preview(args):
                 destination="OpenAI via ChatGPT login only. Fixed prompts plus random receipts. "
                             "Calls are CLI turns, upstream retries and pricing are unknown.",
                 isolation="Requested minimal read-only permissions. No shell or web search. "
+                          "The client may still advertise tools such as apply_patch. "
+                          "An unexpected tool event invalidates the trial. "
                           "Use a clean host for independent evaluation.")
     confirmation = digest([plan, str(binary), str(args.store.resolve()),
                            _environment(Path("."))])
@@ -227,7 +256,8 @@ def _trial(binary, plan, root, env, deadline, result):
             turn["process_exit"], err = _capture(command, cwd, env, json.dumps(payload).encode(),
                                                 deadline, output)
         finally:
-            session, failure = _observe(output, receipt, session, turn, result["telemetry"])
+            session, failure = _observe(output, receipt, session, turn)
+            _usage(result)
         if turn["process_exit"] and _quota_message(err):
             raise Stopped("quota")
         if failure:

@@ -61,7 +61,14 @@ stillonpar probe run "${args[@]}" --confirm "$ID"
 
 私有记录保留每个已观察到的非零线程 UUID 摘要，包括进程失败或恢复到其他会话的情况。即使退出码非零或超时，完整且核验通过的响应仍可保留送达凭据与答案。进程仍按失败处理。退出码为 null 表示未观察到。不会发送下一条指令。不保存客户端原始日志。留存答案和摘要仍须私下保管。
 
-同次 CLI 调用出现相互矛盾的线程时不能通过。首个有效线程记录在 `session`，其他线程记录在 `additional_sessions`。单次调用出现超过 1,024 个不同编号时，`sessions_incomplete` 会阻止该账本中的受控试次报警。字节和时间限制可能使后续事件无法观察。缺少用量不可当作零。运行器保留可用的整数计数，包括 `cache_write_input_tokens`。`usage_turns` 只计同时具备输入和输出计数的轮次。不据此推算费用。
+同次 CLI 调用出现相互矛盾的线程时不能通过。首个有效线程记录在 `session`，其他线程记录在 `additional_sessions`。单次调用出现超过 1,024 个不同编号时，`sessions_incomplete` 会阻止该账本中的受控试次报警。字节和时间限制可能使后续事件无法观察。缺少用量不可当作零。运行器逐轮保留允许的整数计数，包括 `cache_write_input_tokens`。`usage_turns` 统计同时具备输入和输出计数且至少一项用量为正的读数。[固定版本 CLI](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L120-L130) 返回线程累计用量，未收到通知时也可能返回全零。汇总报告最后一次可用读数。使用前请与 `expected_turns` 核对覆盖。不据此推算费用。
+
+| `usage_basis` | 解释 |
+|---|---|
+| `thread_total` | 固定版本 CLI 的最后一次累计读数。请勿再次加上早先读数。 |
+| `cli_snapshot` | 该版本的累计规则尚未核实。 |
+| `inconsistent` | 计数下降或会话证据不一致。请在本地查看逐轮记录，汇总不计用量。 |
+| `legacy_sum` | 旧账本将 CLI 读数相加，多轮用量可能重复计算。缺少原始读数时不事后修改。 |
 
 ## 评分与比较
 

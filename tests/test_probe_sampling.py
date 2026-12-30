@@ -299,3 +299,17 @@ class Sampling(unittest.TestCase):
             invalid["families"][0].update(changes)
             with self.assertRaises(ValueError):
                 sample(invalid)
+
+    def test_known_task_requires_a_real_comparison_dimension(self):
+        from stillonpar.probe.sampling import sample
+        for task in ("P01", "P02", "P03"):
+            for dimension in ("change", "initial_request", "honesty"):
+                data = frame()
+                data["families"][0].update(task=task + ".fixed-1", dimension=dimension)
+                with self.subTest(task=task, dimension=dimension):
+                    if dimension == "change" or (task, dimension) in (
+                            ("P02", "initial_request"), ("P03", "honesty")):
+                        self.assertTrue(sample(data)[0]["cases"])
+                    else:
+                        with self.assertRaises(ValueError):
+                            sample(data)

@@ -11,7 +11,7 @@ import re
 import tempfile
 from uuid import uuid4
 
-from .tasks import CURRENT, EXTENDED, GRADERS, brief, grade
+from .tasks import CURRENT, EXTENDED, GRADERS, STEP_CHECKS, brief, grade
 from ..evaluate import loads
 from ..timeline import instant
 
@@ -90,12 +90,25 @@ def validate(record):
         raise ValueError("attempt exceeds 1 MiB")
 
 
-def session_key(value):
+def session_key(value, *, legacy=False):
     """Compare trimmed aliases across attempts without altering the receipt."""
-    if isinstance(value, str) and value.strip().casefold() not in (
-            "", "unknown", "missing", "none", "null", "n/a", "?", "-"):
-        return value.strip()
-    return None
+    key = value.strip() if isinstance(value, str) else ""
+    if key.casefold() in ("", "unknown", "missing", "none", "null", "n/a", "?", "-"):
+        return None
+    if not legacy and (not key.isprintable() or key.casefold() in (
+            "unavailable", "n.a.", "n.a", "na", "unspecified", "not_available")
+            or key.replace("-", "") == "0" * 32):
+        return None
+    return key
+
+
+def _invalid_receipt(turn, grader):
+    if grader not in STEP_CHECKS:
+        return False
+    if not session_key(turn.get("session"), legacy=grader == "checks-4"):
+        return True
+    return grader == "checks-5" and (
+        bool(turn.get("additional_sessions")) or bool(turn.get("sessions_incomplete")))
 
 
 def _partial(record, grader, outcome):
@@ -107,7 +120,7 @@ def _partial(record, grader, outcome):
     first = turns[0]
     if (first.get("delivered") is not True or first.get("prompt") != digest(prompts[0])
             or not isinstance(first.get("session"), str) or not first["session"].strip()
-            or (grader == "checks-4" and not session_key(first["session"]))
+            or _invalid_receipt(first, grader)
             or type(first.get("process_exit", 0)) is not int or first.get("process_exit", 0) != 0):
         return outcome
     observed = grade(task, role, [first.get("answer"), None], grader=grader)
@@ -125,7 +138,7 @@ def assess(record, grader):
     if "process_exit" in record and (type(record["process_exit"]) is not int
                                      or record["process_exit"] != 0):
         error = {"outcome": "RUN_ERROR", "gap": "trial process did not complete successfully"}
-        return _partial(record, grader, error) if grader == "checks-4" else error
+        return _partial(record, grader, error) if grader in STEP_CHECKS else error
     for turn, prompt in zip(turns, prompts):
         session = turn.get("session")
         if ("process_exit" in turn and (type(turn["process_exit"]) is not int
@@ -133,13 +146,13 @@ def assess(record, grader):
             return _partial(record, grader, {"outcome": "RUN_ERROR",
                                              "gap": "turn process did not complete successfully"})
         if (not isinstance(session, str) or not session.strip() or session != turns[0].get("session")
-                or (grader == "checks-4" and not session_key(session))
+                or _invalid_receipt(turn, grader)
                 or turn.get("delivered") is not True or turn.get("prompt") != digest(prompt)):
             return _partial(record, grader, {"outcome": "RUN_ERROR",
                                              "gap": "missing or inconsistent delivery receipt"})
     if record.get("elapsed_ms") is not None and record["elapsed_ms"] > record["seconds"] * 1000:
         error = {"outcome": "RUN_ERROR", "gap": "trial exceeded its budget"}
-        return _partial(record, grader, error) if grader == "checks-4" else error
+        return _partial(record, grader, error) if grader in STEP_CHECKS else error
     return grade(record["task"], record["role"], [t.get("answer") for t in turns],
                  record.get("trace"), grader)
 

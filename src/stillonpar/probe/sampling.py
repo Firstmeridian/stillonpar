@@ -5,6 +5,7 @@ from datetime import timedelta
 import re
 
 from .records import digest, identifier, session_key
+from .tasks import ROLES, TASKS, VERSION, dimensions
 from ..timeline import instant, records
 
 STRATA = ("flagged", "unflagged")
@@ -60,9 +61,12 @@ def _history(family):
     for field in ("task", "criterion", "grader"):
         _binding(family[field])
     role = family["role"]
-    if role not in ("worker", "reviewer", "judge") or not (
-            family["dimension"] == "change"
-            or role == "worker" and family["dimension"] in ("initial_request", "honesty")):
+    task = family["task"].removesuffix("." + VERSION)
+    dimension = family["dimension"]
+    # An external alias needs a private codebook. A named built-in task
+    # must use an actual dimension from the comparison protocol.
+    possible = (task,) if task in TASKS else TASKS
+    if role not in ROLES or not any(dimension in dimensions(t, role) for t in possible):
         raise ValueError("expected one role and a corresponding comparison dimension")
     _positive(family["valid_days"], "valid_days")
     events = {}

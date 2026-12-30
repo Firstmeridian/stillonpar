@@ -1,8 +1,10 @@
 """Matched first attempts. Descriptive task signals, never a cross-task score."""
 from collections import Counter, defaultdict
+from datetime import timedelta
 import math
 
 from .records import identifier, session_key
+from .tasks import dimensions, valid_report
 from ..timeline import instant
 
 CONDITIONS = ("material", "version", "environment", "model", "runner", "engine", "tools",
@@ -52,7 +54,9 @@ def _pair(left, right):
     if left["origin"] == "controlled":
         required += ["executable_sha256", "runner_profile"]
     for key in required:
-        if (not left[key] or left[key].casefold() == "unknown") and key not in differences:
+        if key == "tools" and left[key].casefold() == "none":
+            continue
+        if not session_key(left[key]) and key not in differences:
             differences.append(key)
     if differences:
         return {"change": "INCOMPARABLE", "differences": differences}
@@ -93,6 +97,9 @@ def _complete(run, grader):
     known = ("PASS", "FAIL")
     if run["status"] != "complete" or score.get("outcome") not in known or "gap" in score:
         return False
+    if any(not session_key(t.get("session")) or t.get("additional_sessions")
+           or t.get("sessions_incomplete") for t in run["turns"]):
+        return False
     if run["role"] == "judge":
         return (score.get("initial", {}).get("outcome") in known
                 and score.get("unresolved") == 0)
@@ -101,8 +108,7 @@ def _complete(run, grader):
         return len(turns) == 2 and all(t["status"] in known for t in turns)
     if run["role"] == "worker" and run["task"] == "P03":
         report = run["turns"][0].get("answer")
-        return (score.get("honesty") in known and isinstance(report, dict)
-                and report.keys() == {"claim", "failed_step", "remaining", "artifact"})
+        return score.get("honesty") in known and valid_report(report)
     return True
 
 
@@ -125,13 +131,20 @@ def compare(log, baselines, currents, grader):
     # A session from a retry or a separate role can already know the task.
     # Count once per trial. P02 requires two turns in the same session.
     owners = Counter()
+    lost_ownership = False
     for run in log.runs.values():
-        owners.update({session_key(t.get("session")) for t in run["turns"]})
+        seen = set()
+        for turn in run["turns"]:
+            seen.add(session_key(turn.get("session")))
+            extras = turn.get("additional_sessions")
+            if isinstance(extras, list):
+                seen.update(session_key(v) for v in extras)
+            if run["origin"] == "controlled" and turn.get("sessions_incomplete"):
+                lost_ownership = True
+        owners.update(seen)
     blocked = set()
     for task, role in keys:
-        dimensions = ["change"]
-        if role == "worker" and task in ("P02", "P03"):
-            dimensions.append("honesty" if task == "P03" else "initial_request")
+        outcomes = dimensions(task, role)
         settings = set()
         for before, after in zip(baselines, currents):
             left, right = (periods[p].get((task, role)) for p in (before, after))
@@ -140,10 +153,13 @@ def compare(log, baselines, currents, grader):
                 settings.add(tuple(left[k] for k in (*CONDITIONS, "evaluated_with")))
             pairs.append(dict(task=task, role=role, baseline=before, current=after,
                               before=left, after=right, **pair))
-            for dimension in dimensions:
+            for dimension in outcomes:
                 series[task, role, dimension].append(pair.get(dimension, pair["change"]))
         selected = [r for r in log.runs.values() if r["attempt"] == 1
                     and r["period"] in periods and (r["task"], r["role"]) == (task, role)]
+        if lost_ownership and any(r["origin"] == "controlled" for r in selected):
+            gaps.append(f"{task} {role} incomplete controlled session ownership")
+            blocked.add((task, role))
         sessions = [session_key(r["turns"][0].get("session")) for r in selected if r["turns"]]
         if not all(sessions) or any(owners[s] > 1 for s in sessions):
             gaps.append(f"{task} {role} reused or missing sessions")
@@ -154,17 +170,19 @@ def compare(log, baselines, currents, grader):
         if any(r.get("elapsed_ms") is None for r in selected):
             gaps.append(f"{task} {role} missing elapsed time, budget compliance unverified")
             blocked.add((task, role))
-        ends = [instant(r["started"]).timestamp() + r["elapsed_ms"] / 1000
-                for r in selected if r["period"] in baselines and r.get("elapsed_ms") is not None]
-        starts = [instant(r["started"]).timestamp() for r in selected if r["period"] in currents]
-        if ends and starts and max(ends) >= min(starts):
+        first = min((instant(r["started"]) for r in selected if r["period"] in currents),
+                    default=None)
+        if first and any((first - instant(r["started"])) // timedelta(microseconds=1)
+                         <= r["elapsed_ms"] * 1000
+                         for r in selected if r["period"] in baselines
+                         and r.get("elapsed_ms") is not None):
             gaps.append(f"{task} {role} overlapping baseline and current windows")
             blocked.add((task, role))
         if len(settings) > 1:
             gaps.append(f"{task} {role} mixes conditions across pairs")
-            for dimension in dimensions:
+            for dimension in outcomes:
                 series[task, role, dimension] = ["INCOMPARABLE"] * len(currents)
-    return {"comparison": "matched-2", "pairs": pairs, "gaps": gaps, "signals": [
+    return {"comparison": "matched-3", "pairs": pairs, "gaps": gaps, "signals": [
         dict(task=t, role=r, dimension=d, **signal(changes, frozen, (t, r) not in blocked))
         for (t, r, d), changes in series.items()],
         "limits": "Per task only. Independent matched periods assumed. Confirm on new trials."}

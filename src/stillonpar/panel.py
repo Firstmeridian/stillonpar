@@ -449,7 +449,7 @@ def _run(args):
         if new.get("format") == review_link.FORMAT:
             new, binding = review_link.verify(args, new)
         elif any(v is not None for v in (args.audit, args.entry, args.repo, args.index,
-                                          args.file, args.snapshot)):
+                                          args.file, args.snapshot, args.reword)):
             raise ValueError("audit selection requires a linked draft from review prepare")
     with _session(args.store, new, audit_binding=binding) as (state, stream):
         if action == "report":

@@ -29,9 +29,9 @@ Use `approved.json` instead of `ready.json` if observations are unavailable. The
 
 Inspect `linked.json` privately. Keep `source` and all C and F aliases intact. Only the operator uses this map. The `case` starts with no internal events, external sharing disabled and **all approvals false**.
 
-1. Check the B and D text, effective requirements and wording against your originals. Supply wording for manual criteria. A JSON null means a required field with that value. Use a nonempty exact excerpt to shorten a file, preserving each unavailable side as null. Append an explanation to `case.limitations` for any changed wording or excerpt. Remove sensitive material. If no safe excerpt can represent the change, stop or use a separately verified manual case.
+1. Check the B and D text, effective requirements and wording against your originals. Supply wording for the blank IDs in `needs_wording`. Manual criteria and recognized sensitive literals are left blank. Check everything else for private or identifying data. A JSON null means a required field with that value. Use a nonblank exact excerpt to shorten a file, preserving each unavailable side as null. Append an explanation to `case.limitations` for any changed wording or excerpt. Remove sensitive material. If no safe excerpt can represent the change, stop or use a separately verified manual case.
 2. Review public aliases, version, permissions and redistribution rights. Even the delivery ID and file contents may identify a project. Add only approved internal process excerpts. Set `approved` to true on each eligible clause and file and on the case after review. Leave `allow_external` false unless separately authorized. Leave `source` out of all packets.
-3. Repeat the selection and initialize locally. Compare the operator's `audit_binding` on the draft receipt with the new receipt and later `review report`. Reviewers see only the scoped material and their role-specific instructions.
+3. Repeat the selection and initialize locally. Keep `case.rules` unchanged. For each initially nonblank criterion you reworded, add `--reword C2` with its actual alias to `review init` after checking that the meaning is unchanged. Compare the operator's `audit_binding` on the draft receipt with the new receipt and later `review report`. Reviewers see only the scoped material and their role-specific instructions.
 
 ```bash
 store="$work/linked-round"
@@ -39,7 +39,7 @@ stillonpar review init "${selection[@]}" --input linked.json --store "$store"
 stillonpar review preview --store "$store" --role G1B --format json
 ```
 
-Initialization repeats the audit and checks the approval, selected text, clause coverage and version against the private draft. Edits to free-form wording require human verification. The local binding detects accidental changes. It cannot establish authorship, disclosure rights or the meaning of a sanitized sentence. Keep the draft private even after the round is frozen. Document G1A as absent if there are no authorized excerpts.
+Initialization repeats the audit and checks all pinned turns, the approval, selected text, clause coverage and version against the private draft. The source binding identifies these inputs. The separate material ID covers the chosen public aliases and final wording. Edits to free-form wording require human verification. The local binding detects accidental changes. It cannot establish authorship, disclosure rights or the meaning of a sanitized sentence. Keep the draft private even after the round is frozen. Document G1A as absent if there are no authorized excerpts.
 
 ## Select the evidence manually
 

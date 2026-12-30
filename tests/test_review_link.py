@@ -81,13 +81,13 @@ class LinkedReview(unittest.TestCase):
         self.assertNotIn("fromkeys", json.dumps(info))
         return data
 
-    def start(self, draft, *, error=False, extra=None):
+    def start(self, draft, *, error=False, extra=None, store="round"):
         save(self.cwd / "checked.json", draft)
         args = self.link if extra is None else extra
-        result = self.cli("review", "init", "--input", "checked.json", "--store", "round",
+        result = self.cli("review", "init", "--input", "checked.json", "--store", store,
                           *args, error=error)
         if error:
-            self.assertFalse((self.cwd / "round").exists())
+            self.assertFalse((self.cwd / store).exists())
         return result
 
     @staticmethod
@@ -241,7 +241,9 @@ class LinkedReview(unittest.TestCase):
         self.assertEqual(case["clauses"][2]["text"], "")
         self.assertIn("null", case["clauses"][3]["text"])
         self.authorize(data)
-        self.start(data, error=True)
+        message = self.start(data, error=True)
+        self.assertIn("C3", message)
+        self.assertIn("limitation", message)
         case["clauses"][2]["text"] = "Preserve the requested labels."
         case["files"][0]["delivered"] = "list(dict.fromkeys(tags))"
         self.start(data, error=True)
@@ -314,3 +316,52 @@ class LinkedReview(unittest.TestCase):
         self.start(draft, extra=inputs)
         packet = self.cli("review", "preview", "--store", "round", "--role", "G1B")
         self.assertNotIn("MINT-", json.dumps(packet))
+
+    def test_sensitive_and_embedded_assignments_require_private_transcription(self):
+        def sensitive(entry):
+            entry["requirements"].extend(
+                {"id": f"new{n}", "from": "U2", "check": "json_equals",
+                 "field": field, "value": v}
+                for n, (field, v) in enumerate([
+                    ("client_secret", "MINT-701"),
+                    ("APIKey", "MINT-704"),
+                    ("internal", {"Credentials": ["MINT-702"]}),
+                    ("settings", [{"访问令牌": "MINT-703"}]),
+                    ("reference", "/home/MINT-705"),
+                ]))
+        self.approve(edit=sensitive)
+        draft = self.draft()
+        for i, r in enumerate(draft["case"]["clauses"][2:]):
+            with self.subTest(clause=i):
+                self.assertEqual(r["text"], "")
+        self.assertNotIn("MINT-70", json.dumps(draft))
+        self.authorize(draft)
+        self.start(draft, error=True)
+
+    def test_no_blank_excerpt_rule_substitution_or_silent_rewording(self):
+        self.approve()
+        draft = self.draft()
+        self.authorize(draft)
+        draft["case"]["limitations"].append("Only a subset is shown.")
+        mutations = (lambda case: case.update(rules="different-rule-1"),
+                     lambda case: case["files"][0].update(delivered="\n"),
+                     lambda case: case["clauses"][0].update(text="New meaning, not acknowledged"))
+        for i, edit in enumerate(mutations):
+            with self.subTest(edit=i):
+                altered = deepcopy(draft)
+                edit(altered["case"])
+                self.start(altered, error=True, store=f"round-{i}")
+        draft["case"]["clauses"][0].update(text="The integer version must be 1.")
+        self.start(draft, extra=(*self.link, "--reword", "C2"), error=True)
+        self.start(draft, extra=(*self.link, "--reword", "C1"))
+
+    def test_supporting_context_must_still_match_even_without_a_rule(self):
+        self.approve(edit=lambda e: e.update(requirements=e["requirements"][-1:]))
+        data = self.draft()
+        self.authorize(data)
+        path = self.cwd / "codex/page-2.json"
+        page = load(path)
+        page["data"][0]["items"][0]["content"][0]["text"] = "Changed context"
+        save(path, page)
+        error = self.start(data, error=True)
+        self.assertIn("turn", error)

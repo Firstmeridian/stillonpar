@@ -66,8 +66,9 @@ def commits(repo, at, gaps):
 # Suggestions are explicit opt-in. Never interpret free prose as a verified
 # claim, match a subexpression inside a nested array, or parse a decimal as int.
 _LITERAL = re.compile(r'(?<![\w.-])"?([A-Za-z_][A-Za-z0-9_]*)"?\s*(?:==?|:|：)\s*')
-_SENSITIVE = re.compile(r"password|passwd|passcode|token|bearer|api[_-]?key|secret|credential|"
-                        r"private[_-]?key|authorization", re.I)
+SENSITIVE_LITERAL = re.compile(r"password|passwd|passcode|token|bearer|api[ _-]?key|secret|"
+                               r"credential|private[ _-]?key|authorization|密码|密钥|私钥|"
+                               r"口令|令牌|凭据|授权码", re.I)
 _WITHDRAW_MARKER = re.compile(r"\bwithdraw\b|撤回", re.I)
 _WITHDRAW = re.compile(
     r'^\s*(?:(?i:withdraw)\s+|撤回\s*)("?)'
@@ -85,7 +86,7 @@ def _assignments(text):
         except (ValueError, RecursionError):
             continue
         offset = end
-        if _SENSITIVE.search(text[match.start():end]):
+        if SENSITIVE_LITERAL.search(text[match.start():end]):
             continue
         if re.match(r"[\w+-]|\.\d", text[end:]) or type(value) not in (int, list):
             continue

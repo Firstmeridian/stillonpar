@@ -58,3 +58,9 @@
 ## 冻结后的变化
 
 多轮完成、会话重叠和局部审查覆盖方面的独立反例促成了 [T05](https://github.com/Firstmeridian/stillonpar/commit/bec971e)、[S02](https://github.com/Firstmeridian/stillonpar/commit/8b854ce) 和 [T06](https://github.com/Firstmeridian/stillonpar/commit/d20caa2) 修复，版本与 RC1 试验分开。[RC2 复跑](../../tools/verify_studies.py) 核对原标签、三个批次、静态投影及此前的裁决实验。包括单独重跑的 pathspec 在内，结果均一致。这是已接触数据上的回归，不更新原计时、不为特定项目修改产品规则，也不计作新的留出成功。
+
+## 同一提案的第二次判读 · 2026-12-30 UTC
+
+在打开新对象前，[补充方案](https://github.com/Firstmeridian/stillonpar/commit/5eaab5f820612e6a17fad57162db939cb4866eeb)已固定 N。从 [N](https://github.com/Firstmeridian/listcove/tree/ca8413c91fda2c3ba3751b44ab41dd9e979c8d1f) 沿第一父提交回溯八步到 D。八个选定路径中只有一项[对象标识](../../acceptance/holdout/temporal-objects.json)改变。新的 [Cargo.lock](https://github.com/Firstmeridian/listcove/blob/ca8413c91fda2c3ba3751b44ab41dd9e979c8d1f/Cargo.lock#L2020-L2039) 仍可将应用依赖关联到 [Tauri 2.13.0](https://github.com/Firstmeridian/listcove/blob/ca8413c91fda2c3ba3751b44ab41dd9e979c8d1f/Cargo.lock#L3704-L3708)。采集端读取并核对八个对象耗时 2,762 毫秒，不含选取和独立审查。
+
+[配对审计](../../acceptance/holdout/temporal.json)与[独立判读](../../acceptance/holdout/temporal-reference.json)对 N 的六个结论和每个文件的两种摘要均一致。四项 PASS → PASS，两项 UNKNOWN → UNKNOWN。选定范围中仍未观察到实际导出与备份。仅凭文件变更无法认定退化。此次没有增加新仓库或独立的表现估计。

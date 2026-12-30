@@ -27,6 +27,28 @@ class StaticTests(unittest.TestCase):
             self.assertFalse(self.tool.release(version))
         self.assertTrue(self.tool.release("0.14.337"))
 
+    def test_second_reading_is_never_copied_onto_the_original(self):
+        for earlier, later in ((None, {"v": True}), ({"v": False}, {"v": True}),
+                               ({"v": True}, None), ({"v": True}, {"v": False})):
+            with self.subTest(earlier=earlier, later=later):
+                item = self.tool.contract("scope", "source", "a"*40, {"v": True},
+                                          earlier, followup=("b"*40, later))
+                stages = item["cases"][0]["snapshots"]
+                for stage, sha, value in (("D", "a"*40, earlier), ("N", "b"*40, later)):
+                    self.assertEqual(stages[stage]["commit"], sha)
+                    if value is None:
+                        self.assertNotIn("output_json", stages[stage])
+                    else:
+                        self.assertEqual(json.loads(stages[stage]["output_json"]), value)
+
+    def test_changed_git_object_identity_rejects_even_matching_sha256(self):
+        from hashlib import sha256
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "demo"
+            path.write_bytes(b"public")
+            with self.assertRaisesRegex(ValueError, "object"):
+                self.tool.read_blob(path, sha256(b"public").hexdigest(), "1"*40)
+
     def test_resolved_version_needs_an_application_dependency(self):
         manifest = {"package": {"name": "demo", "version": "3.0.0"},
                     "dependencies": {"tauri": {"version": "=1.0.0"}}}

@@ -49,3 +49,20 @@ class StudyTests(unittest.TestCase):
         result["controls"][0]["row"][2] = "O1"
         with self.assertRaises(ValueError):
             self.tool.check_relevance(result)
+
+    def test_temporal_replay_binds_both_versions_and_independent_observations(self):
+        import json
+        from copy import deepcopy
+        first = json.loads((self.tool.HELD / "static.json").read_bytes())
+        second = json.loads((self.tool.HELD / "temporal.json").read_bytes())
+        self.tool.check_temporal(first, second)
+        for field, stage, value in (("verdicts", "D", "PASS"), ("verdicts", "N", "PASS"),
+                                    ("versions", "N", first["head"]), ("versions", "D", second["head"])):
+            bad = deepcopy(second)
+            row = next(r for r in bad["results"] if r["id"] == "export")
+            row[field][stage] = value
+            with self.subTest(field=field, stage=stage), self.assertRaises(ValueError):
+                self.tool.check_temporal(first, bad)
+        for rows in (second["results"][1:], second["results"]*2):
+            with self.assertRaises(ValueError):
+                self.tool.check_temporal(first, dict(second, results=rows))

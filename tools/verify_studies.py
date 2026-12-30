@@ -66,6 +66,36 @@ def check_relevance(result):
          "rationale display")
 
 
+def check_temporal(first, second):
+    """Compare the earlier proposal and the new projection with separate readings."""
+    raw = (HELD / "temporal-reference.json").read_bytes()
+    same("47d18a9b3d40751c9856866f4cb0683d55c5965e9b415534c484680b15cc89e0",
+         sha256(raw).hexdigest(), "sealed independent follow-up reading")
+    reference = json.loads(raw)
+    same(reference["criteria_sha256"], sha256((HELD / "criteria.json").read_bytes()).hexdigest(),
+         "six unchanged criteria")
+    selected = json.loads((HELD / "temporal-objects.json").read_bytes())
+    chain = selected["first_parent"]
+    same([first["head"], reference["commit"]], [second["delivery"], second["head"]], "heads")
+    same([first["head"], reference["commit"], 9, 9],
+         [chain[-1], chain[0], len(chain), len(set(chain))], "recorded first-parent path")
+    same([dict(path=k, blob=v["git_blob"], sha256=v["sha256"])
+          for k, v in reference["files"].items()], selected["objects"], "follow-up objects")
+    previous = json.loads((HELD / "objects.json").read_bytes())
+    same(["Cargo.lock"], [a["path"] for a, b in zip(previous, selected["objects"], strict=True)
+                          if a != b], "changed paths")
+    before = {r["id"]: r["verdicts"]["D"] for r in first["results"]}
+    after = {r["id"]: r["status"] for r in reference["results"]}
+    same(sorted(before), sorted(after), "common scope")
+    same(sorted(after), sorted(r["id"] for r in second["results"]), "follow-up scope")
+    for row in second["results"]:
+        name = row["id"]
+        same([first["head"], reference["commit"]], [row["versions"][s] for s in ("D", "N")],
+             "stage bindings")
+        same(dict(D=before[name], N=after[name]), row["verdicts"], name)
+        same("RECOVER" if after[name] == "UNKNOWN" else "PASS", row["action"], name)
+
+
 def verify(folder, repeat_matcher):
     binary = shutil.which("stillonpar")
     if not binary:
@@ -110,6 +140,7 @@ def verify(folder, repeat_matcher):
     same({"export": "UNKNOWN", "backup": "UNKNOWN", "licensing": "PASS", "desktop": "PASS",
           "toolchains": "PASS", "locks": "PASS"},
          {row["id"]: row["verdicts"]["N"] for row in static["results"]}, "independent static reference")
+    check_temporal(static, call("static_trial.py", "--followup"))
 
     pilot = call("adjudication_trial.py", "score", DATA / "adjudication")
     same([True, False], [pilot["complete"], pilot["matched_metering"]], "pilot scope")
@@ -120,7 +151,7 @@ def verify(folder, repeat_matcher):
             "false_dismissals", "severity_undercalls")], f"pilot {arm}")
     matcher = "pathspec rerun" if repeat_matcher else "retained pathspec rows"
     print(f"Study replay passed ({matcher}). 3 Git batches, 6 operator reports, "
-          "6 static projections and 4 adjudication arms.")
+          "6 static projections at two revisions and 4 adjudication arms.")
 
 
 if __name__ == "__main__":

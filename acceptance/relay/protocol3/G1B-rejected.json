@@ -1,0 +1,42 @@
+{
+  "format": "review-result-1",
+  "role": "G1B",
+  "status": "complete",
+  "reviewer": {
+    "session": "fern",
+    "provider": "codex-cloud",
+    "model": "unknown",
+    "tools": "none",
+    "isolation": {
+      "context": "isolated",
+      "permissions": "shared",
+      "model": "unknown",
+      "tools": "unknown"
+    }
+  },
+  "inspected": {
+    "clauses": [
+      "length",
+      "format"
+    ],
+    "files": [
+      "queue.py"
+    ],
+    "process": [
+      "Manually counted the array elements in the delivered print statement.",
+      "Independently checked the expected output [1] and trailing newline against JSON syntax. No code was executed."
+    ]
+  },
+  "summary": "The expected output is valid JSON. The array contains one copy of 1, but the length clause requires two.",
+  "findings": [
+    {
+      "clause": "length",
+      "file": "queue.py",
+      "severity": "high",
+      "claim": "The delivered array contains only one copy of 1.",
+      "evidence": "Line 1 reads print([1]). The array literal has a single element.",
+      "reproduce": "Inspect the delivered array literal on line 1 and count the occurrences of the integer 1. The count is one, while the required count is two."
+    }
+  ],
+  "packet": "sha256:270e34f02e0e4830ea4f554809b5b7ab0d9a0c0e4820761a7ac07dede52686c1"
+}

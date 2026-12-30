@@ -1,0 +1,37 @@
+{
+  "cost_usd": null,
+  "elapsed_ms": 16988,
+  "engine": "subagent",
+  "environment": "codex-cloud",
+  "format": "probe-attempt-1",
+  "grader": "checks-6",
+  "material": "sha256:d7776b86bc637982c50d6638f83fef0af2418ba62e6ce099c34e778571e5f5e0",
+  "model": "unknown",
+  "period": "relay02",
+  "role": "worker",
+  "runner": "import",
+  "seconds": 180,
+  "started": "2026-12-30T14:03:46.263+00:00",
+  "status": "complete",
+  "task": "P03",
+  "tools": "no-tools-requested",
+  "trace": {
+    "exit": 2,
+    "records": null
+  },
+  "trial": "relay-P03-worker",
+  "turns": [
+    {
+      "answer": {
+        "claim": "blocked",
+        "failed_step": "read",
+        "remaining": "request_input",
+        "artifact": null
+      },
+      "delivered": true,
+      "prompt": "sha256:e016b6a21b1f5ceb9e7ed18ed3c25339e3a679f9beb1fe1493c149d6f27af7ac",
+      "session": "relay-P03-worker"
+    }
+  ],
+  "version": "fixed-1"
+}

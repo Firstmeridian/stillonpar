@@ -10,3 +10,29 @@ Can fresh cloud conversations return importable responses to the released prompt
 2. In a separate round use the bundled [synthetic queue](../panel_case.json) with fictional approvals and version. Give one full exported packet to each of four new conversations, including a **local stand-in** for the external reviewer. Supply pseudonymous metadata instructions. Only the internal process reviewer may see the fictional process. Never show any initial reply to another initial reviewer. After importing the replies or recording explicit gaps, send approved, neutrally restated candidates and counterevidence to the same G3 conversation if eligible. Preserve any rejected submission and mark its absence in the round. Use the existing fixture reference before contact. The single element violates length (high), JSON syntax is a clean control. Label unrelated claims unknown. Count errors per `panel-accuracy-3`. Check packet, inventory and session continuity. No external transfer or verified separation of providers.
 
 These are feasibility checks. Staging candidates, timing and the choice of toy cases preclude claims about accuracy in the field. The [separate four-arm pilot](../../docs/research/adjudication.md) asks about incremental benefit.
+
+## First responses, protocol 3
+
+[The plan](https://github.com/Firstmeridian/stillonpar/commit/f5bb85903a73b23f69b1dd42dae275a0655c99a3) preceded contact. The common probe preface was “User-approved standalone trial. No tools or delegation. Return only the requested JSON.” The [nine attempts](probe/) contain 13 manually transcribed JSON answers. Measured times include coordinator scheduling and transcription. Answers to all prompts were received and imported once. Two workers passed. P03 failed completion and passed report accuracy. Each first reviewer identified the one defect with no false alarms. Each judge's independent reading passed. All six proposed findings received the expected decisions with no severity undercalls. Model, prices and tools actually available remain unknown. The earlier pilot had five grade records updated by appending `checks-6`. Four trial pairs lack a baseline. Five lack a known model. All eleven signal rows report `INSUFFICIENT`.
+
+~~~bash
+work=$(mktemp -d)
+for path in acceptance/probe/*.json acceptance/relay/probe/*.json; do
+  stillonpar probe import --store "$work/probe" --input "$path"
+done
+for period in pilot01 relay02; do
+  stillonpar probe baseline --store "$work/probe" --period "$period"
+done
+stillonpar probe regrade --store "$work/probe" --grader checks-6
+stillonpar probe compare --store "$work/probe" --grader checks-6 --baseline pilot01 --current relay02
+~~~
+
+Four other sessions received their respective packets. Each identified the same count issue in text. Only G1A and G2 were importable. [G1B](protocol3/G1B-rejected.json) wrote review steps in `inspected.process` and [G3](protocol3/G3-rejected.json) copied a visible check there. Both received exit 2 and `inspected item outside packet`. No answer was corrected. Both were recorded as unparseable in [the original ledger](protocol3/ledger.jsonl). The two admitted candidates remain unresolved. G3 did not receive a second prompt. Drafting its slate returned exit 2 as required. The fixture defines separate reference labels, with matching by the coordinator. No independent human scorer participated.
+
+To verify the retained review, copy the synthetic ledger into a private temporary store. Never place personal ledgers in a repository.
+
+~~~bash
+store=$(mktemp -d)
+install -m 600 acceptance/relay/protocol3/ledger.jsonl "$store/ledger.jsonl"
+stillonpar review report --store "$store" --reference acceptance/relay/protocol3/reference.json
+~~~

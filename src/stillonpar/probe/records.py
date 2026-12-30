@@ -1,6 +1,6 @@
 """Append-only, private local trial events. Checksums detect edits, not authorship."""
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 import fcntl
 import hashlib
 import json
@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 from .tasks import CURRENT, EXTENDED, GRADERS, REPORT_CHECKS, STEP_CHECKS, UUID_CHECKS, brief, grade
 from ..evaluate import loads
 from ..labels import missing_label
-from ..timeline import instant, strict_instant
+from ..timeline import strict_instant
 
 FORMAT = "probe-attempt-1"
 STATES = ("complete", "timeout", "quota", "environment_error", "acceptance_error",
@@ -58,26 +58,39 @@ def template(task, role, period, model, environment, seconds, runner, engine, to
                       for p in material["prompts"]]}
 
 
-def _stored_time(value):
-    """Reconstruct old retry order only. Never use this for new evidence or matching."""
+# Python versions 3.11–3.15 differ on fractional clocks and offset overflow.
+# Parse those spellings only while opening an existing ledger.
+_CLOCK = r"\d\d(?:(?:\d\d){1,2}|:\d\d(?::\d\d)?)?(?:[.,]\d+)?"
+_LEGACY = re.compile(r"(\d{4}(?:-\d\d-\d\d|\d{4}|-W\d\d(?:-\d)?|W\d\d\d?))."
+                     rf"({_CLOCK})(Z|[+-]{_CLOCK})", re.ASCII)
+
+
+def _clock_parts(raw):
+    clock, _, fraction = raw.replace(",", ".").partition(".")
+    hms = clock.replace(":", "").ljust(6, "0")
+    return int(hms[:2]), int(hms[2:4]), int(hms[4:]), int(fraction[:6].ljust(6, "0"))
+
+
+def _stored_times(value):
+    """Keep all defensible instants for historical order, never for matching."""
     try:
-        return instant(value)
+        return (strict_instant(value),)
     except ValueError:
-        # Python through 3.14 allowed overflowing minutes and seconds in a
-        # UTC offset. 3.15 rejects them. Recreate the original carry without
-        # altering the stored timestamp, the wall time or the receipt.
-        match = isinstance(value, str) and re.fullmatch(
-            r"(.+[Tt ]\d[\d:.,]*)([+-])(\d\d)(:?)(\d\d)(?:\4(\d\d))?([.,]\d+)?",
-            value, re.ASCII)
+        match = isinstance(value, str) and value.isprintable() and _LEGACY.fullmatch(value)
         if not match:
             raise
-        clock, sign, hours, _, minutes, seconds, fraction = match.groups()
-        total = int(hours) * 3600 + int(minutes) * 60 + int(seconds or 0)
-        if total >= 86400 or (int(minutes) < 60 and int(seconds or 0) < 60):
-            raise
-        h, remaining = divmod(total, 3600)
-        m, s = divmod(remaining, 60)
-        return instant(f"{clock}{sign}{h:02}:{m:02}:{s:02}{fraction or ''}")
+    day, clock, zone = match.groups()
+    wall = datetime.combine(date.fromisoformat(day), time(*_clock_parts(clock)))
+    if zone == "Z":
+        return (wall.replace(tzinfo=timezone.utc),)
+    h, m, s, us = _clock_parts(zone[1:])
+    offset = timedelta(hours=h, minutes=m, seconds=s, microseconds=us)
+    result = wall.replace(tzinfo=timezone(-offset if zone[0] == "-" else offset))
+    if us and not (h or m or s):
+        # Through 3.12 a fractional-only UTC offset was interpreted as zero.
+        # The writer's interpreter was not recorded.
+        return result, wall.replace(tzinfo=timezone.utc)
+    return (result,)
 
 
 def validate(record, *, replay=False):
@@ -97,8 +110,8 @@ def validate(record, *, replay=False):
                                   and re.fullmatch(prefix + "[0-9a-f]{64}", record[key])):
             raise ValueError("invalid runner binding")
     # Keep old attempts readable even when their offsets cannot support a comparison.
-    parse = _stored_time if replay else strict_instant
-    parse(record.get("started"))
+    started = record.get("started")
+    times = _stored_times(started) if replay else (strict_instant(started),)
     seconds = record.get("seconds")
     if type(seconds) is not int or not 1 <= seconds <= 1800:
         raise ValueError("seconds must be in 1..1800")
@@ -113,6 +126,7 @@ def validate(record, *, replay=False):
         raise ValueError("expected a turn list")
     if len(canonical(record)) > 1024 * 1024:
         raise ValueError("attempt exceeds 1 MiB")
+    return times
 
 
 def _alias(value, *, legacy=False):
@@ -202,6 +216,7 @@ class Log:
         self.previous = None
         self.size = 0
         self.runs = {}
+        self._earliest = {}
         self.receipts = {}
         self.frozen = self.receipts.keys()
         names = sorted(p.name for p in root.iterdir())
@@ -240,16 +255,23 @@ class Log:
         trial = identifier(event["trial"])
         if kind in ("start", "import"):
             record = event["record"]
-            validate(record, replay=replay)
+            times = validate(record, replay=replay)
             if trial != record["trial"] or trial in self.runs:
                 raise ValueError("duplicate or inconsistent trial ID")
             if record["period"] in self.frozen:
                 raise ValueError("baseline is frozen, select another period")
             earlier = [r for r in self.runs.values()
                        if all(r[k] == record[k] for k in ("period", "role", "task"))]
-            parse = _stored_time if replay else strict_instant
-            if earlier and parse(record["started"]) < parse(earlier[-1]["started"]):
-                raise ValueError("import attempts in time order")
+            if earlier:
+                prior = earlier[-1]
+                # Preserve the earliest feasible prefix of the whole chain.
+                # A new retry needs a strictly parseable predecessor.
+                lower = (self._earliest[prior["trial"]] if replay
+                         else strict_instant(prior["started"]))
+                times = tuple(t for t in times if t >= lower)
+                if not times:
+                    raise ValueError("import attempts in time order")
+            self._earliest[trial] = min(times)
             self.runs[trial] = dict(record, attempt=len(earlier) + 1,
                                     origin="manual" if kind == "import" else "controlled",
                                     grades={})

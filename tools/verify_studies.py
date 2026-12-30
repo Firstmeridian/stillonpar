@@ -2,6 +2,7 @@
 import argparse
 from hashlib import sha256
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -9,25 +10,38 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import unicodedata
 
 TOOLS = Path(__file__).resolve().parent
 DATA = TOOLS.parent / "acceptance"
 HELD = DATA / "holdout"
 PILOT = ("A-G3", "A-S", "B-G3", "B-S")
 # This verifier can run in a different Python environment from the installed CLI.
-# The pilot's receipt format permits only ASCII letters, digits, dots, dashes and underscores.
+# Session aliases are ASCII, while models and settings can also use localized labels.
 PLACEHOLDERS = {
     "unknown", "missing", "none", "null", "na", "nan", "unavailable", "unspecified",
     "notavailable", "notapplicable", "notknown", "notprovided", "notrecorded",
     "notspecified", "notset", "undisclosed", "unrecorded", "pending", "tbd",
     "nil", "tba", "tbc", "unassigned", "notcollected", "notreported", "notdisclosed",
     "unverified",
+    "未知", "缺失", "不详", "不可用", "未提供", "未记录", "未指定", "不适用",
+    "未采集", "未报告", "未填写", "待定", "不明",
 }
 
 
 def same(expected, observed, context):
     if json.dumps(expected, sort_keys=True) != json.dumps(observed, sort_keys=True):
         raise ValueError(f"study evidence differs at {context}")
+
+
+def missing_label(value):
+    """Normalize only for detecting omissions. Keep reported identities exact."""
+    if not isinstance(value, str):
+        return True
+    value = unicodedata.normalize("NFKC", value.strip()).casefold()
+    label = re.sub(r"[\W_\u115f\u1160]", "", value)
+    return (not value.isprintable() or not label or label in PLACEHOLDERS or
+            bool(re.fullmatch(r"(?:urnuuid)?0{32}|(?:sha1)?0{40}|(?:sha256)?0{64}", label)))
 
 
 def check_sessions(rows):
@@ -42,12 +56,9 @@ def check_sessions(rows):
         pending.remove((trial, row["phase"]))
         if not isinstance(alias, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", alias):
             raise ValueError("invalid pilot session alias")
-        key = alias.casefold()
-        # Ignore separators for missing labels only. Keep ordinary aliases distinct.
-        label = re.sub(r"[_.-]", "", key)
-        if (not label or label in PLACEHOLDERS
-                or re.fullmatch(r"(?:urnuuid)?0{32}|(?:sha1)?0{40}|(?:sha256)?0{64}", label)):
+        if missing_label(alias):
             raise ValueError("unidentified pilot session")
+        key = alias.casefold()
         if re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", key):
             key = key.replace("-", "")
         if aliases.setdefault(trial, alias) != alias or owners.setdefault(key, trial) != trial:
@@ -56,7 +67,7 @@ def check_sessions(rows):
         raise ValueError("missing pilot session receipt")
 
 
-def verify_sessions(folder):
+def pilot_receipts(folder):
     rows = []
     for trial in PILOT:
         for phase in (1, 2):
@@ -66,7 +77,46 @@ def verify_sessions(folder):
             row = json.loads(path.read_bytes())
             same([trial, phase], [row["trial"], row["phase"]], "session receipt")
             rows.append(row)
+    return rows
+
+
+def verify_sessions(folder):
+    check_sessions(pilot_receipts(folder))
+
+
+def metering_report(rows, frozen_matched):
+    """Supplement the frozen score without changing its rules or any receipts."""
     check_sessions(rows)
+    gaps = set()
+    if frozen_matched is not True:
+        gaps.add("frozen_matched_metering")
+    for row in rows:
+        for name in ("model", "settings"):
+            if missing_label(row.get(name)) or row[name] != rows[0].get(name):
+                gaps.add(name)
+        for name in ("input_tokens", "output_tokens"):
+            if type(row.get(name)) is not int or row[name] <= 0:
+                gaps.add(name)
+        elapsed = row.get("elapsed")
+        if type(elapsed) not in (int, float) or not 0 <= elapsed < math.inf:
+            gaps.add("elapsed")
+    return dict(format="pilot-metering-1", frozen_matched_metering=frozen_matched,
+                eligible=not gaps, gaps=sorted(gaps))
+
+
+def verify_pilot(folder):
+    scorer = TOOLS / "adjudication_trial.py"
+    same("d6dc71ae6abe50c3fffaf18edf1f86da27bd3f159696c383f2c19427c74c5eca",
+         sha256(scorer.read_bytes()).hexdigest(), "frozen pilot scorer")
+    pilot = json.loads(subprocess.check_output(
+        [sys.executable, "-I", "-B", scorer, "score", folder],
+        stdin=subprocess.DEVNULL, timeout=120))
+    rows = pilot_receipts(folder)
+    for row in rows:
+        case, arm = row["trial"].split("-")
+        digests = pilot["arms"][arm]["deliveries"][case]["receipts"]
+        same(digests[row["phase"] - 1], row["digest"], "scored pilot receipt")
+    return pilot, metering_report(rows, pilot["matched_metering"])
 
 
 def check_rows(reference, rows):
@@ -214,11 +264,9 @@ def verify(folder, repeat_matcher):
          {row["id"]: row["verdicts"]["N"] for row in static["results"]}, "independent static reference")
     check_temporal(static, call("static_trial.py", "--followup"))
 
-    same("d6dc71ae6abe50c3fffaf18edf1f86da27bd3f159696c383f2c19427c74c5eca",
-         sha256((TOOLS / "adjudication_trial.py").read_bytes()).hexdigest(), "frozen pilot scorer")
-    verify_sessions(DATA / "adjudication")
-    pilot = call("adjudication_trial.py", "score", DATA / "adjudication")
+    pilot, metering = verify_pilot(DATA / "adjudication")
     same([True, False], [pilot["complete"], pilot["matched_metering"]], "pilot scope")
+    same(False, metering["eligible"], "pilot metering eligibility")
     for arm, values in {"D": [0, 0, 6], "P": [1, 2, 3], "G3": [2, 3, 1], "S": [2, 3, 1]}.items():
         metrics = pilot["arms"][arm]["overall"]
         same(values + [0, 0, 0], [metrics[k] for k in (
@@ -227,6 +275,7 @@ def verify(folder, repeat_matcher):
     matcher = "pathspec rerun" if repeat_matcher else "retained pathspec rows"
     print(f"Study replay passed ({matcher}). 3 Git batches, 6 display and 9 raw-input reports, "
           "6 static projections at two revisions and 4 adjudication arms.")
+    print("Retained pilot metering ineligible. Gaps in " + ", ".join(metering["gaps"]) + ".")
 
 
 if __name__ == "__main__":
@@ -236,6 +285,8 @@ if __name__ == "__main__":
                       help="also rerun the optional pathspec 1.1.1 comparator")
     mode.add_argument("--check-sessions", type=Path, metavar="PILOT",
                       help="only check aliases in a completed two-delivery pilot")
+    mode.add_argument("--check-metering", type=Path, metavar="PILOT",
+                      help="check sessions and report metering eligibility alongside the frozen flag")
     args = parser.parse_args()
     if args.check_sessions:
         try:
@@ -244,5 +295,12 @@ if __name__ == "__main__":
             parser.error("check the eight pilot receipts and use one distinct session per trial")
         print("Four distinct session aliases, each consistent across two phases. Independence unverified.")
         raise SystemExit(0)
+    if args.check_metering:
+        try:
+            _, report = verify_pilot(args.check_metering)
+        except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError):
+            parser.error("check the frozen pilot score, all eight receipts and distinct session aliases")
+        print(json.dumps(report, sort_keys=True))
+        raise SystemExit(0 if report["eligible"] else 1)
     with TemporaryDirectory(prefix="sop-replay-") as temp:
         verify(temp, args.repeat_pathspec)

@@ -56,7 +56,7 @@ The frozen controls produce seven candidate records and six unique claims. D giv
 - `q` counts correct confirmations and dismissals over **all** known claims. `coverage` uses decided known claims over the same denominator. `conditional_error` is null if none was decided. `q_bounds` counts decided unknowns first as wrong, then as correct, with all six claims in the pooled denominator.
 - A conflict between duplicate decisions, missing answer, invalid reason, request or conflict is unresolved. Missing responses, reused sessions, changed conditions, tool use and observed budget overruns cannot earn credit. `missing_rows` and `unsupported` count occurrences. Truth and severity metrics count unique reference units. `missed` includes true claims left unconfirmed. `missed_by_initial` counts known issues without a candidate separately.
 - A serious dismissal is recorded separately from a severity undercall. A harmful downgrade requires the highest original severity to meet or exceed the reference, then fall below it. Inspect every such event. Never lower priority automatically.
-- `matched_metering` requires complete answers, equal known model and settings labels and measured tokens and time. It cannot verify provenance or actual isolation. Missing measurements stay null. Without independent metering, report descriptive findings only. Even complete pilot data cannot support the paper's confirmatory test.
+- The frozen `matched_metering` flag checks complete answers, identical model and settings labels other than blank or `unknown`, and the presence of token and time measurements. It can accept other placeholders and zero token counts. Use the supplemental metering check below before comparing usage. Missing measurements stay null. Without independent metering, report descriptive findings only. Even complete pilot data cannot support the paper's confirmatory test.
 
 Run `python3 -m unittest discover -s tests -p test_adjudication_trial.py -v` to check packet separation, stale observations, absence, bad answers, severity changes, timing, token limits and replay integrity.
 
@@ -86,3 +86,15 @@ A new cloud reader received one shuffled display with requirements, deliveries, 
 The frozen scorer compares case-folded aliases. In a separate counterexample, using a hyphenated UUID for one trial and its compact form for another concealed reuse. Keep the original scorer and original eight receipts. The pilot used four distinct word aliases. Its measurements are unchanged.
 
 After collecting all eight receipts, run `python3 -I tools/verify_studies.py --check-sessions "$run"` alongside the original scoring command. The [separate check](../../tools/verify_studies.py) requires the same spelling in both phases of each trial, rejects missing receipt pairs or placeholder identities and compares equivalent UUIDs across trials. An additional test found that the first version accepted `TBD`, `NIL` and `not_collected`. The revised eligibility check also rejects those labels and malformed trial or phase fields. The original pilot and a control with distinct UUIDs passed. A case change and a compact representation of the same UUID both failed. On failure, retain the evidence and report the comparison as ineligible. New aliases cannot prove independent contexts, providers or models.
+
+### Supplemental metering check · 2026-12-30 UTC
+
+Two synthetic replays of the eight replies passed the frozen metering check. One used `N/A` for model and `not_collected` for settings throughout. The other recorded zero input and output tokens for every exchange. Both passed the session check. Preserve the original scores and check metering separately.
+
+```sh
+python3 -I tools/verify_studies.py --check-metering "$run"
+```
+
+This reruns the frozen scorer and checks the sessions. The `pilot-metering-1` JSON reports the original `frozen_matched_metering` alongside `eligible` and `gaps`. Eligibility requires a true frozen flag, identical known model and settings labels across all eight receipts, positive integer input and output token counts for each request and finite nonnegative elapsed times. An aggregate token total cannot fill a missing measurement.
+
+Exit 0 means the records meet these conditions. Exit 1 means insufficient evidence for matched metering. The retained pilot returns 1 because the model and token counts are unknown. Exit 2 indicates a scoring, receipt or session validation failure. A passing result cannot establish independent measurement, equal spending or isolation. The original pilot scores and receipts remain unchanged.

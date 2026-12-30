@@ -2,6 +2,8 @@
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
+import sys
 import unittest
 
 
@@ -82,6 +84,59 @@ class StudyTests(unittest.TestCase):
                     dict(rows[0], trial=[]), dict(rows[0], phase="1")):
             with self.subTest(receipt=bad), self.assertRaisesRegex(ValueError, "session"):
                 self.tool.check_sessions([bad, *rows[1:]])
+
+    def metered_rows(self):
+        return [dict(trial=t, phase=n, session=t, model="model-a", settings="preset-1",
+                     elapsed=12.5, input_tokens=1300, output_tokens=180)
+                for t in self.tool.PILOT for n in (1, 2)]
+
+    def test_matching_pilot_labels_must_describe_known_conditions(self):
+        rows = self.metered_rows()
+        result = self.tool.metering_report(rows, True)
+        self.assertTrue(result["eligible"])
+        self.assertFalse(result["gaps"])
+        self.assertFalse(self.tool.metering_report(rows, False)["eligible"])
+        for key in ("model", "settings"):
+            missing = rows[0].copy()
+            del missing[key]
+            for changed in (missing, dict(rows[0], **{key: "changed"})):
+                self.assertIn(key, self.tool.metering_report([changed, *rows[1:]], True)["gaps"])
+            for label in ("N/A", "not_collected", "Ｎ．Ａ．", "未知", "未记录",
+                          "TBD", "\u2800", "\u3164", "0" * 32, None):
+                trial = [dict(r, **{key: label}) for r in rows]
+                with self.subTest(key=key, label=label):
+                    report = self.tool.metering_report(trial, True)
+                    self.assertTrue(report["frozen_matched_metering"])
+                    self.assertFalse(report["eligible"])
+                    self.assertIn(key, report["gaps"])
+
+    def test_pilot_metering_requires_usage_for_each_completed_request(self):
+        rows = self.metered_rows()
+        for key, invalid in (("input_tokens", [0, -1, 1.5, True, None]),
+                             ("output_tokens", [0, -1, 1.5, True, None]),
+                             ("elapsed", [-1, float("nan"), float("inf"), True, None])):
+            for value in invalid:
+                with self.subTest(key=key, value=value):
+                    report = self.tool.metering_report([*rows[:-1], dict(rows[-1], **{key: value})],
+                                                       True)
+                    self.assertFalse(report["eligible"])
+                    self.assertIn(key, report["gaps"])
+        with self.assertRaisesRegex(ValueError, "session"):
+            self.tool.metering_report(rows[:-1], True)
+        with self.assertRaisesRegex(ValueError, "session"):
+            self.tool.metering_report([dict(r, session="reused") for r in rows], True)
+
+    def test_pilot_session_check_still_passes_without_eligible_metering(self):
+        pilot = self.tool.DATA / "adjudication"
+        cli = [sys.executable, "-I", "-B", self.tool.__file__]
+        subprocess.run([*cli, "--check-sessions", pilot], capture_output=True, check=True, timeout=10)
+        cp = subprocess.run([*cli, "--check-metering", pilot], capture_output=True, timeout=10)
+        self.assertEqual(cp.returncode, 1, cp.stderr)
+        report = json.loads(cp.stdout)
+        self.assertFalse(report["eligible"])
+        self.assertFalse(report["frozen_matched_metering"])
+        for key in ("model", "input_tokens", "output_tokens"):
+            self.assertIn(key, report["gaps"])
 
     def test_relevance_replay_binds_citations_and_injected_controls(self):
         path = self.tool.DATA / "relevance.json"

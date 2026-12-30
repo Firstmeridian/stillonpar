@@ -29,7 +29,7 @@ Use the full [acceptance plan](plan.md#t01) and [T01 brief](first-task.md). Veri
 
 ## How to hand off
 
-1. Preserve the first failure. If a defect is reproducible, create a local branch such as `local/verify-t01-t04` before editing. Add a regression test, make the smallest relevant fix and rerun `python3 tools/verify.py`. Never weaken checks or replace expected answers to make them pass. Only temporary test repositories may receive synthetic commits.
+1. Preserve the first failure. If a defect is reproducible, create a local branch such as `local/verify-candidate` before editing. Add a regression test, make the smallest relevant fix and rerun `python3 tools/verify.py`. Never weaken checks or replace expected answers to make them pass. Only temporary test repositories may receive synthetic commits.
 2. Run `git diff --check`, inspect new files and compare both language versions. Record fixes in both development logs. Update affected instructions, READMEs and changelogs together. For uncommitted changes, include affected file names and content digests alongside the base revision.
 3. Report commands, first and repeat results, skipped or blocked checks, a sanitized comparison with the [example](../../acceptance/example.txt) and the next reproducible step. If blocked, finish independent checks and preserve the cause and attempted remedies. Limit conclusions to the tested environment and synthetic cases.
 4. Check the [current workflow](../workflow.md). Publish only with specific authorization. Record whether trials were offline, local integration, simulated handoff or live provider calls. Never count a blocked trial as a pass.

@@ -11,25 +11,23 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def verify(tmp):
-    env = {key: value for key, value in os.environ.items()
-           if key not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV")}
-    env.update(PIP_NO_INDEX="1", PIP_DISABLE_PIP_VERSION_CHECK="1", PYTHONNOUSERSITE="1")
-
-    def run(*argv, stdout=None):
-        subprocess.run(argv, cwd=tmp, env=env, check=True, stdout=stdout)
-
-    run(sys.executable, ROOT / "tools/check_docs.py")
-    run(sys.executable, ROOT / "acceptance/check_example.py")
+def build_wheel(run, tmp, *, extra_manifest_entry=False):
     # Build a clean copy so that stale build directories cannot mask omitted files.
     source = tmp / "package"
-    source.mkdir()
+    source.mkdir(parents=True)
     for name in ("pyproject.toml", "LICENSE"):
         shutil.copy2(ROOT / name, source)
     shutil.copytree(ROOT / "src/stillonpar", source / "src/stillonpar",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    if extra_manifest_entry:
+        # Exercise setuptools discovery in a separate build, never the install candidate.
+        extra = Path("src/stillonpar/skill/manifest-only.md")
+        (source / extra).parent.chmod(0o700)
+        with (source / extra).open("x", encoding="utf-8") as marker:
+            marker.write("Synthetic build input")
+        (source / "MANIFEST.in").write_text(f"include {extra}\n", encoding="utf-8")
     run(sys.executable, "-m", "pip", "wheel", "--no-build-isolation",
-        "--no-deps", "--no-index", "-q", source)
+        "--no-deps", "--no-index", "--no-cache-dir", "-q", "--wheel-dir", tmp, source)
     wheel, = tmp.glob("*.whl")
     with zipfile.ZipFile(wheel) as archive:
         assets = {"stillonpar/skill/SKILL.md", "stillonpar/skill/SKILL_ZH.md"}
@@ -44,6 +42,22 @@ def verify(tmp):
                 continue
             if not name.startswith("stillonpar/") or not name.endswith(".py"):
                 raise RuntimeError(f"Unexpected wheel member {name}")
+    return wheel
+
+
+def verify(tmp):
+    env = {key: value for key, value in os.environ.items()
+           if key not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV")}
+    env.update(PIP_NO_INDEX="1", PIP_DISABLE_PIP_VERSION_CHECK="1", PYTHONNOUSERSITE="1")
+
+    def run(*argv, stdout=None):
+        subprocess.run(argv, cwd=tmp, env=env, check=True, stdout=stdout)
+
+    run(sys.executable, ROOT / "tools/check_docs.py")
+    run(sys.executable, ROOT / "acceptance/check_example.py")
+    wheel = build_wheel(run, tmp / "clean")
+    build_wheel(run, tmp / "control", extra_manifest_entry=True)
+    print("Both wheels kept the bilingual Skill and excluded undeclared data.", flush=True)
 
     venv = tmp / "venv"
     run(sys.executable, "-m", "venv", "--without-pip", venv)

@@ -6,7 +6,7 @@ StillOnPar 是一款用于持续评估和回溯审计 AI 编程智能体的工�
 
 [English](README.md) · [审计](docs/usage_ZH.md) · [探针](docs/probe_ZH.md) · [审查](docs/panel_ZH.md) · [方法论文](docs/research/paper_ZH.md) · [文档地图](docs/index_ZH.md)
 
-**0.1.0rc2 · Linux 候选版 · [待审 PR](https://github.com/Firstmeridian/stillonpar/pull/2)**
+**0.1.0rc2 · Linux 候选版 · [PR #2](https://github.com/Firstmeridian/stillonpar/pull/2) 已合入 `main`**
 
 测试通过后，Agent 又改了一次导出器。之后的提交修复了缺陷。哪些交付现在仍需返工？
 
@@ -15,17 +15,22 @@ StillOnPar 是一款用于持续评估和回溯审计 AI 编程智能体的工�
 
 ## 安装并试跑一次审计
 
-使用 Linux、Python 3.11+ 和 Bash。[WSL 指南](docs/implementation/wsl_ZH.md)含一条命令即可运行的本地检查，原生 WSL 尚未实测。运行示例和访问本地文档链接需要完整仓库或 Git 源码归档。wheel 安装 CLI 与 Skill。Python 源码包用于构建 wheel，未收录示例及指南。仅新检出需要执行前两行。安装时可能下载构建工具。CLI 没有第三方运行时依赖，以下示例无需账号。
+使用 Linux、Python 3.11+ 和 Bash。新克隆还需 Git。[WSL 指南](docs/implementation/wsl_ZH.md)提供单命令本地检查，原生 WSL 尚未实测。
+
+克隆默认分支 `main`。已有检出跳过前两行，在可写的 Git 归档解压目录中跳过前三行。请记录提交号，区分版本号相同的构建。安装时可能下载构建工具，以下示例无需账号。
 
 ~~~bash
-git clone --branch dev/first-rc https://github.com/Firstmeridian/stillonpar.git
+git clone https://github.com/Firstmeridian/stillonpar.git
 cd stillonpar
+git rev-parse HEAD
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install .
 stillonpar --version
 stillonpar audit --input acceptance/synthetic/evidence.json
 ~~~
+
+wheel 安装 CLI 和 Skill，无第三方运行时依赖。Python 源码发行包提供构建输入，运行示例或访问本地文档需使用完整检出或 Git 归档。
 
 预期每种处置各一项。追加 `--format json` 可查看逐条证据。退出码 0 表示命令执行完成，报告中仍可能有失败项。
 
@@ -67,6 +72,8 @@ python acceptance/panel_demo.py "$work/review" > "$work/review.json"
 
 [首次留出验证](docs/research/results_ZH.md)中，三种方法都找到了全部三个已知当前缺陷，StillOnPar 比直接查询慢。在两项合成交付上，[分阶段裁决](docs/research/adjudication_ZH.md)与单审打平。这些结果支持范围明确的检查，也说明了进一步推广结论的限制。
 
-先读 [AGENTS.md](AGENTS.md) 和[工作流](docs/workflow_ZH.md)。准备 pip 23+、setuptools 77+、wheel、Git、时区数据与 Node.js，运行 `python3 tools/verify.py`。另见[候选版交接](docs/handoff_ZH.md)、[升级](docs/implementation/upgrade_ZH.md)、[验证记录](docs/records_ZH.md)与[变更日志](CHANGELOG_ZH.md)。候选版从分支获取，尚未上传 PyPI、创建标签或正式发布。
+先读 [AGENTS.md](AGENTS.md) 和[工作流](docs/workflow_ZH.md)。按 [WSL 指南](docs/implementation/wsl_ZH.md)准备兼容当前 Python 的 pip 23+、setuptools 77+、wheel、Git、时区数据与 Node.js，运行 `python3 tools/verify.py`。可直接复验只读源码树，临时目录需可写。
+
+另见[候选版交接](docs/handoff_ZH.md)、[升级](docs/implementation/upgrade_ZH.md)、[验证记录](docs/records_ZH.md)与[变更日志](CHANGELOG_ZH.md)。尚未上传 PyPI、创建标签或正式发布。
 
 [Apache-2.0](LICENSE) · [公开样例出处](acceptance/holdout/README_ZH.md)

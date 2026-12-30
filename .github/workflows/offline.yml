@@ -48,6 +48,9 @@ jobs:
           PIP_DISABLE_PIP_VERSION_CHECK: '1'
         run: |
           set -o pipefail
+          converted="$(mktemp -d)"
+          git -c core.autocrlf=true archive HEAD -- src/stillonpar/skill | tar -x -C "$converted"
+          diff -qr src/stillonpar/skill "$converted/src/stillonpar/skill"
           if ! python tools/verify.py 2>&1 | tee "$RUNNER_TEMP/offline.log"; then
             # Surface only test names in check annotations. Keep values in the runner log.
             sed -nE 's/^(ERROR|FAIL): (test_[A-Za-z0-9_]+)[ (].*/::error title=Offline acceptance::\1 \2/p' \
@@ -66,5 +69,7 @@ jobs:
           python -m pip --python "$RUNNER_TEMP/installed" install --no-deps --no-index "$RUNNER_TEMP"/dist/*.whl
           cd "$RUNNER_TEMP"
           installed/bin/stillonpar --help
+          STILLONPAR_BIN="$RUNNER_TEMP/installed/bin/stillonpar" installed/bin/python -I -B -m unittest discover \
+            -s "$GITHUB_WORKSPACE/tests" -p test_integrations.py -v
           installed/bin/stillonpar audit --input "$GITHUB_WORKSPACE/acceptance/synthetic/evidence.json" --format json > report.json
           python -c 'import json; assert json.load(open("report.json"))["counts"] == dict(FIX=1, RECOVER=1, PASS=1, NOT_REPRODUCED=1)'

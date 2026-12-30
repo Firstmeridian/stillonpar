@@ -2,7 +2,7 @@
 
 [English](upgrade.md) · [安装](../../README_ZH.md) · [审计](../usage_ZH.md) · [Skill](../integrations_ZH.md) · [记录](../records_ZH.md)
 
-请在可信的 Linux 工作副本根目录运行，下表的三个提交都应已在本地。预先准备 Python 3.11+、venv、pip 23+、setuptools 77+、wheel、系统 Git 和 IANA 时区数据。[试验脚本](../../tools/upgrade_trial.py)构建并执行三份固定归档和当前工作树中的代码。脚本不接受版本参数。若提交缺失或归档内容不符，脚本会在构建前停止，不会拉取历史或用 `HEAD` 替代。
+请在可信的 Linux 工作副本根目录运行，下表的三个提交都应已在本地。预先准备 Python 3.11+、venv、兼容该解释器的 pip 23+、setuptools 77+、wheel、系统 Git 和 IANA 时区数据。[试验脚本](../../tools/upgrade_trial.py)构建并执行三份固定归档和当前工作树中的代码。脚本不接受版本参数。若提交缺失或归档内容不符，脚本会在构建前停止，不会拉取历史或用 `HEAD` 替代。
 
 ```sh
 python3 -I -m unittest discover -s tests -p test_upgrade_trial.py -v
@@ -11,11 +11,15 @@ python3 -I tools/upgrade_trial.py
 
 第一条命令只测试验证器，无需项目历史。常规 `tools/verify.py` 在浅克隆中也能运行这些测试。第二条命令单独执行真实升级。脚本禁用 pip 索引、缓存和构建隔离，使用临时主目录，退出时清理临时安装。试验不假设整台主机已断网。
 
+脚本在标准错误流中标明每次构建的来源。`Building current candidate` 表示当前工作树。每条 `Building pinned` 都列出历史版本和完整提交号。按原配置重建 RC1（`710559d`）时，仍可能出现包列表缺少 `stillonpar.skill` 的警告。若当前构建出现同一警告，应按回归问题排查。
+
 请保存脚本打印的候选 wheel 文件名和构建输入摘要。摘要覆盖 `pyproject.toml`、`LICENSE`、包内的 Python 源文件和两个 Skill 文件。脚本按相对文件名排序，依次拼接文件名、一个零字节和文件的二进制 SHA-256 摘要，再计算整体 SHA-256。历史归档的校验范围还包括各自的合成示例脚本和输入。源码改动后请重新验证。
 
 ## 升级至 0.1.0rc2 · 2026-12-29、30 UTC
 
 较早使用协议 4 复验时，构建输入摘要为 `6cd2f0debe0fbc10e5e50c3254a8189550b88a1e3493f91b3245255f9d839d84`。在 `0aad639` 再次复验，构建输入摘要为 `0b80a9e7d9816a706b70800c6deda650027cab912b5f4f914f15f1fc2edbc02f`。在 `e12de67` 复验时，构建输入摘要为 `a918f154e3f218a224b2b830005a4ef240f8f150651a1f2b6f684033140a12e7`。在 `555036f` 复验时，摘要为 `11474658cc8e123f997e6ee4cfd1e3b34fc6e8b5a9b15b3d1de82ff6398cbdd6`。独立复验后修正时间边界和适配器，在 `1ddcdd3` 按三条路径升级时构建输入摘要为 `4eb7c03424fd6a56e166ca5f4ac52d5fbf213e035bc64f2b13363d268c7c34a4`。各摘要分别标识对应的源码输入。不同构建的归档元数据可能有差异。
+
+PR #2 合并提交 `c45f737` 沿用 `1ddcdd3` 的构建输入摘要。`f21d408` 仅让 wheel 收录显式声明的 Skill 数据。`pyproject.toml` 变化后构建输入摘要为 `85ab8db467db004cd891d459db84e76c558a261b419ed2728409ca4dc44b0707`。在相同工具版本和构建时间下，修正前后的 wheel 逐字节一致。
 
 每个起点各自拥有独立的构建目录和空虚拟环境。脚本先装历史 wheel，再用 `--upgrade` 原地升级，最后对同一个候选 wheel 执行 `--force-reinstall`。九次安装都通过了版本核对和 `pip check`。
 

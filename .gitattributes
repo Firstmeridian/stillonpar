@@ -1,0 +1,3 @@
+# Preserve the bytes compared during Skill preview and installation.
+src/stillonpar/skill/SKILL.md text eol=lf
+src/stillonpar/skill/SKILL_ZH.md text eol=lf

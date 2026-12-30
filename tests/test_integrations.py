@@ -27,12 +27,16 @@ class IntegrationTests(unittest.TestCase):
         target = self.root / ".agents/skills"
         cmd = ("skill", "install", "--root", target)
         plan = self.cli(*cmd)
+        expected = {name: (ROOT / "src/stillonpar/skill" / name).read_bytes()
+                    for name in ("SKILL.md", "SKILL_ZH.md")}
+        self.assertEqual({name: text.encode() for name, text in plan["files"].items()}, expected)
         self.assertFalse(target.exists())
         self.cli(*cmd, "--confirm", "wrong", ok=False)
         approved = (*cmd, "--confirm", plan["id"])
         self.assertEqual(self.cli(*approved)["status"], "installed")
         self.assertEqual(self.cli(*approved)["status"], "unchanged")
         skill = target / "stillonpar/SKILL.md"
+        self.assertEqual({p.name: p.read_bytes() for p in skill.parent.iterdir()}, expected)
         self.assertTrue(skill.read_text().startswith("---\nname: stillonpar\n"))
         self.assertIn("stillonpar probe", skill.read_text())
         self.assertIn("stillonpar audit", skill.read_text())

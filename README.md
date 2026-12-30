@@ -6,7 +6,7 @@ StillOnPar is a tool for continuous evaluation and retrospective auditing of AI 
 
 [简体中文](README_ZH.md) · [Audit](docs/usage.md) · [Probe](docs/probe.md) · [Review](docs/panel.md) · [Methods](docs/research/paper.md) · [Documentation](docs/index.md)
 
-**0.1.0rc2 · Linux candidate · [Open pull request](https://github.com/Firstmeridian/stillonpar/pull/2)**
+**0.1.0rc2 · Linux candidate · [PR #2](https://github.com/Firstmeridian/stillonpar/pull/2) merged into `main`**
 
 A test passed. The agent edited the exporter again. A later commit fixed the bug. Which deliveries still need work?
 
@@ -15,17 +15,22 @@ A test passed. The agent edited the exporter again. A later commit fixed the bug
 
 ## Install and try one audit
 
-Use Linux, Python 3.11+ and Bash. [WSL instructions](docs/implementation/wsl.md) include a one-command local check. Native WSL remains unverified. Run examples and open local documentation links from the full repository or its Git archive. The wheel installs the CLI and Skill. The Python source distribution is for building the wheel and omits the examples and guides. Run the first two lines only for a new checkout. Installation may fetch build tools. The CLI has no third-party runtime dependencies and needs no account for these examples.
+Use Linux, Python 3.11+ and Bash. A new clone also needs Git. The [WSL guide](docs/implementation/wsl.md) includes a one-command local check. Native WSL remains unverified.
+
+Clone the default branch `main`. In an existing checkout skip the first two lines. If you extracted a Git archive into a writable directory, skip the first three. Record the commit ID to distinguish builds with the same version. Installation may fetch build tools. These examples need no account.
 
 ~~~bash
-git clone --branch dev/first-rc https://github.com/Firstmeridian/stillonpar.git
+git clone https://github.com/Firstmeridian/stillonpar.git
 cd stillonpar
+git rev-parse HEAD
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install .
 stillonpar --version
 stillonpar audit --input acceptance/synthetic/evidence.json
 ~~~
+
+The wheel installs the CLI and Skill without third-party runtime dependencies. The Python source distribution contains build inputs. Use a full checkout or Git archive for the examples and local documentation.
 
 Expect one of each action below. Append `--format json` for clause-level evidence. Exit 0 means the command completed, including reports with failures.
 
@@ -67,6 +72,8 @@ To trace one case through the actual approval and review commands, run `python -
 
 In the [first holdout](docs/research/results.md) all three methods found all three known current defects. StillOnPar took longer than the direct queries. [Staged adjudication](docs/research/adjudication.md) tied single review on two synthetic deliveries. These results support scoped checks and expose limits on stronger claims.
 
-Read [AGENTS.md](AGENTS.md) and [the workflow](docs/workflow.md). Run `python3 tools/verify.py` with pip 23+, setuptools 77+, wheel, Git, time zone data and Node.js. See [the candidate handoff](docs/handoff.md), [upgrades](docs/implementation/upgrade.md), [verification history](docs/records.md) and the [changelog](CHANGELOG.md). The candidate is available from the branch. No PyPI upload, tag or official release has been made.
+Read [AGENTS.md](AGENTS.md) and [the workflow](docs/workflow.md). Run `python3 tools/verify.py` with a Python-compatible pip 23+, setuptools 77+, wheel, Git, time zone data and Node.js. Follow the [setup guide](docs/implementation/wsl.md). The verifier accepts a read-only source tree and needs a writable temporary directory.
+
+See [the candidate handoff](docs/handoff.md), [upgrades](docs/implementation/upgrade.md), [verification history](docs/records.md) and the [changelog](CHANGELOG.md). No PyPI upload, tag or official release has been made.
 
 [Apache-2.0](LICENSE) · [Public fixture attribution](acceptance/holdout/README.md)

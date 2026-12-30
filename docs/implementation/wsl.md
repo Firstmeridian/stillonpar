@@ -2,7 +2,7 @@
 
 [简体中文](wsl_ZH.md) · [Usage](../usage.md) · [Optional Codex goal](goal.md) · [Development log](../records.md)
 
-Use a new checkout of `dev/first-rc` for the Linux candidate. The historical branch and earlier WSL ZIP predate the new features. The helper has passed Linux tests. A native WSL run has not been observed.
+Start with a fresh checkout of the default branch `main` for Linux candidate 0.1.0rc2. Keep the commit ID with the results. The helper passed synthetic tests on Linux. A native WSL run remains unverified.
 
 **One-command check** · If the candidate is already checked out, run the following from its root in WSL Ubuntu with Python 3.11+ and Git.
 
@@ -32,20 +32,20 @@ node --version
 
 If the default interpreter is too old, use an installed Python 3.11+ with its matching venv package, such as `python3.12` and `python3.12-venv`. Use that executable for the version check and to create the environment. After activation, `python3` uses the environment's interpreter.
 
-## 2. Clone the development branch
+## 2. Clone the default branch
 
-Use a new directory on the WSL filesystem. If `~/src/stillonpar-audit` exists, pick a different name in the clone and directory commands. Record the full commit ID and confirm the branch is `dev/first-rc` with a clean working tree.
+Use a new directory on the WSL filesystem. If `~/src/stillonpar-audit` exists, pick a different name in the clone and directory commands. Record the full commit ID and confirm the branch is `main` with a clean working tree.
 
 ```bash
 mkdir -p "$HOME/src" &&
 cd "$HOME/src" &&
-git clone --branch dev/first-rc https://github.com/Firstmeridian/stillonpar.git stillonpar-audit &&
+git clone https://github.com/Firstmeridian/stillonpar.git stillonpar-audit &&
 cd stillonpar-audit &&
 git status --short --branch &&
 git rev-parse HEAD
 ```
 
-From the repository root, prepare the build tools. Cloning and installing dependencies can require network access. For a local wheel directory, add `--no-index --find-links /path/to/wheels` to the pip command.
+Prepare the build tools from the repository root. Upgrade pip to a version compatible with the interpreter. For example, `pip list` fails with pip 23.0.1 on Python 3.12. Cloning and installing dependencies can require network access. For a local wheel directory, add `--no-index --find-links /path/to/wheels` to the pip command.
 
 ```bash
 python3 -m venv .venv &&
@@ -59,7 +59,7 @@ python3 -m pip install --upgrade 'pip>=23' 'setuptools>=77' wheel
 python3 tools/verify.py
 ```
 
-The verifier checks paired documentation and synthetic fixtures, builds a fresh wheel, inspects its contents and installs it in a temporary environment. It runs the CLI help commands and the standard-library `unittest` suite outside the checkout, including Python and JavaScript repositories. It also reproduces the [public studies](../../acceptance/holdout/README.md) from retained inputs. A final isolated audit reads a copy of the four-case input. These steps run offline.
+The verifier checks paired documentation and synthetic fixtures and installs a fresh wheel in a temporary environment. A separate control build adds a file to the source manifest. Both wheels must contain the bilingual Skill and exclude undeclared data. The verifier runs the CLI help commands and the standard-library `unittest` suite outside the checkout, including Python and JavaScript repositories. It also reproduces the [public studies](../../acceptance/holdout/README.md) from retained inputs. A final isolated audit reads a copy of the four-case input. These steps run offline.
 
 Look for a zero exit status and the final message `Isolated audit matched all four cases.` The earlier message `4 synthetic cases matched. No product was tested.` covers only the fixture check. Record any failures or skips separately. See the [acceptance criteria](plan.md#t01).
 

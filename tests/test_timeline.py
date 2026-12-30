@@ -1,10 +1,9 @@
 import json
 from pathlib import Path
-import shutil
 import tempfile
 import unittest
 
-from test_command import ROOT, invoke
+from test_command import copy_pages, invoke
 
 
 class TimelineTests(unittest.TestCase):
@@ -13,7 +12,7 @@ class TimelineTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         for folder in ("first", "second"):
-            shutil.copytree(ROOT / "acceptance/synthetic/codex", self.root / folder)
+            copy_pages(self.root / folder)
         index = self.root / "second/index.json"
         data = json.loads(index.read_text())
         for page in data["pages"]:

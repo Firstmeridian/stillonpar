@@ -1,20 +1,20 @@
-# StillOnPar 0.1.0rc2 · 候选版审查
+# StillOnPar 0.1.0rc2 · 候选版交接
 
 [English](handoff.md) · [开始使用](../README_ZH.md) · [完整记录](records_ZH.md) · [Page 更新稿](page_ZH.md) · [PR #2](https://github.com/Firstmeridian/stillonpar/pull/2)
 
-**结论 · 2026-12-30 UTC**　建议在 Linux 上由人监督开展离线审计和可复现实验，合并前先审查 PR。在线模型适配器保留实验状态。暂缓稳定发布、服务商比较及自动重新分派历史任务。
+**状态 · 2026-12-30 UTC**　候选版已合入 `main`，适合在 Linux 上由人监督开展离线审计和可复现实验。在线模型适配器仍属实验功能。暂缓稳定发布、服务商比较及自动重新分派历史任务。
 
 ## 确认构建版本
 
-交接起点为 `f75057c615e389b98d41b676ebb3e8369d0db0e3`。[PR #1](https://github.com/Firstmeridian/stillonpar/pull/1) 已将独立复验后修正的审计功能合入 `3e752a65166f063f19af6700e851567c63cf0c48`。候选版在 `dev/first-rc`。请用 PR #2 的**分支头 SHA** 标识包括本文在内的检出，并将新增结果绑定到该 SHA。不能用旧提交已通过的检查替代后续改动的验证。
+交接起点为 `f75057c615e389b98d41b676ebb3e8369d0db0e3`。[PR #1](https://github.com/Firstmeridian/stillonpar/pull/1) 合入修正后的审计功能。[PR #2](https://github.com/Firstmeridian/stillonpar/pull/2) 将候选版合入 [`c45f737`](https://github.com/Firstmeridian/stillonpar/commit/c45f7376c60c4623bb2fe381b0f19bb21753e17a)。[PR 分支头](https://github.com/Firstmeridian/stillonpar/actions/runs/52784973867)和[合并提交](https://github.com/Firstmeridian/stillonpar/actions/runs/52791507274)各有五个 Linux 作业通过。合并后的干净检出通过 444 项测试、34 对文档检查、四个隔离审计和两组回放。
 
-独立审查后，[1ddcdd3](https://github.com/Firstmeridian/stillonpar/commit/1ddcdd372c30c9d30b70c2bcaa740fd8edae4e75) 通过 444 项测试、34 对文档、四个隔离审计、关联审查和留存实验回放。[五个 Linux 作业均通过](https://github.com/Firstmeridian/stillonpar/actions/runs/52784484689)。早期基线和修正记录见[复验历史](records_ZH.md)。复用这些证据前先核对包源码与测试的树标识。
+后续只读样例和 Skill 打包修正沿用 `0.1.0rc2`。本次构建的标识如下。请记录 `git rev-parse HEAD`，将新结果绑定到实际检出的提交。表中标识覆盖包源码、测试和构建输入，详见[复验记录](records_ZH.md)。
 
-| 基线对象 | 标识 |
+| 修正后的对象 | 标识 |
 |---|---|
 | 包源码树 | `3c613026342ef92643922c7d368d3e7a8ce7e7d0` |
-| 测试树 | `506c18b4ea573dac78ab5e1538e0e6e00658419a` |
-| [构建输入摘要](implementation/upgrade_ZH.md) | `4eb7c03424fd6a56e166ca5f4ac52d5fbf213e035bc64f2b13363d268c7c34a4` |
+| 测试树 | `188dd235ddf69ae45523c808f1fd88f56ada3371` |
+| [构建输入摘要](implementation/upgrade_ZH.md) | `85ab8db467db004cd891d459db84e76c558a261b419ed2728409ca4dc44b0707` |
 
 ## 逐项复查
 
@@ -38,7 +38,7 @@ git rev-parse HEAD HEAD:src HEAD:tests
 work="$(mktemp -d)"
 python3 -m venv "$work/verify"
 source "$work/verify/bin/activate"
-python -m pip install 'pip>=23' 'setuptools>=77' wheel build tzdata
+python -m pip install --upgrade 'pip>=23' 'setuptools>=77' wheel build tzdata
 export PIP_NO_INDEX=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 python tools/verify.py
 python -I tools/upgrade_trial.py

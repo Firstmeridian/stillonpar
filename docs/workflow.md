@@ -21,7 +21,7 @@ The verifier checks the documents and fixtures, builds a fresh wheel and tests i
 | R01 · Research | Recheck [cited sources](research/validation.md) and [the four-arm pilot](research/adjudication.md). Keep unexecuted parts of the study explicit. |
 | T07 · Holdout and release | Repeat [upgrades](implementation/upgrade.md) with full local history. Recheck [study results](research/results.md) using retained inputs, noting any previously seen data. |
 
-Keep first failures and retries, record blockers and continue independent work. PR #1 closed the T01–T04 milestone. The current candidate also covers CI, evidence preparation, probes, independent reviews, validation and the methods paper. Keep CI offline after installing tools. Use separate, explicitly authorized trials for services and approved public materials. Freeze rules before selecting holdouts. Deliver through a pull request. Do not release, tag or merge the candidate without separate authorization.
+Keep first failures and retries, record blockers and continue independent work. PR #1 closed the T01–T04 milestone. PR #2 merged CI, evidence preparation, probes, independent reviews, validation and the methods paper into `main`. Keep CI offline after installing tools. Use separate, explicitly authorized trials for services and approved public materials. Freeze rules before selecting holdouts. Branch from the latest `main` and deliver changes through a pull request. Merging, tagging and publishing each require authorization.
 
 ## For a local fix or a future task
 
@@ -39,7 +39,7 @@ Keep first failures and retries, record blockers and continue independent work. 
 - Start with `git status --short --branch`. Preserve existing work. For separate assignments, a short-lived branch per task is useful. Keep each change independently verifiable. Remote actions require the owner's authorization.
 - T02 and T03 share the minimum input contract established in T01. Adapters translate evidence and leave the verdict rules in the core. T04 exercises the full workflow using synthetic examples in the supported source format.
 - In a pull request, explain the motivation, before-and-after results, tested version, evidence locations, gaps, compatibility impact and rollback procedure. For documentation changes, verify links, language parity and commands against the actual checkout.
-- Start CI with offline tests, the installed entry point and synthetic repositories. Check live CLIs and external services locally when authorized. Keep raw sessions and private paths out of public logs.
+- CI checks offline tests, the installed entry point and synthetic repositories. It also verifies the bilingual Skill in the wheel rebuilt from the source distribution. Check live CLIs and external services locally when authorized. Keep raw sessions and private paths out of public logs.
 - Preserve user data when reverting development changes. For storage changes, test reads of old examples, recovery from failures and index rebuilding. An audit must never trigger an automatic rollback of the target project.
 
 ## Status and documentation

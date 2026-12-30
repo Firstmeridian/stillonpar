@@ -13,8 +13,9 @@ from .evaluate import loads
 from . import review_link
 from .panel_accuracy import assess, reference_template
 from .panel_material import (ABSENCES, CURRENT_PROTOCOL, INITIAL, ROLES, SEVERITY, digest, encoded,
-                             fields, material, packet, require, screen_disclosure, screen_process,
-                             slug, text, version_gap)
+                             explanation_gap, fields, material, packet, require,
+                             require_explanation, screen_disclosure, screen_process, slug,
+                             text, version_gap)
 from .panel_results import (amendment_covered, anonymize, check_session, comparisons, decision,
                             findings, session_gaps, slate_template, validate, verify_duplicate)
 from .report import safe
@@ -46,6 +47,7 @@ class _Round:
         self.audit_binding = None
         self.legacy_gaps = {}
         self.slate_gaps = {}
+        self.note_gaps = {}
         self.case = case
         self.public = material(case, protocol=protocol)
         self.version_gap = version_gap(self.public["version"])
@@ -65,7 +67,14 @@ class _Round:
     def found(self):
         return findings(self.nonce, self.replies)
 
-    def candidates(self):
+    @property
+    def evidence_gaps(self):
+        # A missing first reading must not unlock later hints on an old ledger.
+        parts = {"material": self.public, **self.replies, "slate": self.slate}
+        return {key: gap for key, part in parts.items() if (gap := explanation_gap(part))}
+
+    def candidates(self, *, replay=False):
+        require(replay or not self.evidence_gaps, "incomplete evidence, start a new round")
         require(all(self.roles[role]["status"] != "missing" for role in INITIAL),
                 "collect all first reviews or explicitly record unavailable reviews")
         require(self.roles["G3"]["status"] == "complete",
@@ -76,6 +85,7 @@ class _Round:
 
     def preview(self, role, slate=None, *, replay=False):
         require(replay or not self.version_gap, self.version_gap)
+        require(replay or not self.evidence_gaps, "incomplete evidence, start a new round")
         require(role in ROLES and self.roles[role]["status"] == "missing",
                 "unknown role or initial response already retained")
         require(role != "G2" or self.external, "external sharing unavailable or revoked")
@@ -84,9 +94,11 @@ class _Round:
             require(slate is None or self.slate is None or self.slate == slate,
                     "anonymous candidates already frozen")
             slate = self.slate if slate is None else slate
-            candidates = anonymize(self.case, self.material_id, self.candidates(),
+            candidates = anonymize(self.case, self.material_id, self.candidates(replay=replay),
                                    self.replies, slate,
                                    replay_gaps=self.slate_gaps if replay else None)
+            if not replay:
+                require_explanation(candidates)
         else:
             require(slate is None, "only the G3 follow-up receives anonymous candidates")
         if not replay or self.protocol >= 2:
@@ -100,6 +112,8 @@ class _Round:
 
     def check_reply(self, role, data, *, replay=False):
         unchecked = validate(data, self.issued(role, replay=replay), self.replies, replay=replay)
+        if not replay:
+            require_explanation(data)
         if role != "G1A":
             screen_process(self.case, data)
         return unchecked
@@ -171,13 +185,19 @@ class _Round:
             levels = [found[key]["severity"], *(s for _, s, _ in prior if s)]
             found[key]["severity"] = max(levels, key=SEVERITY.index)
         decision(d, found)
+        if not replay:
+            require(not self.evidence_gaps, "incomplete evidence, start a new round")
+        if missing := explanation_gap(d):
+            require(replay, missing)
+            self.note_gaps[d["id"]] = missing
         severity = d["severity"]
         if d["outcome"] == "duplicate":
             linked = d["duplicate_of"]
             outcomes = dispositions[linked]
             target = next(iter(outcomes)) if len(outcomes) == 1 else None
             verify_duplicate(d, target, found[d["id"]])
-            require(replay or (linked not in self.legacy_gaps and linked not in self.slate_gaps),
+            require(replay or (linked not in self.legacy_gaps and linked not in self.slate_gaps
+                               and linked not in self.note_gaps),
                     "duplicate target has unresolved evidence")
             severity = target[1]
         # A duplicate inherits a confirmed severity even though its own
@@ -216,12 +236,16 @@ class _Round:
         # of requests, answers and linked decisions validates on replay.
         gaps = self.legacy_gaps.copy()
         gaps.update(session_gaps(self.replies))
-        for ident, warning in self.slate_gaps.items():
-            gaps[ident] = f"{gaps[ident]}. {warning}" if ident in gaps else warning
+        evidence_gaps = self.evidence_gaps
+        # A late note cannot change the first score. A deficient note still
+        # leaves its subject (and dependent duplicate findings) open.
+        for group in (self.note_gaps, self.slate_gaps):
+            for ident, warning in group.items():
+                gaps[ident] = f"{gaps[ident]}. {warning}" if ident in gaps else warning
         dissent = [k for k, values in dispositions.items() if len(values) > 1]
         # Duplicate targets must be direct confirmations. A historical gap in
         # the target leaves existing links open without rewriting the decision.
-        unresolved = [k for k, values in dispositions.items() if self.version_gap or
+        unresolved = [k for k, values in dispositions.items() if self.version_gap or evidence_gaps or
                       k in gaps or len(values) != 1 or
                       any(v[0] in ("conflict", "request") or v[2] in dissent or v[2] in gaps
                           for v in values)]
@@ -234,11 +258,12 @@ class _Round:
             "format": "review-report-1", "material": self.material_id,
             **({"audit_binding": self.audit_binding} if self.audit_binding else {}),
             "protocol": self.protocol, "legacy_gaps": gaps,
+            **({"evidence_gaps": evidence_gaps} if evidence_gaps else {}),
             "delivery": self.public["delivery"], "version": self.public["version"],
             "version_gap": self.version_gap,
             "requirements": self.public["requirements"], "rules": self.public["rules"],
             "limitations": self.public["limitations"],
-            "allow_external": self.external and not self.version_gap,
+            "allow_external": self.external and not self.version_gap and not evidence_gaps,
             "roles": self.roles, "exports": self.exports, "events": self.events,
             "inventory": inventory,
             "anonymous_candidates": self.anonymous, "comparisons": list(comparisons(self.replies)),
@@ -247,7 +272,7 @@ class _Round:
             "unresolved": unresolved, "automatic_downgrades": False,
             "isolation": "Packet boundaries checked locally. Reviewer isolation is self-reported.",
             "reliability": assess(reference, self.public, found, self.replies)
-                           if reference is not None and not self.version_gap else None,
+                           if reference is not None and not self.version_gap and not evidence_gaps else None,
         }
 
 
@@ -415,6 +440,10 @@ def _render(data):
     lines.append("No automatic suppression or downgrades.")
     if data.get("version_gap"):
         lines.append("Reliability unavailable without an exact delivery version.")
+    elif data.get("evidence_gaps"):
+        for field, gap in data["evidence_gaps"].items():
+            lines.append(f"Incomplete evidence  {field}  {gap}")
+        lines.append("Reliability unavailable. Start a new review round.")
     elif data["reliability"] is None:
         lines.append("Reliability unknown without an independent reference.")
     else:

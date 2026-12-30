@@ -1,5 +1,6 @@
 """Independent controls for staged review, frozen evidence and duplicate judgments."""
 import json
+from copy import deepcopy
 from pathlib import Path
 import tempfile
 import unittest
@@ -482,6 +483,152 @@ class PanelCounterexamples(unittest.TestCase):
                 self.assertEqual(counts["serious_dismissals"],
                                  int(target == "false_alarm" and source == "count"))
 
+    def test_new_material_requires_an_effective_rule_but_keeps_literal_source(self):
+        for key in ("requirements", "rules", "clauses", "checks"):
+            source = case()
+            if key == "clauses":
+                source["clauses"][0]["text"] = "TBD"
+            elif key == "checks":
+                source["checks"] = ["unknown"]
+            else:
+                source[key] = "NIL"
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "placeholder"):
+                panel.material(source)
+        source = case()
+        source["files"][0]["delivered"] = "null"
+        source["checks"] = []
+        self.assertEqual(panel.material(source)["files"][0]["delivered"], "null")
+
+    def test_incomplete_first_reading_cannot_unlock_candidates(self):
+        for role in ("G1A", "G1B", "G2", "G3"):
+            result = answer(self.export(role), [finding()] if role == "G1B" else [])
+            fields = [("summary",)]
+            if role == "G3":
+                fields += [("understanding", 1, k) for k in ("interpretation", "observed")]
+            if role == "G1A":
+                fields.append(("process_checks", 0, "reason"))
+            if role == "G1B":
+                fields += [("findings", 0, k) for k in ("evidence", "claim", "reproduce")]
+            for path in fields:
+                for gap in ("N/A", "未采集", "\u2800", "not_collected"):
+                    with self.subTest(role=role, field=path, gap=gap):
+                        bad = deepcopy(result)
+                        row = bad
+                        for part in path[:-1]:
+                            row = row[part]
+                        row[path[-1]] = gap
+                        with self.assertRaises(ValueError):
+                            self.record("import", bad)
+                        self.assertEqual(self.report()["roles"][role]["status"], "missing")
+            result["summary"] = "数组\n  one item\t[1]"
+            result["reviewer"].update(model="unknown", tools="none")
+            self.record("import", result)
+        with panel._session(self.store) as (state, _):
+            self.assertEqual(len(state.candidates()), 1)
+
+    def test_missing_slate_evidence_and_placeholders_in_decisions(self):
+        slate = self.uuid_slate()
+        row, = slate["candidates"]
+        for key in ("claim", "evidence", "reproduce", "counterevidence"):
+            bad = dict(row, **{key: ["N/A"] if key == "counterevidence" else "N/A"})
+            with self.subTest(key=key), panel._session(self.store) as (state, _):
+                with self.assertRaises(ValueError):
+                    state.preview("G3-check", dict(slate, candidates=[bad]))
+        reply = answer(self.export("G3-check", slate))
+        d, = reply["decisions"]
+        d.update(outcome="dismiss", reason="Earlier rule", evidence="Array output",
+                 counterevidence=["Initial draft said one copy"])
+        for key in ("reason", "evidence", "counterevidence"):
+            for gap in ("Ｎ．Ａ．", "未报告", "\u2800", "not\ncollected"):
+                with self.subTest(key=key, gap=gap):
+                    bad = dict(d, **{key: [gap] if key == "counterevidence" else gap})
+                    with self.assertRaises(ValueError):
+                        self.record("import", dict(reply, decisions=[bad]))
+        d.update(outcome="request", reason="Need the effective draft", evidence="", counterevidence=[])
+        self.record("import", reply)
+        self.assertEqual(self.report()["unresolved"], [d["id"]])
+
+    def test_placeholder_cannot_amend_or_add_a_note(self):
+        self.prepare(finding())
+        self.record("import", self.reply)
+        amendment = self.amend(self.first, "dismiss", counterevidence=["not_collected"])
+        note = dict(format="review-note-1", author="local", material=amendment["material"],
+                    decision=amendment["decision"])
+        for record in (amendment, note):
+            with self.subTest(fmt=record["format"]), self.assertRaises(ValueError):
+                self.record("append", record)
+        self.assertFalse(self.report()["notes"])
+
+    def test_legacy_amendment_gap_is_separate_from_first_result(self):
+        ledger = self.legacy_round(protocol=5)
+        self.prepare(finding())
+        self.record("import", self.reply)
+        old = self.report()["roles"]["G3-check"]
+        amendment = self.amend(self.first, "confirm", severity="critical", reason="N/A")
+        self.legacy_record(ledger, "append", amendment)
+        before = ledger.read_bytes()
+        report = self.report()
+        self.assertEqual(report["roles"]["G3-check"], old)
+        self.assertEqual(set(report["unresolved"]), {self.first, self.second})
+        self.assertIn("placeholder", report["legacy_gaps"][self.first])
+        linked = self.amend(self.second, "duplicate", duplicate_of=self.first, reason="Same issue")
+        with self.assertRaisesRegex(ValueError, "unresolved evidence"):
+            self.record("append", linked)
+        self.assertEqual(ledger.read_bytes(), before)
+
+    def test_legacy_missing_g3_reading_never_unlocks_a_new_slate(self):
+        ledger = self.legacy_round(protocol=5)
+        for role in ("G1A", "G1B", "G2"):
+            self.record("import", answer(self.export(role), [finding()] if role == "G1B" else []))
+        old = answer(self.export("G3"))
+        old["understanding"][0]["interpretation"] = "N/A"
+        self.legacy_record(ledger, "import", old)
+        before = ledger.read_bytes()
+        with panel._session(self.store) as (state, _), self.assertRaisesRegex(ValueError, "evidence"):
+            state.candidates()
+        self.assertIn("G3", self.report()["evidence_gaps"])
+        self.assertFalse(self.report()["allow_external"])
+        self.assertEqual(ledger.read_bytes(), before)
+
+    def test_placeholder_reference_cannot_score_supported_or_clean_sites(self):
+        self.prepare(finding())
+        self.record("import", self.reply)
+        with panel._session(self.store) as (state, _):
+            ref = panel.reference_template(state.material_id, state.found)
+        loc = dict(file="lib/x.py", evidence="One value\n[1]")
+        ref.update(version="v1", source="Inspection", independent=True,
+                   issues=[dict(id="count", clause="A", severity="high", **loc)],
+                   clean=[dict(clause="B", file=loc["file"], evidence="Valid JSON")])
+        for label in ref["labels"]:
+            label.update(basis="Count in the literal", match="count")
+        for version in (1, 2):
+            if version == 2:
+                ref.update(format="review-reference-2", issues=[
+                    dict(id="count", clause="A", severity="high", locations=[loc])])
+            self.assertEqual(self.report(ref)["reliability"]["initial"]["G1B"]["hits"], 1)
+            for section, key in [(ref, "source"), (ref, "version"), (ref["labels"][0], "basis"),
+                                 (ref["clean"][0], "evidence"),
+                                 (ref["issues"][0] if version == 1 else loc, "evidence")]:
+                original, section[key] = section[key], "not_collected"
+                with self.subTest(version=version, key=key), self.assertRaises(ValueError):
+                    self.report(ref)
+                section[key] = original
+
+    def test_previously_missing_evidence_is_retained_and_reopens_dependent_findings(self):
+        ledger = self.legacy_round(protocol=5)
+        self.prepare(finding())
+        target, = [d for d in self.reply["decisions"] if d["id"] == self.first]
+        target["evidence"] = "N/A"
+        self.legacy_record(ledger, "import", self.reply)
+        original = ledger.read_bytes()
+        report = self.report()
+        self.assertEqual(report["roles"]["G3-check"]["result"], self.reply)
+        self.assertEqual(set(report["unresolved"]), {self.first, self.second})
+        self.assertIn("G3-check", report["evidence_gaps"])
+        self.assertIn("placeholder", panel._render(report))
+        self.assertIsNone(self.report({"format": "invalid"})["reliability"])
+        self.assertEqual(ledger.read_bytes(), original)
+
     def test_every_new_packet_explains_the_inspection_inventory(self):
         for role in ("G1A", "G1B", "G2", "G3", "G3-check"):
             with self.subTest(role=role):
@@ -489,6 +636,10 @@ class PanelCounterexamples(unittest.TestCase):
                 current = panel.packet(case(), "fixture", role, *args)
                 old = panel.packet(case(), "fixture", role, *args, protocol=3)
                 prior = panel.packet(case(), "fixture", role, *args, protocol=4)
+                latest = panel.packet(case(), "fixture", role, *args, protocol=5)
+                self.assertNotEqual(latest["id"], current["id"])
+                self.assertIn("N/A", current["instructions"])
+                self.assertNotIn("N/A", latest["instructions"])
                 self.assertEqual(current["material"], prior["material"])
                 self.assertNotEqual(prior["id"], current["id"])
                 self.assertIn("ASCII", current["instructions"])
@@ -502,4 +653,4 @@ class PanelCounterexamples(unittest.TestCase):
                 if role == "G3-check":
                     self.assertIn("null", current["instructions"])
                     self.assertIn("same clause", current["instructions"])
-        self.assertEqual(self.report()["protocol"], 5)
+        self.assertEqual(self.report()["protocol"], 6)

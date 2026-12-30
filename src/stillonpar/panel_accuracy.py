@@ -1,6 +1,8 @@
 """Score fixed first reviews and adjudication against a separate local reference."""
 
-from .panel_material import INITIAL, SEVERITY, digest, fields, items, require, slug, text
+from .labels import unreported
+from .panel_material import (INITIAL, SEVERITY, digest, fields, items, require,
+                             require_explanation, slug, text)
 
 
 def reference_template(material_id, found):
@@ -44,6 +46,9 @@ def _reference(oracle, material, found):
             "wrong reference material or format")
     require(oracle["independent"] is True, "reference independence must be explicitly attested")
     text(oracle["version"], "reference version")
+    require(not unreported(oracle["version"]) and
+            oracle["version"].strip().casefold() not in ("head", "latest"),
+            "supply a fixed reference version")
     text(oracle["source"], "reference source")
     clauses = [c["id"] for c in material["clauses"]]
     names = [f["name"] for f in material["files"]]
@@ -78,6 +83,7 @@ def _reference(oracle, material, found):
                 "resolve labels in known clean controls")
         matches[ident] = match
     require(matches.keys() == found.keys(), "reference needs one label per finding")
+    require_explanation(oracle)
     return issues, clean, matches
 
 

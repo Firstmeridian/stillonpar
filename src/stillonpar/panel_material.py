@@ -5,8 +5,9 @@ import json
 from pathlib import PurePosixPath
 import re
 
+from .labels import unreported
 
-CURRENT_PROTOCOL = 5
+CURRENT_PROTOCOL = 6
 INITIAL = ("G1A", "G1B", "G2", "G3")
 ROLES = (*INITIAL, "G3-check")
 ABSENCES = ("absent", "declined", "timeout", "error", "unparseable")
@@ -67,6 +68,33 @@ def text(value, name, *, public=False, allow_empty=False):
     if public:
         require(not _PRIVATE.search(value), f"inspect {name} for private data before sharing")
     return value
+
+
+# Inspect only these fields of structurally validated records. Literal source
+# files, reviewer metadata, aliases and optional limitations have other rules.
+_EXPLANATIONS = {
+    "requirements", "rules", "text", "checks", "summary", "interpretation", "observed",
+    "reason", "claim", "evidence", "reproduce", "counterevidence", "source", "basis",
+}
+
+
+def explanation_gap(record, field=None):
+    """Find a supplied placeholder, allowing whitespace in multiline explanations."""
+    if isinstance(record, (dict, list)):
+        entries = record.items() if isinstance(record, dict) else ((field, v) for v in record)
+        for key, part in entries:
+            if gap := explanation_gap(part, key):
+                return gap
+    elif field in _EXPLANATIONS and isinstance(record, str) and record:
+        lines = [line for line in record.splitlines() if line.strip()]
+        if unreported(" ".join(record.split())) or all(unreported(line.expandtabs()) for line in lines):
+            return f"{field} contains a placeholder. Describe the observation or missing evidence."
+    return None
+
+
+def require_explanation(record):
+    if gap := explanation_gap(record):
+        raise ValueError(gap)
 
 
 def slug(value, name):
@@ -162,6 +190,8 @@ def material(case, *, protocol=CURRENT_PROTOCOL):
         text(event["text"], "internal excerpt")
     unique([e["id"] for e in case["process"]], "internal event")
     result.update(clauses=clauses, files=files)
+    if protocol >= 6:
+        require_explanation(result)
     screen_process(case, result)
     return result
 
@@ -242,6 +272,14 @@ def packet(case, nonce, role, candidates=None, *, protocol=CURRENT_PROTOCOL):
             payload["instructions"] += (
                 " If shared context exposed other reviews or process history outside this "
                 "packet, stop and report the loss of independence to the coordinator.")
+    if protocol >= 6:
+        payload["instructions"] += (
+            " Explain each observation and decision in your own words. N/A, TBD and other "
+            "placeholders cannot count as explanations or counterevidence. Describe any gaps.")
+        if role == "G3-check":
+            payload["instructions"] += (
+                " Use request or conflict for unresolved claims. Evidence can be an empty "
+                "string in those cases. Use [] when no counterevidence is available.")
     response = {
         "format": "review-result-1", "role": role, "status": "complete",
         "reviewer": {"session": "", "provider": "", "model": "", "tools": "",

@@ -105,7 +105,7 @@ S00 集成 `python3 tools/verify.py` · 72 项通过、16 对文档、四个隔�
 
 ### S01 · 候选版分支 · 2026-12-29 UTC
 
-干净克隆 `de0cf44` 通过 72 项测试。[PR #1](https://github.com/Firstmeridian/stillonpar/pull/1) 合并为 `3e752a6`，树完全一致。[PR #2](https://github.com/Firstmeridian/stillonpar/pull/2) 跟踪 `dev/first-rc`。不发布、不自动合并。
+干净克隆 `de0cf44` 通过 72 项测试。[PR #1](https://github.com/Firstmeridian/stillonpar/pull/1) 合并为 `3e752a6`，树完全一致。[PR #2](https://github.com/Firstmeridian/stillonpar/pull/2) 当时跟踪 `dev/first-rc`。S01 阶段未发布、未自动合并。
 
 本地源码安装首试因目标环境缺少 setuptools 失败。改在构建环境从 sdist 生成 wheel，装入空环境。[Actions 运行 52620702339](https://github.com/Firstmeridian/stillonpar/actions/runs/52620702339) 对 `26810c1` 的五个 Linux 任务全部通过，覆盖 Python 3.11 至 3.15。准备阶段下载工具，离线检查设置 `PIP_NO_INDEX=1`，使用合成输入。未声称整机断网。
 
@@ -214,4 +214,13 @@ S00 集成 `python3 tools/verify.py` · 72 项通过、16 对文档、四个隔�
 - 在临时示例目录执行两种语言的使用指南都曾返回退出码 2。`1ddcdd3` 保留仓库路径。修正后分别重跑双输入示例，各得到一项 FIX、一项 RECOVER、两项 NOT_REPRODUCED 和一项 PASS。README 说明完整仓库与构建输入的差别及何时添加回归检查。
 - 方法审查另行核算 21 项执行者及评判者对照、全部九种任务与职责组合、异议依赖、试点回执和公开报告。原始误报仍可复现。三名审查者均支持在有人监督的 Linux 环境离线试用。外审是否值得成本、在线模型完成情况及能否节省真人时间仍待验证。
 
-[1ddcdd3](https://github.com/Firstmeridian/stillonpar/commit/1ddcdd372c30c9d30b70c2bcaa740fd8edae4e75) 的干净归档在 Python 3.12.14 上运行 `python tools/verify.py`，通过 444 项测试、34 对文档、四个隔离审计、关联审查与留存实验回放。`python -I tools/upgrade_trial.py` 复跑三条升级和重装路径。[运行 52784484689](https://github.com/Firstmeridian/stillonpar/actions/runs/52784484689) 的五个作业及各步骤均通过。[交接](handoff_ZH.md)提供源码树和测试树标识。对后续改动以 PR 分支头的检查和重新安装为准。未授权正式发布或自动合并 PR #2。
+[1ddcdd3](https://github.com/Firstmeridian/stillonpar/commit/1ddcdd372c30c9d30b70c2bcaa740fd8edae4e75) 的干净归档在 Python 3.12.14 上运行 `python tools/verify.py`，通过 444 项测试、34 对文档、四个隔离审计、关联审查与留存实验回放。`python -I tools/upgrade_trial.py` 复跑三条升级和重装路径。[运行 52784484689](https://github.com/Firstmeridian/stillonpar/actions/runs/52784484689) 的五个作业及各步骤均通过。[交接](handoff_ZH.md)提供源码树和测试树标识。对后续改动以 PR 分支头的检查和重新安装为准。当时尚未授权正式发布或自动合并 PR #2。
+
+### PR #2 合并与 RC2 维护 · 2026-12-30 UTC
+
+取得授权并完成独立审查后，[PR #2](https://github.com/Firstmeridian/stillonpar/pull/2) 合入 `main`，合并提交为 [`c45f737`](https://github.com/Firstmeridian/stillonpar/commit/c45f7376c60c4623bb2fe381b0f19bb21753e17a)，文件树与 `fa12ef3` 一致。[PR](https://github.com/Firstmeridian/stillonpar/actions/runs/52784973867) 与 [main](https://github.com/Firstmeridian/stillonpar/actions/runs/52791507274) 各有五个作业通过。干净安装通过 444 项测试、34 对文档、四个隔离审计与两组回放。以上结果对应合并提交。
+
+- 用 `chmod -R a-w` 将一次性 Git 归档设为只读后，以普通用户运行 `python -I -B tools/verify.py`，临时副本出现 32 项权限错误。复制时继承了原目录和文件的权限。新增历史对照最初因缺少所有者写权限而失败。`1405cec` 将单层分页数据复制为新文件。历史、时间线和来源准备的 35 项测试在可写和只读源码树上均通过。
+- 使用 setuptools 84.2.1 直接构建及从源码包重建时都出现 `stillonpar.skill` 警告。仅在源码清单列出的合成文件进入了单独构建的对照 wheel，新验证器将其拒绝。`f21d408` 将 Skill 数据限于两份显式声明的文件。两条构建路径均消除该警告，在固定构建时间下均与原干净 wheel 逐字节一致。源码包安装后通过九项集成测试，覆盖预览、文件内容、重复安装和本地修改保护。
+- `f21d408` 在 Python 3.11.18、pip 23.0.1 和 setuptools 77.0.3 上完成只读复验，445 项测试、34 对文档、两组回放及四个隔离案例均通过。pip 23.0.1 自身在 Python 3.12.14 上因缺少 `pkgutil.ImpImporter` 而失败。3.12 使用 pip 25.0.1 复验通过。`python -I tools/upgrade_trial.py` 的九次安装通过。使用 pip 26.3.1 运行 `tools/interchange_trial.py`，Python 3.11 至 3.15 共 25 组读写均通过。详见[构建输入](implementation/upgrade_ZH.md)。
+- `test_guides.py` 首次出现 23 项失败，涉及六条固定旧分支的克隆命令、16 个 Page 链接及 WSL 指南缺少版本号。更新[安装说明](../README_ZH.md)、[Page 稿](page_ZH.md)和 [WSL 指南](implementation/wsl_ZH.md)后三项测试均通过。后续提交按[交接](handoff_ZH.md)重跑完整检查。原生 WSL 和在线服务仍待验证，未发布。

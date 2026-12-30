@@ -1,20 +1,20 @@
-# StillOnPar 0.1.0rc2 · Candidate review
+# StillOnPar 0.1.0rc2 · Candidate handoff
 
 [简体中文](handoff_ZH.md) · [Run it](../README.md) · [Full record](records.md) · [Page update](page.md) · [PR #2](https://github.com/Firstmeridian/stillonpar/pull/2)
 
-**Decision · 2026-12-30 UTC**  Use this Linux candidate for supervised offline audits and repeatable exercises. Review the pull request before merging. Keep live model adapters experimental. A stable release, provider comparison and automatic reassignment of past work are premature.
+**Status · 2026-12-30 UTC**  The candidate is on `main` for supervised Linux offline audits and repeatable exercises. Live model adapters remain experimental. A stable release, provider comparison and automatic reassignment of past work are premature.
 
 ## Identify the build
 
-The starting point was `f75057c615e389b98d41b676ebb3e8369d0db0e3`. [PR #1](https://github.com/Firstmeridian/stillonpar/pull/1) merged the independently corrected audit as `3e752a65166f063f19af6700e851567c63cf0c48`. The candidate is on `dev/first-rc`. Use PR #2's **head SHA** to identify the checkout including these notes. Record new results against that exact SHA. Do not assume that a green check on an earlier revision covers later changes.
+The starting point was `f75057c615e389b98d41b676ebb3e8369d0db0e3`. [PR #1](https://github.com/Firstmeridian/stillonpar/pull/1) merged the corrected audit. [PR #2](https://github.com/Firstmeridian/stillonpar/pull/2) merged the candidate as [`c45f737`](https://github.com/Firstmeridian/stillonpar/commit/c45f7376c60c4623bb2fe381b0f19bb21753e17a). All five Linux jobs passed on both the [PR head](https://github.com/Firstmeridian/stillonpar/actions/runs/52784973867) and [merge commit](https://github.com/Firstmeridian/stillonpar/actions/runs/52791507274). A fresh checkout of that merge passed 444 tests, 34 document pair checks, four isolated audits and both replays.
 
-After independent review, [1ddcdd3](https://github.com/Firstmeridian/stillonpar/commit/1ddcdd372c30c9d30b70c2bcaa740fd8edae4e75) passed 444 tests, 34 documentation pairs, four isolated audits, the linked review and the retained studies. [All five Linux jobs](https://github.com/Firstmeridian/stillonpar/actions/runs/52784484689) passed. See the [verification history](records.md) for the earlier benchmark and the corrections. Compare package and test tree IDs before reusing this evidence.
+The read-only fixture and Skill packaging fixes keep version `0.1.0rc2`. The table identifies the corrected package source, tests and build inputs. Record `git rev-parse HEAD` and bind new results to the actual checkout. See the [verification history](records.md).
 
-| Object at that revision | ID |
+| Object after the fixes | ID |
 |---|---|
 | Package source tree | `3c613026342ef92643922c7d368d3e7a8ce7e7d0` |
-| Test tree | `506c18b4ea573dac78ab5e1538e0e6e00658419a` |
-| [Build input digest](implementation/upgrade.md) | `4eb7c03424fd6a56e166ca5f4ac52d5fbf213e035bc64f2b13363d268c7c34a4` |
+| Test tree | `da82a7938890ef1313b314a19ce59700543f681b` |
+| [Build input digest](implementation/upgrade.md) | `85ab8db467db004cd891d459db84e76c558a261b419ed2728409ca4dc44b0707` |
 
 ## Review by task
 
@@ -38,7 +38,7 @@ git rev-parse HEAD HEAD:src HEAD:tests
 work="$(mktemp -d)"
 python3 -m venv "$work/verify"
 source "$work/verify/bin/activate"
-python -m pip install 'pip>=23' 'setuptools>=77' wheel build tzdata
+python -m pip install --upgrade 'pip>=23' 'setuptools>=77' wheel build tzdata
 export PIP_NO_INDEX=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 python tools/verify.py
 python -I tools/upgrade_trial.py

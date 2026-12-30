@@ -2,13 +2,13 @@
 
 [简体中文](plan_ZH.md) · [WSL setup](wsl.md) · [Local goal](goal.md) · [T01 brief](first-task.md)
 
-**2026-12-30 · First release candidate 0.1.0rc2 · Unreleased**
+**2026-12-30 · Linux candidate 0.1.0rc2 · Merged into `main` and unreleased**
 
 **Did Your Agent Regress?**
 
 StillOnPar is a tool for continuous evaluation and retrospective auditing of AI coding agents. It helps developers detect regressions, audit past deliveries and assess reviewer reliability. It is independently designed, with Codex as the first target. The name and positioning were agreed on December 30, 2026. The original task estimates below are planning assumptions. We did not measure actual person-days.
 
-**Current scope** · S00 completed with the merge of PR #1. PR #2 covers CI, evidence collection, T05–T07 and the R01 paper. Offline engineering checks and limited pilots support evaluation of the candidate. Live inference, real WSL and the prospective studies remain open. Use [the handoff](../handoff.md) and [the log](../records.md) for the verified scope and [the workflow](../workflow.md) for acceptance.
+**Current scope** · PR #1 completed S00. PR #2 merged CI, evidence collection, T05–T07 and the R01 paper into `main`. Follow-up maintenance covers verification from read-only archives and bilingual Skill packaging. Offline engineering checks and limited pilots support evaluation of the candidate. Live inference, real WSL and the prospective studies remain open. Use [the handoff](../handoff.md) and [the log](../records.md) for the verified scope and [the workflow](../workflow.md) for acceptance.
 
 ## 1. What decision should the first release support?
 

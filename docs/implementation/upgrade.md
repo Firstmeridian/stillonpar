@@ -2,7 +2,7 @@
 
 [简体中文](upgrade_ZH.md) · [Installation](../../README.md) · [Audit](../usage.md) · [Skill](../integrations.md) · [Log](../records.md)
 
-Use a trusted Linux checkout with all three commits below available locally. Run from its root with Python 3.11+, venv, pip 23+, setuptools 77+, wheel, system Git and IANA time zone data already available. The [trial](../../tools/upgrade_trial.py) builds and runs code from the three pinned archives and the current working tree. It accepts no revision arguments. A missing commit or mismatched archive stops the trial before any build. It never fetches history or substitutes `HEAD`.
+Use a trusted Linux checkout with all three commits below available locally. Run from its root with Python 3.11+, venv, a compatible pip 23+, setuptools 77+, wheel, system Git and IANA time zone data already available. The [trial](../../tools/upgrade_trial.py) builds and runs code from the three pinned archives and the current working tree. It accepts no revision arguments. A missing commit or mismatched archive stops the trial before any build. It never fetches history or substitutes `HEAD`.
 
 ```sh
 python3 -I -m unittest discover -s tests -p test_upgrade_trial.py -v
@@ -16,6 +16,8 @@ Save the candidate wheel name and input digest printed by the trial. The digest 
 ## Upgrade to 0.1.0rc2 · 2026-12-29 and 30 UTC
 
 An earlier repeat with protocol 4 used build input digest `6cd2f0debe0fbc10e5e50c3254a8189550b88a1e3493f91b3245255f9d839d84`. The repeat at `0aad639` used `0b80a9e7d9816a706b70800c6deda650027cab912b5f4f914f15f1fc2edbc02f`. At `e12de67` the input digest was `a918f154e3f218a224b2b830005a4ef240f8f150651a1f2b6f684033140a12e7`. At `555036f` the digest was `11474658cc8e123f997e6ee4cfd1e3b34fc6e8b5a9b15b3d1de82ff6398cbdd6`. The independent timing and adapter corrections at `1ddcdd3` gave `4eb7c03424fd6a56e166ca5f4ac52d5fbf213e035bc64f2b13363d268c7c34a4` on all three upgrade paths. These identify the source inputs. Archive metadata can vary between builds.
+
+The PR #2 merge `c45f737` used the same input digest as `1ddcdd3`. Commit `f21d408` limits wheel data to the explicitly declared Skill documents. The change to `pyproject.toml` gives build input digest `85ab8db467db004cd891d459db84e76c558a261b419ed2728409ca4dc44b0707`. With the same tools and build timestamp the wheels before and after the fix were byte-identical.
 
 Each starting point gets its own build directory and empty virtual environment. The trial installs the historical wheel, upgrades in place with `--upgrade`, then uses `--force-reinstall` on that same candidate wheel. All nine installations passed version checks and `pip check`.
 

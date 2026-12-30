@@ -43,6 +43,6 @@ Given one file of observations with explicit requirement changes and version ref
 - The proposed exit convention uses success for a completed audit. Failing CI on findings would require a separate explicit option. Distinguish CLI parsing errors from internal failures with different nonzero statuses.
 - Keep personal session discovery, external reviews, automated fixes, model calls and pushes outside T01.
 
-## Continue in the same goal
+## Original task sequence
 
-Use the [local goal](goal.md) for the full instructions. When the installed CLI and all variants pass, record the evidence and start the [T02 history import checks](plan.md#t02) without waiting for approval. If a check fails, diagnose it and rerun it before advancing. Record any unresolved blocker and the exact next check. The local goal ends after T04 and its final regression checks. T05–T07 remain future work.
+The original task proceeded to the [T02 history import checks](plan.md#t02) after the installed CLI and all variants passed. It ended with T04 regression checks. PR #2 has since merged T05–T07 into `main`. For current verification use the [independent goal](goal.md) and [candidate handoff](../handoff.md). Record failures, retries and open questions.

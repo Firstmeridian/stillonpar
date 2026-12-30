@@ -164,10 +164,18 @@ def _ordinary_index(repo):
 def _entry(repo, name, base=None):
     if not base:
         _ordinary_index(repo)
-    args = ("ls-tree", "-z", base) if base else ("ls-files", "--stage", "-z")
+    args = ("ls-tree", "-z", base) if base else ("ls-files", "--stage", "-v", "-z")
     row = _git(repo, *args, "--", name)
     if not row:
         return None
+    if not base:
+        # The snapshot stores bytes and mode only. A sparse omission or a
+        # suppressed change must not look like an ordinary unstaged change.
+        tag, _, row = row.partition(b" ")
+        if tag.upper() == b"S":
+            raise ValueError("manual snapshots do not support skip-worktree entries")
+        if tag.islower():
+            raise ValueError("manual snapshots do not support assume-unchanged entries")
     fields, _, filename = row.partition(b"\t")
     mode, middle, last = fields.decode("ascii").split()
     if mode not in _MODES or filename != os.fsencode(name) + b"\0":

@@ -85,3 +85,7 @@ S00 初审和 2026-12-29 UTC 的独立复查对原来十个链接得出了相同
 ### R01 v1.1 补记
 
 再查原始仓库和出版方元数据，仍未解决上述四项缺口。另增两项同时具备作者文档与出版方摘要的引用。[Handoff Debt，15](https://github.com/acl-org/acl-anthology/blob/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2026.emnlp.xml#L11609-L11617) 研究接手者看到的上下文和恢复成本，作者指出发布数据与复跑结果存在差异。[CodeThread，16](https://github.com/acl-org/acl-anthology/blob/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2026.emnlp.xml#L40099-L40112) 研究下游任务完成情况。两者均未衡量维护者的合入意愿。未通读原论文全文，未复现实验。本项目的[留出结果](results_ZH.md)和[裁决试点](adjudication_ZH.md)独立列示。
+
+### R01 v1.2 复核 · 2026-12-30 UTC
+
+另一位复核者对照固定版本的项目文档与出版记录检查了全部 16 条引文，包括 ACL 系列十项记录的题名、第一作者和标识符。在该范围内未发现实质不符。上述四份原文仍无法取得。所查版本的 [METR 标注文档](https://github.com/METR/swe-bench-labeling/blob/8108d41c71f57f78f51dec1efff1a71eab92e123/README.md)仅有标题。[14] 所列时间字段对应另一项研究。四项缺口均未找到经核实的第一手替代资料。新增的[操作者核查](query_ZH.md)和[手动转发](../../acceptance/relay/README_ZH.md)记录本项目自己的工程观察。

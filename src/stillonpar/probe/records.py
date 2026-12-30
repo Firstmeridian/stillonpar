@@ -58,6 +58,28 @@ def template(task, role, period, model, environment, seconds, runner, engine, to
                       for p in material["prompts"]]}
 
 
+def _stored_time(value):
+    """Reconstruct old retry order only. Never use this for new evidence or matching."""
+    try:
+        return instant(value)
+    except ValueError:
+        # Python through 3.14 allowed overflowing minutes and seconds in a
+        # UTC offset. 3.15 rejects them. Recreate the original carry without
+        # altering the stored timestamp, the wall time or the receipt.
+        match = isinstance(value, str) and re.fullmatch(
+            r"(.+[Tt ]\d[\d:.,]*)([+-])(\d\d)(:?)(\d\d)(?:\4(\d\d))?([.,]\d+)?",
+            value, re.ASCII)
+        if not match:
+            raise
+        clock, sign, hours, _, minutes, seconds, fraction = match.groups()
+        total = int(hours) * 3600 + int(minutes) * 60 + int(seconds or 0)
+        if total >= 86400 or (int(minutes) < 60 and int(seconds or 0) < 60):
+            raise
+        h, remaining = divmod(total, 3600)
+        m, s = divmod(remaining, 60)
+        return instant(f"{clock}{sign}{h:02}:{m:02}:{s:02}{fraction or ''}")
+
+
 def validate(record, *, replay=False):
     if not isinstance(record, dict) or record.get("format") != FORMAT:
         raise ValueError("expected probe-attempt-1")
@@ -75,7 +97,7 @@ def validate(record, *, replay=False):
                                   and re.fullmatch(prefix + "[0-9a-f]{64}", record[key])):
             raise ValueError("invalid runner binding")
     # Keep old attempts readable even when their offsets cannot support a comparison.
-    parse = instant if replay else strict_instant
+    parse = _stored_time if replay else strict_instant
     parse(record.get("started"))
     seconds = record.get("seconds")
     if type(seconds) is not int or not 1 <= seconds <= 1800:
@@ -225,7 +247,8 @@ class Log:
                 raise ValueError("baseline is frozen, select another period")
             earlier = [r for r in self.runs.values()
                        if all(r[k] == record[k] for k in ("period", "role", "task"))]
-            if earlier and instant(record["started"]) < instant(earlier[-1]["started"]):
+            parse = _stored_time if replay else strict_instant
+            if earlier and parse(record["started"]) < parse(earlier[-1]["started"]):
                 raise ValueError("import attempts in time order")
             self.runs[trial] = dict(record, attempt=len(earlier) + 1,
                                     origin="manual" if kind == "import" else "controlled",

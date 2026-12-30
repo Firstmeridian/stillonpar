@@ -161,6 +161,39 @@ class BaselineWindow(unittest.TestCase):
             self.assertEqual(log.regrade(tasks.CURRENT), 1)
             self.assertEqual(analysis.report(log, "p0", tasks.CURRENT)["first"], {"PASS": 1})
         self.assertEqual(path.read_bytes(), original)
+        with records.ledger(root) as log:
+            retry = dict(run_record("P01", "worker", 12), period="p0")
+            with self.assertRaisesRegex(ValueError, "offset"):
+                log.record(retry)
+            self.assertEqual(log.size, 2)
+
+    def test_preserve_chronology_of_retries_imported_by_older_interpreters(self):
+        for offset, utc in (("+00:60", "11:00:00"), ("-0160", "14:00:00"),
+                            ("+00:00:90", "11:58:30")):
+            for valid in (True, False):
+                with self.subTest(offset=offset, valid=valid):
+                    root = Path(self.enterContext(TemporaryDirectory()))
+                    previous = None
+                    first = "2026-03-09T12:00:00" + offset
+                    next_day = "2026-03-09" if valid else "2026-03-08"
+                    for n, stamp in enumerate((first, next_day + "T" + utc + "Z"), 1):
+                        record = dict(run_record("P01", "worker", n), period="past",
+                                      grader="checks-6", started=stamp)
+                        event = dict(kind="import", trial=record["trial"], record=record,
+                                     at=records.now(), grade=records.assess(record, "checks-6"))
+                        row = dict(previous=previous, event=event,
+                                   digest=records.digest([previous, event]))
+                        (root / f"{n:08d}.json").write_bytes(records.canonical(row))
+                        previous = row["digest"]
+                    if valid:
+                        with records.ledger(root) as log:
+                            self.assertEqual(log.size, 2)
+                            attempts = analysis.report(log, "past", None)["attempts"]
+                            self.assertEqual([a["attempt"] for a in attempts], [1, 2])
+                            self.assertEqual(attempts[0]["started"], first)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "time order"), records.ledger(root):
+                            self.fail("accepted a backdated retry")
 
     def test_baseline_retry_must_finish_strictly_before_current_window(self):
         for elapsed, status in ((499, "RECHECK_DECLINE"), (500, "INSUFFICIENT"),

@@ -236,6 +236,81 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "UNKNOWN"})
         self.assertTrue(case["gaps"])
 
+    def test_repeated_rules_keep_an_earlier_failing_obligation(self):
+        values = {"id": "order", "from": "U2", "field": "values", "check": "sequence_equals",
+                  "value": ["a", "a", "B"]}
+        keep = {"id": "retained", "from": "U1", "field": "keep", "check": "integer_equals",
+                "value": 2}
+        write(self.root / "values.json", [values])
+        write(self.root / "keep.json", [keep])
+        self.prepare("draft", *self.pages, *self.repo, "--all-turns", *self.maps,
+                     "--rules", "values.json", "--rules", "keep.json", "--out", "split.json")
+        self.approve("split")
+        template = self.template()
+        for row in template["records"]:
+            row.update(checker="fixture-1", environment="lab", output_json='{"values":["a","B"],"keep":2}')
+        self.observe(template)
+        case, = self.audit("ready.json")["cases"]
+        self.assertEqual(case["action"], "FIX")
+        self.assertEqual(case["active"], ["order", "retained"])
+
+    def test_repeated_rules_reject_duplicate_ids_and_invalid_earlier_files(self):
+        rule = {"id": "keep", "from": "U1", "field": "keep", "check": "integer_equals", "value": 2}
+        write(self.root / "last.json", [rule])
+        for name, first in (("same", [rule]), ("different", [dict(rule, value=3)]), ("invalid", {})):
+            with self.subTest(name=name):
+                write(self.root / "first.json", first)
+                self.prepare("draft", *self.pages, *self.repo, "--all-turns",
+                             "--rules", "first.json", "--rules", "last.json",
+                             "--out", name + ".json", error=True)
+                self.assertFalse((self.root / (name + ".json")).exists())
+
+    def test_repeated_observations_match_one_complete_template(self):
+        self.draft()
+        self.approve("original")
+        template = self.template()
+        blank_d, blank_n = template["records"]
+        d = dict(blank_d, checker="fixture-1", environment="lab",
+                 output_json='{"values":["a","B"],"keep":2}')
+        n = dict(blank_n, checker="fixture-2", environment="lab",
+                 output={"values": ["a", "a", "B"], "keep": 2})
+        del n["output_json"]
+        self.observe(dict(template, records=[d, n]))
+        for name, first, second in (("split", [d], [n]),
+                                    ("copies", [blank_d, n], [d, blank_n])):
+            with self.subTest(name=name):
+                write(self.root / "first.json", dict(template, records=first))
+                write(self.root / "second.json", dict(template, records=second))
+                result = self.prepare("observe", *self.repo, "--input", "approved.json",
+                                      "--observations", "first.json", "--observations", "second.json",
+                                      "--out", name + ".json")
+                self.assertEqual(result["imported"], 2)
+                self.assertEqual(read(self.root / (name + ".json")), read(self.root / "ready.json"))
+                self.assertEqual(self.audit(name + ".json")["counts"], {"NOT_REPRODUCED": 1})
+
+    def test_repeated_observations_reject_the_whole_import_on_bad_evidence(self):
+        self.draft()
+        self.approve("original")
+        approved = (self.root / "approved.json").read_bytes()
+        template = self.template()
+        blank, other = template["records"]
+        d = dict(blank, checker="fixture-1", environment="lab", output_json="{}")
+        valid = dict(template, records=[d])
+        stale = dict(template, records=[dict(other, binding="stale")])
+        for name, first, second in (
+                ("duplicate", valid, valid),
+                ("conflict", dict(template, records=[dict(d, output_json='{"keep":2}')]), valid),
+                ("stale", stale, valid), ("late-stale", valid, stale),
+                ("invalid", {}, valid), ("blank-duplicate", dict(template, records=[blank, blank]), valid)):
+            with self.subTest(name=name):
+                write(self.root / "first.json", first)
+                write(self.root / "second.json", second)
+                self.prepare("observe", *self.repo, "--input", "approved.json",
+                             "--observations", "first.json", "--observations", "second.json",
+                             "--out", name + ".json", error=True)
+                self.assertFalse((self.root / (name + ".json")).exists())
+                self.assertEqual((self.root / "approved.json").read_bytes(), approved)
+
     def test_literal_suggestions_are_conservative_and_require_review(self):
         self.change_instruction(2, "skip=1.5 invalid=00 x=-3 exponent=1e7 keep=1")
         self.change_instruction(1, '撤回 keep。 "values": ["a","a"]')

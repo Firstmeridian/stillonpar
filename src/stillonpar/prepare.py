@@ -82,6 +82,18 @@ def _maps(args):
     return refs
 
 
+def _read_rules(paths):
+    rules, ids = [], set()
+    for path in paths:
+        for rule in records(_read(path), "rules"):
+            ident = label(rule.get("id"), "requirement ID")
+            if ident in ids:
+                raise ValueError("duplicate requirement ID in supplied rules")
+            ids.add(ident)
+            rules.append(dict(rule, approved=False))
+    return rules
+
+
 def _draft(args):
     history = load_histories(args.index, for_suggestions=args.suggest, require_bulk_order=args.all_turns)
     turns = history["turns"]
@@ -99,7 +111,7 @@ def _draft(args):
     if not at:
         raise ValueError("no reliable turn end, use --at with a documented offset timestamp")
     if args.rules:
-        rules = [dict(r, approved=False) for r in records(_read(args.rules), "rules")]
+        rules = _read_rules(args.rules)
     else:
         rules = proposals(turns, args.suggest, history["gaps"])
     row = {"id": args.id, "task": args.task or args.id, "kind": "candidate", "at": at,
@@ -206,6 +218,20 @@ def _approve(args):
                                     "all clauses with --confirm ID --out NEW_FILE.")}
 
 
+def _observation_records(paths):
+    for path in paths:
+        supplied = _read(path)
+        if not isinstance(supplied, dict) or supplied.get("format") != OBSERVATIONS:
+            raise ValueError("expected a prepared observation template")
+        seen = set()
+        for row in records(supplied.get("records"), "observation records"):
+            key = label(row.get("entry"), "entry"), label(row.get("stage"), "stage")
+            if key in seen:
+                raise ValueError("duplicate observation request in template")
+            seen.add(key)
+            yield key, row
+
+
 def _observation_rows(args):
     data = _entries(args.input)
     validate(data, required=True)
@@ -237,13 +263,9 @@ def _observation_rows(args):
                 guidance += " Recover missing versions in a new draft if evidence becomes available."
         return {"requests": len(rows), "gaps": gaps, "next": guidance}
 
-    supplied = _read(args.observations)
-    if not isinstance(supplied, dict) or supplied.get("format") != OBSERVATIONS:
-        raise ValueError("expected a prepared observation template")
     count = 0
-    for row in records(supplied.get("records"), "observation records"):
-        key = label(row.get("entry"), "entry"), label(row.get("stage"), "stage")
-        expected = requests.pop(key, None)
+    for key, row in _observation_records(args.observations):
+        expected = requests.get(key)
         if not expected or any(row.get(k) != v for k, v in expected.items()):
             raise ValueError("duplicate, misplaced or stale observation, refresh the template")
         encoding = "raw_json"
@@ -254,8 +276,13 @@ def _observation_rows(args):
             encoding = "structured"
         if set(row) != set(expected) | {"checker", "environment", "output_json"}:
             raise ValueError("preserve the observation template fields")
+        # Copies may leave the same request blank. Validate every binding,
+        # then accept only one filled result per entry and stage across files.
         if all(row[k] is None for k in ("checker", "environment", "output_json")):
             continue
+        observations = entries[key[0]].setdefault("observations", {})
+        if key[1] in observations:
+            raise ValueError("duplicate observation for the same entry and stage")
         for field in ("checker", "environment"):
             if unreported(label(row[field], field)):
                 raise ValueError(f"provide the actual {field} or leave the observation unfilled")
@@ -264,7 +291,7 @@ def _observation_rows(args):
         evidence = {k: v for k, v in row.items() if k not in ("entry", "stage")}
         evidence["encoding"] = encoding
         evidence["seal"] = digest(evidence)
-        entries[key[0]].setdefault("observations", {})[key[1]] = evidence
+        observations[key[1]] = evidence
         count += 1
     if not count:
         raise ValueError("no new observations supplied")
@@ -347,7 +374,8 @@ def register(sub):
     draft.add_argument("--test", help="Turn alias and command position such as U2:2")
     draft.add_argument("--assertion", help="Self-check scope")
     rules = draft.add_mutually_exclusive_group()
-    rules.add_argument("--rules", type=Path, help="Transcribed JSON clause array")
+    rules.add_argument("--rules", type=Path, action="append",
+                       help="Transcribed JSON clause array. Repeat to combine files with distinct clause IDs.")
     rules.add_argument("--suggest", action="store_true", help="Copy tentative literal rules to the private draft")
     approve = command("approve", "Preview declarations. Confirm only after inspecting every draft.")
     approve.add_argument("--input", type=Path, action="append", required=True, help="Repeat for a batch")
@@ -355,4 +383,5 @@ def register(sub):
     approve.add_argument("--confirm", help="Exact preview ID, confirms deliveries and scope")
     command("template", "Write one empty observation request per exact unobserved D or N.")
     observe = command("observe", "Add independent results from the filled private template.")
-    observe.add_argument("--observations", type=Path, required=True)
+    observe.add_argument("--observations", type=Path, action="append", required=True,
+                         help="Prepared template. Repeat for separate results from the same review.")

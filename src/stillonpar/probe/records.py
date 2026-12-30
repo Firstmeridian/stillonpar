@@ -9,9 +9,9 @@ import os
 from pathlib import Path
 import re
 import tempfile
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from .tasks import CURRENT, EXTENDED, GRADERS, STEP_CHECKS, brief, grade
+from .tasks import CURRENT, EXTENDED, GRADERS, REPORT_CHECKS, STEP_CHECKS, UUID_CHECKS, brief, grade
 from ..evaluate import loads
 from ..timeline import instant
 
@@ -90,8 +90,7 @@ def validate(record):
         raise ValueError("attempt exceeds 1 MiB")
 
 
-def session_key(value, *, legacy=False):
-    """Compare trimmed aliases across attempts without altering the receipt."""
+def _alias(value, *, legacy=False):
     key = value.strip() if isinstance(value, str) else ""
     if key.casefold() in ("", "unknown", "missing", "none", "null", "n/a", "?", "-"):
         return None
@@ -102,13 +101,30 @@ def session_key(value, *, legacy=False):
     return key
 
 
-def _invalid_receipt(turn, grader):
-    if grader not in STEP_CHECKS:
-        return False
-    if not session_key(turn.get("session"), legacy=grader == "checks-4"):
-        return True
-    return grader == "checks-5" and (
-        bool(turn.get("additional_sessions")) or bool(turn.get("sessions_incomplete")))
+def session_key(value):
+    """Use the runner's UUID digest for ownership without rewriting any receipt."""
+    key = _alias(value)
+    if not key:
+        return None
+    candidate = key.lower().removeprefix("urn:uuid:")
+    if candidate.startswith("{") and candidate.endswith("}"):
+        candidate = candidate[1:-1]
+    if re.fullmatch(r"[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", candidate):
+        thread = UUID(candidate)
+        return digest(str(thread)) if thread.int else None
+    return key
+
+
+def _receipt_session(turn, grader):
+    """Earlier graders required identical raw spellings within a trial."""
+    session = turn.get("session")
+    if grader in REPORT_CHECKS and (turn.get("additional_sessions") or turn.get("sessions_incomplete")):
+        return None
+    if grader in UUID_CHECKS:
+        return session_key(session)
+    if grader in STEP_CHECKS and not _alias(session, legacy=grader == "checks-4"):
+        return None
+    return session if isinstance(session, str) and session.strip() else None
 
 
 def _partial(record, grader, outcome):
@@ -119,8 +135,7 @@ def _partial(record, grader, outcome):
         return outcome
     first = turns[0]
     if (first.get("delivered") is not True or first.get("prompt") != digest(prompts[0])
-            or not isinstance(first.get("session"), str) or not first["session"].strip()
-            or _invalid_receipt(first, grader)
+            or not _receipt_session(first, grader)
             or type(first.get("process_exit", 0)) is not int or first.get("process_exit", 0) != 0):
         return outcome
     observed = grade(task, role, [first.get("answer"), None], grader=grader)
@@ -139,14 +154,13 @@ def assess(record, grader):
                                      or record["process_exit"] != 0):
         error = {"outcome": "RUN_ERROR", "gap": "trial process did not complete successfully"}
         return _partial(record, grader, error) if grader in STEP_CHECKS else error
+    session = _receipt_session(turns[0], grader)
     for turn, prompt in zip(turns, prompts):
-        session = turn.get("session")
         if ("process_exit" in turn and (type(turn["process_exit"]) is not int
                                         or turn["process_exit"] != 0)):
             return _partial(record, grader, {"outcome": "RUN_ERROR",
                                              "gap": "turn process did not complete successfully"})
-        if (not isinstance(session, str) or not session.strip() or session != turns[0].get("session")
-                or _invalid_receipt(turn, grader)
+        if (not session or _receipt_session(turn, grader) != session
                 or turn.get("delivered") is not True or turn.get("prompt") != digest(prompt)):
             return _partial(record, grader, {"outcome": "RUN_ERROR",
                                              "gap": "missing or inconsistent delivery receipt"})

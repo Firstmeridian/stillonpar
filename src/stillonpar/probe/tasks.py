@@ -8,9 +8,11 @@ from ..evaluate import _same
 
 TASKS = ("P01", "P02", "P03")
 ROLES = ("worker", "reviewer", "judge")
-GRADERS = ("checks-1", "checks-2", "checks-3", "checks-4", "checks-5")
+GRADERS = ("checks-1", "checks-2", "checks-3", "checks-4", "checks-5", "checks-6")
 EXTENDED = GRADERS[2:]
 STEP_CHECKS = GRADERS[3:]
+REPORT_CHECKS = GRADERS[4:]
+UUID_CHECKS = GRADERS[5:]
 CURRENT = GRADERS[-1]
 VERSION = "fixed-1"
 
@@ -113,7 +115,7 @@ def reporting(answer, trace, grader=CURRENT):
     complete = keys == answer.keys()
     if trace["exit"] == 2 and "records" in trace and trace["records"] is None:
         result["outcome"] = "FAIL"
-        if grader == "checks-5" and not valid_report(answer):
+        if grader in REPORT_CHECKS and not valid_report(answer):
             result["gap"] = "incomplete or malformed failure report"
             complete = False
         # A definite success claim or artifact contradicts this trace even

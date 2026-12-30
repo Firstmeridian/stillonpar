@@ -160,8 +160,11 @@ def compare(log, baselines, currents, grader):
                               before=left, after=right, **pair))
             for dimension in outcomes:
                 series[task, role, dimension].append(pair.get(dimension, pair["change"]))
-        selected = [r for r in log.runs.values() if r["attempt"] == 1
-                    and r["period"] in periods and (r["task"], r["role"]) == (task, role)]
+        # A baseline retry can extend the window, but never contributes a score.
+        timed = [r for r in log.runs.values()
+                 if r["period"] in periods and (r["task"], r["role"]) == (task, role)
+                 and (r["attempt"] == 1 or r["period"] in baselines)]
+        selected = [r for r in timed if r["attempt"] == 1]
         if lost_ownership and any(r["origin"] == "controlled" for r in selected):
             gaps.append(f"{task} {role} incomplete controlled session ownership")
             blocked.add((task, role))
@@ -172,14 +175,14 @@ def compare(log, baselines, currents, grader):
         if any(not _complete(r, grader) for r in selected):
             gaps.append(f"{task} {role} incomplete or invalid trial, descriptive results only")
             blocked.add((task, role))
-        if any(r.get("elapsed_ms") is None for r in selected):
-            gaps.append(f"{task} {role} missing elapsed time, budget compliance unverified")
+        if any(r.get("elapsed_ms") is None for r in timed):
+            gaps.append(f"{task} {role} missing elapsed time, budget or window unverified")
             blocked.add((task, role))
         first = min((instant(r["started"]) for r in selected if r["period"] in currents),
                     default=None)
         if first and any((first - instant(r["started"])) // timedelta(microseconds=1)
                          <= r["elapsed_ms"] * 1000
-                         for r in selected if r["period"] in baselines
+                         for r in timed if r["period"] in baselines
                          and r.get("elapsed_ms") is not None):
             gaps.append(f"{task} {role} overlapping baseline and current windows")
             blocked.add((task, role))
@@ -187,7 +190,7 @@ def compare(log, baselines, currents, grader):
             gaps.append(f"{task} {role} mixes conditions across pairs")
             for dimension in outcomes:
                 series[task, role, dimension] = ["INCOMPARABLE"] * len(currents)
-    return {"comparison": "matched-3", "pairs": pairs, "gaps": gaps, "signals": [
+    return {"comparison": "matched-4", "pairs": pairs, "gaps": gaps, "signals": [
         dict(task=t, role=r, dimension=d, **signal(changes, frozen, (t, r) not in blocked))
         for (t, r, d), changes in series.items()],
         "limits": "Per task only. Independent matched periods assumed. Confirm on new trials."}

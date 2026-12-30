@@ -8,13 +8,13 @@
 
 交接起点为 `f75057c615e389b98d41b676ebb3e8369d0db0e3`。[PR #1](https://github.com/Firstmeridian/stillonpar/pull/1) 已将独立复验后修正的审计功能合入 `3e752a65166f063f19af6700e851567c63cf0c48`。候选版在 `dev/first-rc`。请用 PR #2 的**分支头 SHA** 标识包括本文在内的检出，并将新增结果绑定到该 SHA。不能用旧提交已通过的检查替代后续改动的验证。
 
-[555036f](https://github.com/Firstmeridian/stillonpar/commit/555036f614f98fcab22e11ad9666209d54f85b20) 的集成基线通过 443 项测试、32 对文档、四个隔离审计、关联审查和留存实验回放。[五个作业均通过](https://github.com/Firstmeridian/stillonpar/actions/runs/52781644167)。后续文档增加了交接与 Page 两对文件。复用这些证据前先核对包源码与测试的树标识。
+独立审查后，[1ddcdd3](https://github.com/Firstmeridian/stillonpar/commit/1ddcdd372c30c9d30b70c2bcaa740fd8edae4e75) 通过 444 项测试、34 对文档、四个隔离审计、关联审查和留存实验回放。[五个 Linux 作业均通过](https://github.com/Firstmeridian/stillonpar/actions/runs/52784484689)。早期基线和修正记录见[复验历史](records_ZH.md)。复用这些证据前先核对包源码与测试的树标识。
 
 | 基线对象 | 标识 |
 |---|---|
-| 包源码树 | `dad684582b7291e7b4f03ccc0db995f7b31927eb` |
-| 测试树 | `0139c2363af85c9d7a6e41498036600a960d8c66` |
-| [构建输入摘要](implementation/upgrade_ZH.md) | `11474658cc8e123f997e6ee4cfd1e3b34fc6e8b5a9b15b3d1de82ff6398cbdd6` |
+| 包源码树 | `3c613026342ef92643922c7d368d3e7a8ce7e7d0` |
+| 测试树 | `506c18b4ea573dac78ab5e1538e0e6e00658419a` |
+| [构建输入摘要](implementation/upgrade_ZH.md) | `4eb7c03424fd6a56e166ca5f4ac52d5fbf213e035bc64f2b13363d268c7c34a4` |
 
 ## 逐项复查
 

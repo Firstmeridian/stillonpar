@@ -8,13 +8,13 @@
 
 The starting point was `f75057c615e389b98d41b676ebb3e8369d0db0e3`. [PR #1](https://github.com/Firstmeridian/stillonpar/pull/1) merged the independently corrected audit as `3e752a65166f063f19af6700e851567c63cf0c48`. The candidate is on `dev/first-rc`. Use PR #2's **head SHA** to identify the checkout including these notes. Record new results against that exact SHA. Do not assume that a green check on an earlier revision covers later changes.
 
-The integrated benchmark at [555036f](https://github.com/Firstmeridian/stillonpar/commit/555036f614f98fcab22e11ad9666209d54f85b20) passed 443 tests, 32 documentation pairs, four isolated audits, the linked review and the retained studies. [All five jobs](https://github.com/Firstmeridian/stillonpar/actions/runs/52781644167) passed. Later documentation adds the handoff and Page pair. Compare package and test tree IDs before reusing this evidence.
+After independent review, [1ddcdd3](https://github.com/Firstmeridian/stillonpar/commit/1ddcdd372c30c9d30b70c2bcaa740fd8edae4e75) passed 444 tests, 34 documentation pairs, four isolated audits, the linked review and the retained studies. [All five Linux jobs](https://github.com/Firstmeridian/stillonpar/actions/runs/52784484689) passed. See the [verification history](records.md) for the earlier benchmark and the corrections. Compare package and test tree IDs before reusing this evidence.
 
 | Object at that revision | ID |
 |---|---|
-| Package source tree | `dad684582b7291e7b4f03ccc0db995f7b31927eb` |
-| Test tree | `0139c2363af85c9d7a6e41498036600a960d8c66` |
-| [Build input digest](implementation/upgrade.md) | `11474658cc8e123f997e6ee4cfd1e3b34fc6e8b5a9b15b3d1de82ff6398cbdd6` |
+| Package source tree | `3c613026342ef92643922c7d368d3e7a8ce7e7d0` |
+| Test tree | `506c18b4ea573dac78ab5e1538e0e6e00658419a` |
+| [Build input digest](implementation/upgrade.md) | `4eb7c03424fd6a56e166ca5f4ac52d5fbf213e035bc64f2b13363d268c7c34a4` |
 
 ## Review by task
 

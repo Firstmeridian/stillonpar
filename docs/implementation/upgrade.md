@@ -15,7 +15,7 @@ Save the candidate wheel name and input digest printed by the trial. The digest 
 
 ## Upgrade to 0.1.0rc2 · 2026-12-29 and 30 UTC
 
-An earlier repeat with protocol 4 used build input digest `6cd2f0debe0fbc10e5e50c3254a8189550b88a1e3493f91b3245255f9d839d84`. The repeat at `0aad639` used `0b80a9e7d9816a706b70800c6deda650027cab912b5f4f914f15f1fc2edbc02f`. At `e12de67` the input digest was `a918f154e3f218a224b2b830005a4ef240f8f150651a1f2b6f684033140a12e7`. At `555036f` the digest was `11474658cc8e123f997e6ee4cfd1e3b34fc6e8b5a9b15b3d1de82ff6398cbdd6`. These identify the source inputs. Archive metadata can vary between builds.
+An earlier repeat with protocol 4 used build input digest `6cd2f0debe0fbc10e5e50c3254a8189550b88a1e3493f91b3245255f9d839d84`. The repeat at `0aad639` used `0b80a9e7d9816a706b70800c6deda650027cab912b5f4f914f15f1fc2edbc02f`. At `e12de67` the input digest was `a918f154e3f218a224b2b830005a4ef240f8f150651a1f2b6f684033140a12e7`. At `555036f` the digest was `11474658cc8e123f997e6ee4cfd1e3b34fc6e8b5a9b15b3d1de82ff6398cbdd6`. The independent timing and adapter corrections at `1ddcdd3` gave `4eb7c03424fd6a56e166ca5f4ac52d5fbf213e035bc64f2b13363d268c7c34a4` on all three upgrade paths. These identify the source inputs. Archive metadata can vary between builds.
 
 Each starting point gets its own build directory and empty virtual environment. The trial installs the historical wheel, upgrades in place with `--upgrade`, then uses `--force-reinstall` on that same candidate wheel. All nine installations passed version checks and `pip check`.
 

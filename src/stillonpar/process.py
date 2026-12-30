@@ -36,6 +36,7 @@ def _capture(command, cwd, env, data, deadline, output):
         try:
             with selectors.DefaultSelector() as streams:
                 errors = bytearray()
+                pending = memoryview(data)
                 streams.register(proc.stdout, selectors.EVENT_READ, output)
                 streams.register(proc.stderr, selectors.EVENT_READ, errors)
                 if data:
@@ -47,12 +48,16 @@ def _capture(command, cwd, env, data, deadline, output):
                     for key, _ in streams.select(_remaining(deadline)):
                         if key.fileobj is proc.stdin:
                             try:
-                                data = data[os.write(key.fd, data[:4096]):]
+                                pending = pending[os.write(key.fd, pending[:4096]):]
                             except (BlockingIOError, InterruptedError):
                                 continue
                             except BrokenPipeError:
-                                data = b""
-                            if not data:
+                                # Drain output to preserve an actual failure or quota
+                                # report. Unsent input invalidates a successful reply.
+                                streams.unregister(key.fd)
+                                proc.stdin.close()
+                                continue
+                            if not pending:
                                 streams.unregister(key.fd)
                                 proc.stdin.close()
                             continue
@@ -63,6 +68,8 @@ def _capture(command, cwd, env, data, deadline, output):
                         if len(output) + len(errors) > LIMIT:
                             raise Stopped("protocol_error")
                 rc = proc.wait(timeout=_remaining(deadline))
+                if pending and rc == 0:
+                    raise Stopped("protocol_error")
                 return rc, errors.decode("utf-8", "replace")
         except subprocess.TimeoutExpired as exc:
             raise Stopped("timeout") from exc

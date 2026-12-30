@@ -6,9 +6,10 @@ Supply single-value options only once. The CLI stops before reading or writing e
 
 ## Start with a synthetic case
 
-Install the CLI as described in the README. Run the first two commands below in the StillOnPar checkout. The remaining commands run inside the disposable example directory. Use `--language javascript` to generate the same scenarios in Node.js instead.
+Install the CLI as described in the README. Start in the StillOnPar checkout and keep the same shell. Save its path before switching to the disposable example directory. Use `--language javascript` to generate the same scenarios in Node.js instead.
 
 ```bash
+checkout="$PWD"
 work="$(mktemp -d)"
 python3 acceptance/demo.py "$work/sample" --language python
 cd "$work/sample"
@@ -104,4 +105,4 @@ Use `example-1` for a transcribed contract, including a public specification wit
                                      "N":{"commit":"v2","output_json":"{\"hidden\":true}"}}}]}
 ```
 
-Save as `policy.json`. Run `stillonpar audit --input policy.json --input acceptance/synthetic/evidence.json --format json`. Repeated inputs use their own clauses and must have distinct case IDs. The combined report prioritizes current failures. The draft is a historical failure fixed at N. Reports using `json_equals` show `field-checks-2`. Other comparisons retain `field-checks-1`. Use `stillonpar --version` to check the installed package.
+Save as `policy.json`. Run `stillonpar audit --input policy.json --input "$checkout/acceptance/synthetic/evidence.json" --format json`. Repeated inputs use their own clauses and must have distinct case IDs. The combined report prioritizes current failures. The draft is a historical failure fixed at N. Reports using `json_equals` show `field-checks-2`. Other comparisons retain `field-checks-1`. Use `stillonpar --version` to check the installed package.

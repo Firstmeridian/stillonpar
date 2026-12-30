@@ -15,7 +15,7 @@ StillOnPar 是一款用于持续评估和回溯审计 AI 编程智能体的工�
 
 ## 安装并试跑一次审计
 
-使用 Linux、Python 3.11+ 和 Bash。[WSL 指南](docs/implementation/wsl_ZH.md)含一条命令即可运行的本地检查，原生 WSL 尚未实测。仅新检出需要执行前两行。安装时可能下载构建工具。CLI 没有第三方运行时依赖，以下示例无需账号。
+使用 Linux、Python 3.11+ 和 Bash。[WSL 指南](docs/implementation/wsl_ZH.md)含一条命令即可运行的本地检查，原生 WSL 尚未实测。运行示例和访问本地文档链接需要完整仓库或 Git 源码归档。wheel 安装 CLI 与 Skill。Python 源码包用于构建 wheel，未收录示例及指南。仅新检出需要执行前两行。安装时可能下载构建工具。CLI 没有第三方运行时依赖，以下示例无需账号。
 
 ~~~bash
 git clone --branch dev/first-rc https://github.com/Firstmeridian/stillonpar.git
@@ -33,7 +33,7 @@ stillonpar audit --input acceptance/synthetic/evidence.json
 |---|---|---|---|
 | F01 | 失败 | 失败 | FIX · 恢复重复标签并保持顺序 |
 | F03 | 未知 | 通过 | RECOVER · 找回交付证据 |
-| F02 | 失败 | 通过 | NOT_REPRODUCED · 保留历史回归测试 |
+| F02 | 失败 | 通过 | NOT_REPRODUCED · 保留历史失败记录并添加回归检查 |
 | F04 | 通过 | 通过 | PASS · 在检查范围内接受格式变化 |
 
 ## 试用历史审计、基线与异议处理

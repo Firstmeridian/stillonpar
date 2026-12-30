@@ -15,7 +15,7 @@ A test passed. The agent edited the exporter again. A later commit fixed the bug
 
 ## Install and try one audit
 
-Use Linux, Python 3.11+ and Bash. [WSL instructions](docs/implementation/wsl.md) include a one-command local check. Native WSL remains unverified. Run the first two lines only for a new checkout. Installation may fetch build tools. The CLI has no third-party runtime dependencies and needs no account for these examples.
+Use Linux, Python 3.11+ and Bash. [WSL instructions](docs/implementation/wsl.md) include a one-command local check. Native WSL remains unverified. Run examples and open local documentation links from the full repository or its Git archive. The wheel installs the CLI and Skill. The Python source distribution is for building the wheel and omits the examples and guides. Run the first two lines only for a new checkout. Installation may fetch build tools. The CLI has no third-party runtime dependencies and needs no account for these examples.
 
 ~~~bash
 git clone --branch dev/first-rc https://github.com/Firstmeridian/stillonpar.git
@@ -33,7 +33,7 @@ Expect one of each action below. Append `--format json` for clause-level evidenc
 |---|---|---|---|
 | F01 | Fail | Fail | FIX · restore duplicate tags in order |
 | F03 | Unknown | Pass | RECOVER · locate the missing delivery |
-| F02 | Fail | Pass | NOT_REPRODUCED · keep the historical regression test |
+| F02 | Fail | Pass | NOT_REPRODUCED · retain the historical failure and add a regression check |
 | F04 | Pass | Pass | PASS · accept the formatting change in this scope |
 
 ## Try a retrospective, a baseline and a dispute

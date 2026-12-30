@@ -6,9 +6,10 @@
 
 ## 从合成案例开始
 
-按 README 安装 CLI。前两条命令在 StillOnPar 仓库内执行，其余命令在新建的临时示例目录中执行。将语言改为 `--language javascript` 即可用 Node.js 生成同一组场景。
+按 README 安装 CLI。在 StillOnPar 仓库根目录开始，全程使用同一个 shell。进入临时示例目录前先保存仓库路径。将语言改为 `--language javascript` 即可用 Node.js 生成同一组场景。
 
 ```bash
+checkout="$PWD"
 work="$(mktemp -d)"
 python3 acceptance/demo.py "$work/sample" --language python
 cd "$work/sample"
@@ -104,4 +105,4 @@ stillonpar versions --repo repo --input review.json --snapshot capture.json
                                      "N":{"commit":"v2","output_json":"{\"hidden\":true}"}}}]}
 ```
 
-保存为 `policy.json`。运行 `stillonpar audit --input policy.json --input acceptance/synthetic/evidence.json --format json`。重复输入各用各自条款，案例 ID 不得重复。合并报告优先列当前失败项。此处草稿为历史失败、N 已修复。用到 `json_equals` 时报告标为 `field-checks-2`，其他比较保留 `field-checks-1`。用 `stillonpar --version` 核对安装版本。
+保存为 `policy.json`。运行 `stillonpar audit --input policy.json --input "$checkout/acceptance/synthetic/evidence.json" --format json`。重复输入各用各自条款，案例 ID 不得重复。合并报告优先列当前失败项。此处草稿为历史失败、N 已修复。用到 `json_equals` 时报告标为 `field-checks-2`，其他比较保留 `field-checks-1`。用 `stillonpar --version` 核对安装版本。

@@ -202,6 +202,54 @@ class PanelCounterexamples(unittest.TestCase):
         self.assertEqual(report["roles"]["G3-check"]["result"], self.reply)
         self.assertEqual(report["latest_adjudication"][self.second]["decision"], update["decision"])
 
+    def defer_both(self, pairs):
+        self.prepare(finding())
+        self.reply["status"] = "partial"
+        if pairs is not None:
+            self.reply["inspected"]["pairs"] = [
+                dict(clause=c, file="lib/x.py") for c in pairs]
+        for d in self.reply["decisions"]:
+            d.update(outcome="request", severity=None, duplicate_of=None)
+        self.record("import", self.reply)
+
+    def test_substantive_correction_requires_the_original_inspected_pair(self):
+        self.defer_both(["B"])
+        ledger = self.store / "ledger.jsonl"
+        before = ledger.read_bytes()
+        for update in (self.amend(self.first, "dismiss", counterevidence=["Different format."]),
+                       self.amend(self.first, "confirm", severity="high")):
+            with self.subTest(decision=update["decision"]["outcome"]):
+                with self.assertRaisesRegex(ValueError, "inspected scope"):
+                    self.record("append", update)
+                self.assertEqual(ledger.read_bytes(), before)
+        self.record("append", self.amend(self.first, "conflict"))
+        self.assertIn(self.first, self.report()["unresolved"])
+
+    def test_partial_followup_without_pairs_cannot_infer_inspection_from_a_request(self):
+        self.defer_both(None)
+        with self.assertRaisesRegex(ValueError, "inspected scope"):
+            self.record("append", self.amend(self.first, "confirm", severity="high"))
+
+    def test_confirm_an_inspected_pair_after_a_request(self):
+        self.defer_both(["A"])
+        self.record("append", self.amend(self.first, "confirm", severity="high"))
+        self.assertEqual(self.report()["latest_adjudication"][self.first]["decision"]["outcome"],
+                         "confirm")
+        self.assertFalse(self.report()["legacy_gaps"])
+
+    def test_preserve_legacy_out_of_scope_correction_as_unresolved(self):
+        self.defer_both([])
+        ledger = self.store / "ledger.jsonl"
+        old = self.amend(self.first, "dismiss", counterevidence=["Assumed optional."])
+        self.legacy_record(ledger, "append", old)
+        before = ledger.read_bytes()
+        report = self.report()
+        self.assertEqual(report["notes"][0]["note"], old)
+        self.assertIn(self.first, report["legacy_gaps"])
+        self.assertIn(self.first, report["unresolved"])
+        self.assertIn("inspected scope", panel._render(report))
+        self.assertEqual(ledger.read_bytes(), before)
+
     def test_g3_cannot_link_to_a_finding_outside_its_frozen_slate(self):
         packet = self.prepare(finding(), second="G3")
         self.assertEqual([c["id"] for c in packet["candidates"]], [self.first])

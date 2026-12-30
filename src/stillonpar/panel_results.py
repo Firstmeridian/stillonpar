@@ -13,6 +13,24 @@ def _covered(row, inspected, pairs=None):
             and (pairs is None or (clause, name) in pairs))
 
 
+def amendment_covered(entry, candidates, first):
+    """A correction cannot enlarge the inventory of the sealed G3 check."""
+    if entry["outcome"] in ("conflict", "request"):
+        return True
+    inspected = first["inspected"]
+    pairs = None
+    if first["status"] == "partial":
+        # Without explicit pairs the only evidence of inspection is a
+        # substantive decision, never the product of the two inventories.
+        rows = inspected.get("pairs")
+        if rows is None:
+            rows = [candidates[d["id"]] for d in first["decisions"]
+                    if d["outcome"] not in ("conflict", "request")]
+        pairs = {(r["clause"], r["file"]) for r in rows}
+    return all(_covered(candidates[k], inspected, pairs)
+               for k in (entry["id"], entry["duplicate_of"]) if k is not None)
+
+
 def _scope(packet, inspected, status):
     explicit = isinstance(inspected, dict) and "pairs" in inspected
     fields(inspected, "clauses files process" + (" pairs" if explicit else ""), "inspection")

@@ -13,7 +13,7 @@ from .panel_accuracy import assess, reference_template
 from .panel_material import (ABSENCES, CURRENT_PROTOCOL, INITIAL, ROLES, SEVERITY, digest, encoded,
                              fields, material, packet, require, screen_disclosure, screen_process,
                              slug, text, version_gap)
-from .panel_results import (anonymize, comparisons, decision, findings, slate_template,
+from .panel_results import (amendment_covered, anonymize, comparisons, decision, findings, slate_template,
                             validate, verify_duplicate)
 from .report import safe
 
@@ -135,14 +135,14 @@ class _Round:
             self.roles[role] = dict(at=at, status=data["status"], reason=data["reason"])
         elif event == "append":
             require(replay or not self.version_gap, self.version_gap)
-            self._append(data, at, legacy=replay and self.protocol == 1)
+            self._append(data, at, replay=replay)
         elif event == "revoke":
             require(data == {} and self.external, "external sharing already unavailable")
             self.external = False
         else:
             raise ValueError("unknown review ledger event")
 
-    def _append(self, data, at, *, legacy=False):
+    def _append(self, data, at, *, replay=False):
         amendment = isinstance(data, dict) and data.get("format") == "review-amendment-1"
         fields(data, "format author material decision" +
                (" packet supersedes" if amendment else ""), "review note")
@@ -175,7 +175,7 @@ class _Round:
         if amendment and d["duplicate_of"] and d["duplicate_of"] not in self.latest:
             gap = "G3 duplicate target outside the frozen slate"
         if gap:
-            require(legacy, gap)
+            require(replay and self.protocol == 1, gap)
             self.legacy_gaps[d["id"]] = gap
         require(not any(n["note"] == data for n in self.notes), "duplicate note")
         if amendment:
@@ -185,6 +185,10 @@ class _Round:
                     data["author"] == first["reviewer"]["session"] and
                     data["supersedes"] == prior["digest"], "stale or unbound G3 amendment")
             require(d != prior["decision"], "unchanged G3 amendment")
+            if not amendment_covered(d, found, first):
+                gap = "G3 amendment outside inspected scope"
+                require(replay, gap)
+                self.legacy_gaps.setdefault(d["id"], gap)
             screen_process(self.case, data)
             self.latest[d["id"]] = dict(at=at, decision=d, digest=digest(data))
         self.notes.append(dict(at=at, note=data, digest=digest(data)))

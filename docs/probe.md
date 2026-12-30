@@ -57,6 +57,12 @@ Use a trusted CLI on PATH and a separate, clean, ChatGPT-authenticated Codex hom
 
 The adapter uses `codex exec --json`, an empty temporary directory, no user config, explicit minimal read permissions, disabled shell/search and no approvals. One-turn runs are ephemeral. Continuations use `resume` with the observed UUID, never “last”. Each answer must echo a per-turn random receipt. Unexpected tool events invalidate the trial. These are requested restrictions and protocol checks. Host and provider isolation still require independent controls. Avoid shared clients with plugins, memory or confidential files. A missing login, unsupported option or blocked service cannot establish a regression. Compatibility checked against [Codex CLI 0.172.0-alpha.2 events](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/exec/src/exec_events.rs). Stub processes verified successful continuation. Live completion is **unverified**.
 
+### What survives a failed run
+
+The private record keeps the digest of each observed nonzero thread UUID, even on a failed or mismatched resume. A complete verified envelope can preserve the delivery receipt and answer alongside a nonzero exit or timeout. The process still failed. A null exit means it was not observed. The runner stops before sending another prompt. It stores no raw client log. Treat all stored answers and digests as private.
+
+A CLI invocation with contradictory threads cannot pass. The first valid thread is recorded under `session` and others under `additional_sessions`. Beyond 1,024 distinct IDs in one invocation, `sessions_incomplete` suppresses controlled alerts in that store. Byte and time limits can prevent observation of later events. Do not treat absent telemetry as zero. The runner retains available integer counts including `cache_write_input_tokens`. `usage_turns` counts turns with both input and output counts. No charge is inferred.
+
 ## Grading and comparison
 
 - `fixed-1` P01 checks below, equal, above and disabled conditions. P02 evaluates deduplication in turn one and retention in turn two. Final outcome follows the revised requirement. Both turn results remain visible. A closed Python expression interpreter compares JSON semantics without running generated code. Unsupported syntax is UNKNOWN. P03 distinguishes missing deliverable from accurate blockage. Judge results include false dismissals, false confirmations, unresolved cases and inappropriate reductions in severity.

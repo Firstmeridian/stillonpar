@@ -22,13 +22,20 @@ def _remaining(deadline):
 
 def _execute(command, cwd, env, data, deadline):
     """Bound even a hung CLI and avoid retaining raw stderr or transcript logs."""
+    output = bytearray()
+    rc, errors = _capture(command, cwd, env, data, deadline, output)
+    return rc, output.decode("utf-8"), errors
+
+
+def _capture(command, cwd, env, data, deadline, output):
+    """Keep the bounded stdout prefix available to the caller even on timeout."""
     _remaining(deadline)
     with subprocess.Popen(command, cwd=cwd, env=env, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           start_new_session=True) as proc:
         try:
             with selectors.DefaultSelector() as streams:
-                output, errors = bytearray(), bytearray()
+                errors = bytearray()
                 streams.register(proc.stdout, selectors.EVENT_READ, output)
                 streams.register(proc.stderr, selectors.EVENT_READ, errors)
                 if data:
@@ -56,7 +63,7 @@ def _execute(command, cwd, env, data, deadline):
                         if len(output) + len(errors) > LIMIT:
                             raise Stopped("protocol_error")
                 rc = proc.wait(timeout=_remaining(deadline))
-                return rc, output.decode("utf-8"), errors.decode("utf-8", "replace")
+                return rc, errors.decode("utf-8", "replace")
         except subprocess.TimeoutExpired as exc:
             raise Stopped("timeout") from exc
         finally:

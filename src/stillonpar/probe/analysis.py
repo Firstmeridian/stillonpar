@@ -19,6 +19,7 @@ def summary(record, grader=None):
     if isinstance(telemetry, dict):
         result["telemetry"] = {k: v for k, v in telemetry.items()
                                if k in ("input_tokens", "output_tokens", "cached_input_tokens",
+                                        "cache_write_input_tokens",
                                         "reasoning_output_tokens", "usage_turns", "expected_turns")
                                and type(v) is int and v >= 0}
     selected = grader or record["grader"]

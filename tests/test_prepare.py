@@ -83,6 +83,23 @@ class PreparationTests(unittest.TestCase):
         return self.prepare("observe", *self.repo, "--input", "approved.json",
                             "--observations", "checks.json", "--out", "ready.json", error=error)
 
+    def test_provisional_metadata_cannot_complete_an_observation(self):
+        self.draft()
+        self.approve("original")
+        template = self.template()
+        for key, alias in [("environment", "TBD"), ("checker", "not_provided")]:
+            pending = copy.deepcopy(template)
+            row = pending["records"][0]
+            row.update(checker="fixture-1", environment="lab", output_json="{}")
+            row[key] = alias
+            with self.subTest(field=key):
+                out = key + ".json"
+                write(self.root / "checks.json", pending)
+                error = self.prepare("observe", *self.repo, "--input", "approved.json",
+                                     "--observations", "checks.json", "--out", out, error=True)
+                self.assertIn(key, error)
+                self.assertFalse((self.root / out).exists())
+
     def test_guided_audit_scopes_withdrawals_and_self_check(self):
         self.draft(extra=("--test", "U2:2", "--assertion", "integer only"))
         draft = read(self.root / "original.json")

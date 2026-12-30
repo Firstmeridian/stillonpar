@@ -55,7 +55,7 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 | `test` | 可选的 `{source, item, assertion}` 标明历史命令与声明的覆盖范围。退出码无法替代独立检查。 |
 | `versions` | 分别标注 B、T、D、N。各版本按下节方式填写。 |
 | `corrections` | 按时间追加 `{stage, ref, at, reason}` 更正映射。报告保留前后映射。保留原文件以便溯源。 |
-| `observations` | D、N 各自接受 `{version, checker, environment, output_json}`。填写带版本的检查器说明、实际运行环境和字符串形式的原始 JSON 输出。版本必须与生效映射完全一致。 |
+| `observations` | D、N 各自接受 `{version, checker, environment, output_json}`。填写带版本的检查器说明、实际运行环境和字符串形式的原始 JSON 输出。版本必须与生效映射完全一致。用占位值代替检查器或环境时，该阶段保持未知。填准备好的模板时，若信息不全，先将三个结果字段都保留为 null。 |
 
 以下是一条已核准的要求。
 
@@ -93,7 +93,7 @@ stillonpar versions --repo repo --input review.json --snapshot capture.json
 
 ## 无会话记录时比较指定观测
 
-`example-1` 可用于转录后的约定，包括不归因于任何智能体的公开规范。把每份带日期的来源用短别名列入 `turns`，另存来源映射。此格式的 `commit` 是用户提供的版本标识。审计不核实该版本是否存在，也不证明是谁交付。需要核对 Git 与 Codex 历史时用一份含多条记录的 `review-1`。
+`example-1` 可用于转录后的约定，包括不归因于任何智能体的公开规范。把每份带日期的来源用短别名列入 `turns`，另存来源映射。此格式的 `commit` 是用户提供的版本标识。请使用可区分且可追溯的标识。即使存在输出，`unknown`、`not_collected`、`N/A` 和全零对象 ID 等占位值都不能支持判定。审计不核实该版本是否存在，也不证明是谁交付。需要核对 Git 与 Codex 历史时用一份含多条记录的 `review-1`。
 
 ```json
 {"format":"example-1","turns":[{"id":"policy-v1"}],

@@ -7,6 +7,7 @@ import tempfile
 
 from .evaluate import CHECKS, loads, valid_expected
 from .history import load_histories
+from .labels import unreported
 from .mappings import mappings, snapshot_paths
 from .prepare_bindings import PREPARED, OBSERVATIONS, approval, binding, digest, validate
 from .prepare_candidates import candidate_time, commits, describe, proposals, token
@@ -256,7 +257,8 @@ def _observation_rows(args):
         if all(row[k] is None for k in ("checker", "environment", "output_json")):
             continue
         for field in ("checker", "environment"):
-            label(row[field], field)
+            if unreported(label(row[field], field)):
+                raise ValueError(f"provide the actual {field} or leave the observation unfilled")
         if not isinstance(row["output_json"], str):
             raise ValueError("output_json must be the raw JSON result as a string")
         evidence = {k: v for k, v in row.items() if k not in ("entry", "stage")}

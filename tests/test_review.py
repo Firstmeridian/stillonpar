@@ -44,6 +44,22 @@ class EvidenceBoundaries(unittest.TestCase):
         self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "PASS"})
         self.assertIn("mismatch", " ".join(case["gaps"]))
 
+    def test_placeholder_observation_provenance_is_a_gap_for_that_stage(self):
+        for field in ("checker", "environment"):
+            evidence = self.good["observations"]["D"]
+            original = evidence[field]
+            for value in ("N/A", "unknown", "未采集", "not-reported", "TBD", "\u2800"):
+                with self.subTest(field=field, value=value):
+                    evidence[field] = value
+                    case, = self.run_review(self.good)["cases"]
+                    self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "PASS"})
+                    self.assertEqual(case["action"], "RECOVER")
+                    self.assertNotIn("D", case["observations"])
+                    self.assertTrue(any("D missing checker or environment" in gap for gap in case["gaps"]))
+            evidence[field] = original
+        case, = self.run_review(self.good)["cases"]
+        self.assertEqual(case["action"], "PASS")
+
     def test_valid_version_without_a_check_is_unchecked(self):
         self.good["observations"].pop("N")
         case, = self.run_review(self.good)["cases"]

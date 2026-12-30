@@ -55,7 +55,7 @@ The generated `review.json` is the complete editable example. Its top level is `
 | `test` | Optional `{source, item, assertion}` identifies one historical command and its claimed scope. The exit code cannot replace an independent check. |
 | `versions` | Map B, T, D and N separately. Each declared reference follows the version rules below. |
 | `corrections` | Append `{stage, ref, at, reason}` to correct a mapping in chronological order. The report retains both mappings. Keep the original file for provenance. |
-| `observations` | D and N each take `{version, checker, environment, output_json}`. Use a versioned checker description, the observed environment and the raw JSON output as a string. The version must exactly match the effective reference. |
+| `observations` | D and N each take `{version, checker, environment, output_json}`. Use a versioned checker description, the observed environment and the raw JSON output as a string. The version must exactly match the effective reference. A placeholder checker or environment leaves that stage unknown. In a prepared template, leave all three result fields null until these details are known. |
 
 A confirmed clause looks like this.
 
@@ -93,7 +93,7 @@ A declared handoff must have a complete agent response (final or without a phase
 
 ## Compare scoped observations without a conversation
 
-Use `example-1` for a transcribed contract, including a public specification with no agent attribution. Assign each dated source a short alias in `turns` and keep an independent source map. A `commit` in this input is a supplied opaque version label. The audit does not verify its existence or prove who delivered it. For Git verification and Codex history use one `review-1` with separate entries.
+Use `example-1` for a transcribed contract, including a public specification with no agent attribution. Assign each dated source a short alias in `turns` and keep an independent source map. A `commit` in this input is a supplied opaque version label. Use distinct, traceable labels. Empty evidence markers such as `unknown`, `not_collected`, `N/A` and all-zero object IDs cannot support a finding, even when an output is present. The audit does not verify its existence or prove who delivered it. For Git verification and Codex history use one `review-1` with separate entries.
 
 ```json
 {"format":"example-1","turns":[{"id":"policy-v1"}],

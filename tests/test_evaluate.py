@@ -70,6 +70,22 @@ class EvaluationTests(unittest.TestCase):
                 reasons.add(case["checks"][0]["reason"])
         self.assertEqual(len(reasons), 4)
 
+    def test_unreported_versions_cannot_establish_a_pass_or_failure(self):
+        for stage in ("D", "N"):
+            original = self.snapshots[stage]["commit"]
+            for value in ("unknown", "not-available", "未记录", "not_collected", "0" * 40,
+                          "sha256:" + "0" * 64, "\u2800"):
+                with self.subTest(stage=stage, value=value):
+                    self.snapshots[stage]["commit"] = value
+                    case = self.result()
+                    self.assertIsNone(case["versions"][stage])
+                    self.assertEqual(case["verdicts"][stage], "UNKNOWN")
+                    self.assertTrue(all(c["reason"] == "missing version reference"
+                                        for c in case["checks"] if c["stage"] == stage))
+            self.snapshots[stage]["commit"] = original
+        self.snapshots["D"]["commit"] = "unknown-7"
+        self.assertEqual(self.result()["verdicts"], {"D": "FAIL", "N": "PASS"})
+
     def test_only_the_changed_snapshot_moves_and_order_is_preserved(self):
         before = deepcopy(self.case)
         before["id"] = "z"

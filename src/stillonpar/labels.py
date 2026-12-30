@@ -10,6 +10,11 @@ _ABSENT = frozenset({
     "未知", "缺失", "不详", "不可用", "未提供", "未记录", "未指定", "不适用",
 })
 
+_UNREPORTED = frozenset({
+    "nil", "tba", "tbc", "unassigned", "notcollected", "notreported", "notdisclosed",
+    "unverified", "未采集", "未报告", "未填写", "待定", "不明",
+})
+
 
 def missing_label(value):
     """Case and separators vary in placeholders. Keep real labels opaque to callers."""
@@ -24,3 +29,11 @@ def missing_label(value):
     words = "".join(ch for ch in visible if ch.isalnum())
     return words in _ABSENT or bool(re.fullmatch(
         r"(?:urnuuid)?0{32}|(?:sha1)?0{40}|(?:sha256)?0{64}", words))
+
+
+def unreported(value):
+    """Use the wider placeholder list without changing previously saved probe grades."""
+    if missing_label(value):
+        return True
+    key = unicodedata.normalize("NFKC", value).casefold()
+    return "".join(c for c in key if c.isalnum()) in _UNREPORTED

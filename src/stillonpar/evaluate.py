@@ -5,6 +5,8 @@ import json
 import math
 import re
 
+from .labels import unreported
+
 
 def _unique_object(pairs):
     obj = {}
@@ -87,7 +89,10 @@ def _version(snapshot):
     if not isinstance(snapshot, dict):
         raise ValueError("snapshot must be an object or null")
     version = snapshot.get("commit")
-    return None if version is None else _identifier(version, "snapshot version")
+    if version is None:
+        return None
+    version = _identifier(version, "snapshot version")
+    return None if unreported(version) else version
 
 
 def _self_check(record, versions):

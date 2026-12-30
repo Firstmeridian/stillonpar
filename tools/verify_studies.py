@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -12,11 +13,43 @@ from tempfile import TemporaryDirectory
 TOOLS = Path(__file__).resolve().parent
 DATA = TOOLS.parent / "acceptance"
 HELD = DATA / "holdout"
+PILOT = ("A-G3", "A-S", "B-G3", "B-S")
 
 
 def same(expected, observed, context):
     if json.dumps(expected, sort_keys=True) != json.dumps(observed, sort_keys=True):
         raise ValueError(f"study evidence differs at {context}")
+
+
+def check_sessions(rows):
+    """Additional eligibility check. Keep the preregistered scorer unchanged."""
+    same(sorted((trial, n) for trial in PILOT for n in (1, 2)),
+         sorted((r["trial"], r["phase"]) for r in rows), "session coverage")
+    owners, aliases = {}, {}
+    for row in rows:
+        trial, alias = row["trial"], row["session"]
+        if not isinstance(alias, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", alias):
+            raise ValueError("invalid pilot session alias")
+        key = alias.casefold()
+        if re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", key):
+            key = key.replace("-", "")
+        if key in ("0" * 32, "unknown", "missing", "none", "null", "unavailable", "pending", "-"):
+            raise ValueError("unidentified pilot session")
+        if aliases.setdefault(trial, alias) != alias or owners.setdefault(key, trial) != trial:
+            raise ValueError("pilot session changed within or repeated across trials")
+
+
+def verify_sessions(folder):
+    rows = []
+    for trial in PILOT:
+        for phase in (1, 2):
+            path = folder / "responses" / f"{trial}-{phase}.json"
+            if path.is_symlink() or not path.is_file():
+                raise ValueError("missing pilot session receipt")
+            row = json.loads(path.read_bytes())
+            same([trial, phase], [row["trial"], row["phase"]], "session receipt")
+            rows.append(row)
+    check_sessions(rows)
 
 
 def check_rows(reference, rows):
@@ -142,6 +175,9 @@ def verify(folder, repeat_matcher):
          {row["id"]: row["verdicts"]["N"] for row in static["results"]}, "independent static reference")
     check_temporal(static, call("static_trial.py", "--followup"))
 
+    same("d6dc71ae6abe50c3fffaf18edf1f86da27bd3f159696c383f2c19427c74c5eca",
+         sha256((TOOLS / "adjudication_trial.py").read_bytes()).hexdigest(), "frozen pilot scorer")
+    verify_sessions(DATA / "adjudication")
     pilot = call("adjudication_trial.py", "score", DATA / "adjudication")
     same([True, False], [pilot["complete"], pilot["matched_metering"]], "pilot scope")
     for arm, values in {"D": [0, 0, 6], "P": [1, 2, 3], "G3": [2, 3, 1], "S": [2, 3, 1]}.items():
@@ -156,8 +192,18 @@ def verify(folder, repeat_matcher):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repeat-pathspec", action="store_true",
-                        help="also rerun the optional pathspec 1.1.1 comparator")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--repeat-pathspec", action="store_true",
+                      help="also rerun the optional pathspec 1.1.1 comparator")
+    mode.add_argument("--check-sessions", type=Path, metavar="PILOT",
+                      help="only check aliases in a completed two-delivery pilot")
     args = parser.parse_args()
+    if args.check_sessions:
+        try:
+            verify_sessions(args.check_sessions)
+        except (KeyError, TypeError, ValueError, OSError):
+            parser.error("check the eight pilot receipts and use one distinct session per trial")
+        print("Four distinct session aliases, each consistent across two phases. Independence unverified.")
+        raise SystemExit(0)
     with TemporaryDirectory(prefix="sop-replay-") as temp:
         verify(temp, args.repeat_pathspec)

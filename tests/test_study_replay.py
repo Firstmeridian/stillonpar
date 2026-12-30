@@ -1,5 +1,6 @@
 """Detect cached answers, changed types, ordering and inaccurate non-alarm actions."""
 import importlib.util
+import json
 from pathlib import Path
 import unittest
 
@@ -41,9 +42,25 @@ class StudyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "operator"):
             self.tool.check_actions(batches, records)
 
+    def test_pilot_sessions_are_distinct_across_trials_and_continuous_within_each(self):
+        folder = self.tool.DATA / "adjudication" / "responses"
+        rows = [json.loads(p.read_bytes()) for p in sorted(folder.glob("*.json"))]
+        self.tool.check_sessions(rows)
+        canonical = "abcdefff-e4d0-4771-bd44-1234567890ee"
+        for alias in (canonical.upper(), canonical.replace("-", ""), "0" * 32,
+                      "unknown", "missing", "pending", "-"):
+            trial = [dict(r, session={"A-G3": canonical, "A-S": alias}.get(r["trial"], r["session"]))
+                     for r in rows]
+            with self.subTest(alias=alias), self.assertRaisesRegex(ValueError, "session"):
+                self.tool.check_sessions(trial)
+        for trial in (rows[:-1], rows + [rows[0]], [dict(rows[0], session="changed"), *rows[1:]]):
+            with self.assertRaisesRegex(ValueError, "session"):
+                self.tool.check_sessions(trial)
+        self.tool.check_sessions([dict(r, session={"A-G3": "judge-a", "A-S": "judgea"}.get(
+            r["trial"], r["session"])) for r in rows])
+
     def test_relevance_replay_binds_citations_and_injected_controls(self):
         path = self.tool.DATA / "relevance.json"
-        import json
         result = json.loads(path.read_bytes())
         self.tool.check_relevance(result)
         result["controls"][0]["row"][2] = "O1"
@@ -51,7 +68,6 @@ class StudyTests(unittest.TestCase):
             self.tool.check_relevance(result)
 
     def test_temporal_replay_binds_both_versions_and_independent_observations(self):
-        import json
         from copy import deepcopy
         first = json.loads((self.tool.HELD / "static.json").read_bytes())
         second = json.loads((self.tool.HELD / "temporal.json").read_bytes())

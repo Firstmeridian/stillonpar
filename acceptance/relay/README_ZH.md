@@ -36,3 +36,7 @@ store=$(mktemp -d)
 install -m 600 acceptance/relay/protocol3/ledger.jsonl "$store/ledger.jsonl"
 stillonpar review report --store "$store" --reference acceptance/relay/protocol3/reference.json
 ~~~
+
+## 单独检查第 4 版协议
+
+保留第 3 版结果。为检验清单填写说明是否易用，仍使用同一虚构队列和准入规则，新开一轮，另派四个新会话。保持元数据说明一致，换用新化名。新版说明明确过程事件条目的允许范围和重复发现的字段用法。保持严格校验。每份首次回答原样导入或记录缺席。如条件满足，对每一条获准候选保留原条款和严重性，隐藏三类初审者的身份，制作唯一清单。仅原 G3 会话可以看到清单。按同一参照计分。无论结果如何，本轮结束即停止。

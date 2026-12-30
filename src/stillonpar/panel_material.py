@@ -6,7 +6,7 @@ from pathlib import PurePosixPath
 import re
 
 
-CURRENT_PROTOCOL = 3
+CURRENT_PROTOCOL = 4
 INITIAL = ("G1A", "G1B", "G2", "G3")
 ROLES = (*INITIAL, "G3-check")
 ABSENCES = ("absent", "declined", "timeout", "error", "unparseable")
@@ -218,6 +218,20 @@ def packet(case, nonce, role, candidates=None, *, protocol=CURRENT_PROTOCOL):
             " Complete means checking every clause against every file. For partial coverage, "
             "add inspected.pairs as an array of objects with clause and file for each pair "
             "you checked, including pairs with no findings.")
+    if protocol >= 4:
+        payload["instructions"] += (
+            " The inspected lists are inventories. Keep the listed IDs and file names you "
+            "checked. Describe your method in summary.")
+        if role == "G1A":
+            payload["instructions"] += (
+                " Use only the supplied event IDs in inspected.process and process_checks.sources.")
+        else:
+            payload["instructions"] += " Leave inspected.process as []. No process events were supplied."
+        if role == "G3-check":
+            payload["instructions"] += (
+                " Use null for inapplicable severity and duplicate_of. Link duplicates directly "
+                "to a confirmed candidate on the same clause. A lower linked severity also "
+                "requires counterevidence. Keep counterevidence an array of strings.")
     response = {
         "format": "review-result-1", "role": role, "status": "complete",
         "reviewer": {"session": "", "provider": "", "model": "", "tools": "",

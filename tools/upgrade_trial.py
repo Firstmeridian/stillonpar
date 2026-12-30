@@ -283,12 +283,12 @@ def trial(run, folder, files, old_version, old_precision, candidate, version, sk
             fresh = folder / "fresh-panel"
             if upgrade:
                 run(cli, "review", "init", "--store", fresh, "--input", fixtures / "panel_case.json")
-            compare({"protocol": 3}, json.loads(run(cli, "review", "report", "--store", fresh,
+            compare({"protocol": 4}, json.loads(run(cli, "review", "report", "--store", fresh,
                                                     "--format", "json")))
             status = install_skill(run, cli, legacy, skill, old_skill)
             changed = install_skill(run, cli, edited, skill, local_skill)
             require(changed == "refused", "Expected a differing Skill installation")
-            print(f"{flag} protocol 2 replayed, new round protocol 3. RC1 Skill {status}, "
+            print(f"{flag} protocol 2 replayed, new round protocol 4. RC1 Skill {status}, "
                   "edited copy refused.", flush=True)
         install_skill(run, cli, root, skill, None if upgrade else skill)
         require(snapshot(*retained) == before, "Retained inputs changed")

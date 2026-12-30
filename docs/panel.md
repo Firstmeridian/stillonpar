@@ -55,6 +55,8 @@ Repeat preview and export for the other authorized slots. Export writes a new ow
 
 The reviewer returns only the packet's `response` object as a separate JSON file. Keep `format`, `packet` and `role` unchanged. Supply a unique session alias, provider, declared model and tools. Use `unknown` for unavailable model or tool information. Report `isolated`, `shared` or `unknown` separately for context, permissions, model and tools. Reused initial session aliases and admitted shared blind contexts are rejected. Matching model or tool labels are surfaced under `comparisons`. Different labels cannot prove independence. Packet checks enforce local ordering and inventory only.
 
+Treat `inspected` as an inventory. Keep only IDs and file names supplied there. In G1A list the inspected event IDs in `inspected.process`. In every other role keep `inspected.process` as `[]`, including G3-check. Review methods belong in `summary`. The [recorded trial](../acceptance/relay/README.md) shows why a finding can be correct but inadmissible.
+
 Session aliases are compared without regard to case. Compact and hyphenated spellings of a UUID identify the same session. New imports reject all-zero UUIDs. Earlier records remain readable. In `comparisons`, check for `same` or `unknown` session labels before relying on those reviews.
 
 Use `complete` only after inspecting the entire inventory, including every clause against every file. Otherwise set `status` to `partial`, remove uninspected names from `inspected` and omit their per-clause rows. Give a nonempty `summary`.
@@ -142,7 +144,7 @@ The report identifies the grader as `panel-accuracy-3`. It counts a duplicate li
 
 The owner-only `ledger.jsonl` retains the case, event times, receipts, submitted replies, frozen slate and appended notes. Each record includes its predecessor digest. Save the latest `ledger_head` separately to detect a truncated suffix. Digests check content consistency. They provide no signer authentication or protection against a writer replacing the entire history. Protect or remove the store, exports and backups according to your retention policy. Losing evidence can prevent re-verification.
 
-New rounds use protocol 3. Versions 1 and 2 retain their original packet IDs on replay. A missing protocol field means version 1. A legacy round with an all-zero delivery ID retains the responses, flags `version_gap`, and leaves all findings unresolved. Scoring, new packets and new opinions require a fresh round with an exact version.
+New rounds use protocol 4, with explicit inventory and duplicate instructions. Versions 1–3 retain their original wording and packet IDs on replay. A missing protocol field means version 1. A legacy round with an all-zero delivery ID retains the responses, flags `version_gap`, and leaves all findings unresolved. Scoring, new packets and new opinions require a fresh round with an exact version.
 
 For earlier G3 follow-ups, keep the original session alias even if the old instructions ask for a unique one. Inspect `legacy_gaps` for retained amendments that lack counterevidence for a linked downgrade or point outside the slate. These stay unresolved. New checks apply before further sharing.
 

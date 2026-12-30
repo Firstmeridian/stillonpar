@@ -325,3 +325,18 @@ class PanelCounterexamples(unittest.TestCase):
                 self.assertEqual(counts["false_confirmations"], int(target == "false_alarm"))
                 self.assertEqual(counts["serious_dismissals"],
                                  int(target == "false_alarm" and source == "count"))
+
+    def test_every_new_packet_explains_the_inspection_inventory(self):
+        for role in ("G1A", "G1B", "G2", "G3", "G3-check"):
+            with self.subTest(role=role):
+                args = ([{"id": "one"}],) if role == "G3-check" else ()
+                current = panel.packet(case(), "fixture", role, *args)
+                old = panel.packet(case(), "fixture", role, *args, protocol=3)
+                self.assertNotEqual(current["id"], old["id"])
+                self.assertEqual(current["material"], old["material"])
+                self.assertIn("inspected.process", current["instructions"])
+                self.assertIn("event IDs" if role == "G1A" else "[]", current["instructions"])
+                if role == "G3-check":
+                    self.assertIn("null", current["instructions"])
+                    self.assertIn("same clause", current["instructions"])
+        self.assertEqual(self.report()["protocol"], 4)

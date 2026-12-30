@@ -37,7 +37,10 @@ def _scope(packet, inspected, status):
     unchecked = {}
     for group, known in inventory(packet).items():
         used = items(inspected[group], group)
-        require(all(name in known for name in used), "inspected item outside packet")
+        if not known and group == "process":
+            require(not used, "leave inspected.process as [] for a packet without events")
+        require(all(name in known for name in used),
+                f"inspected.{group} contains an item outside the packet inventory")
         unique(used, "inspection item")
         unchecked[group] = [name for name in known if name not in used]
     pairs = None

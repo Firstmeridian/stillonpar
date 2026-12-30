@@ -36,3 +36,7 @@ store=$(mktemp -d)
 install -m 600 acceptance/relay/protocol3/ledger.jsonl "$store/ledger.jsonl"
 stillonpar review report --store "$store" --reference acceptance/relay/protocol3/reference.json
 ~~~
+
+## Separate check of protocol 4
+
+The protocol 3 result stands. For a usability check of the revised inventory instructions, open one new round on the same fictional queue with the same eligibility rules and four new conversations. Supply identical metadata guidance with new aliases. The protocol now explains the allowed process entries and the fields for duplicate findings. Keep the validator strict. Import each first submission as supplied or record its absence. If eligible, prepare one slate with the original clause and severity of each admitted candidate, keeping all three initial roles anonymous. Only the original G3 conversation may see it. Score against the same reference. Stop after this round regardless of outcome.

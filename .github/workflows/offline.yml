@@ -48,6 +48,9 @@ jobs:
           PIP_DISABLE_PIP_VERSION_CHECK: '1'
         run: |
           set -o pipefail
+          converted="$(mktemp -d)"
+          git -c core.autocrlf=true archive HEAD -- src/stillonpar/skill | tar -x -C "$converted"
+          diff -qr src/stillonpar/skill "$converted/src/stillonpar/skill"
           if ! python tools/verify.py 2>&1 | tee "$RUNNER_TEMP/offline.log"; then
             # Surface only test names in check annotations. Keep values in the runner log.
             sed -nE 's/^(ERROR|FAIL): (test_[A-Za-z0-9_]+)[ (].*/::error title=Offline acceptance::\1 \2/p' \

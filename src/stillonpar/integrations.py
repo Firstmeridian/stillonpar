@@ -162,7 +162,8 @@ def copilot(args):
     plan = {"provider": "GitHub Copilot CLI 1.0.129 (experimental)", "credits": args.credits,
             "model": slug(args.model, "model"), "seconds": args.seconds,
             "flags": COPILOT_FLAGS, "executable_sha256": checksum, "packet": packet,
-            "prompt": PROMPT, "cli_invocations": 1, "out": str(destination),
+            "prompt": PROMPT, "cli_invocations": 2, "version_checks": 1,
+            "review_requests": 1, "out": str(destination),
             "executable": str(path),
             "notice": "May incur charges. Use only with explicit budget and an isolated host. "
                       "Provider retention and OS isolation cannot be verified here."}

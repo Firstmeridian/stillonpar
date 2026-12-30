@@ -58,6 +58,7 @@ assert "--disable-builtin-mcps" in sys.argv
 assert "--no-custom-instructions" in sys.argv
 assert "--allow-all" not in sys.argv
 if "--version" in sys.argv:
+    assert "COPILOT_GITHUB_TOKEN" not in os.environ
     print("GitHub Copilot CLI 1.0.129.")
     sys.exit()
 data = json.load(sys.stdin)
@@ -88,6 +89,9 @@ print(json.dumps(r))
                     call(credits=credits)
             outgoing = call()
             self.assertEqual(outgoing["credits"], 30)
+            self.assertEqual(outgoing["cli_invocations"], 2)
+            self.assertEqual(outgoing["version_checks"], 1)
+            self.assertEqual(outgoing["review_requests"], 1)
             self.assertNotIn("PRIVATE-CANARY", str(outgoing))
             self.assertFalse(reply.exists())
             with self.assertRaises(ValueError):

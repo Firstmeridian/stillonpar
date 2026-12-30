@@ -57,7 +57,9 @@ stillonpar review export --store "$store" --role G1B --confirm "$ID" --out "$wor
 
 `inspected` 是清单，只保留材料列出的已查编号和文件名。G1A 在 `inspected.process` 中列出已查阅的事件编号。其他所有角色均保持 `inspected.process` 为 `[]`，包括 G3-check。审查方法填写在 `summary` 中。[试验记录](../acceptance/relay/README_ZH.md)展示了发现正确但无法接纳的原因。
 
-比较会话别名时忽略大小写。同一 UUID 的紧凑写法和带连字符的写法代表同一会话。新导入的回复不得使用全零 UUID，旧记录仍可读取。采信旧审查结果前，请检查 `comparisons` 中是否有会话标签为 `same` 或 `unknown`。
+为每个初审会话使用不同的 ASCII 别名。新导入的回复不得使用 `N.A.`、`not_available`、全零 UUID 等占位符。比较时忽略大小写，同一 UUID 的紧凑写法和带连字符的写法代表同一会话。普通别名中的标点仍有区分作用。
+
+比较服务商、模型和工具时，`comparisons` 忽略大小写和首尾空白。`unknown`、`N/A`、`未知` 等缺失值的比较结果为 `unknown`。确实没有使用工具时，将 `tools` 填为 `none`。模型填为 `none` 时仍视为未知。报告保留原始回复及其摘要。
 
 只有检查完整份清单，且已对每个文件逐条核查所有要求，才使用 `complete`。否则将 `status` 设为 `partial`，从 `inspected` 与对应逐条记录中移除未检查项。填写非空的 `summary`。
 
@@ -98,7 +100,9 @@ stillonpar review export --store "$store" --role G3-check --slate "$work/slate.j
 stillonpar review import --store "$store" --input "$work/G3-check-result.json"
 ```
 
-草稿只有匿名 ID 和空白字段。按 ID 在本地报告中匹配原意见。用 `claim`、`evidence` 和 `reproduce` 中性复述全部候选。把可用反证以字符串列表填入 `counterevidence`。移除角色名称、私人引文及可识别身份的元数据。核对语义后逐条将 `approved` 设为 true。只要一项无法脱敏，就不能导出这份清单。复核包从原始记录继承各条款、文件和严重性。导出后复述内容冻结。仅在 G3 已完成独立理解的原会话中继续复核，会话别名、服务商、模型和工具均须与首次回复完全一致。
+草稿只有匿名 ID 和空白字段。按 ID 在本地报告中匹配原意见。用 `claim`、`evidence` 和 `reproduce` 中性复述全部候选。把可用反证以字符串列表填入 `counterevidence`。移除角色名称、私人引文及可识别身份的元数据。程序会检查这四个字段中的会话别名，包括 UUID 的紧凑、带连字符、带花括号和 URN 写法，均不区分大小写。
+
+核对语义后逐条将 `approved` 设为 true。只要一项无法脱敏，就不能导出这份清单。复核包从原始记录继承各条款、文件和严重性。导出后复述内容冻结。仅在 G3 已完成独立理解的原会话中继续复核，会话别名、服务商、模型和工具均须与首次回复完全一致。
 
 每个候选返回一条裁决。确认用 `confirm` 并给出严重性，驳回用 `dismiss`，重复用 `duplicate` 并通过 `duplicate_of` 指向同条款下已确认的候选，需补证用 `request`，规则不兼容用 `conflict`。说明理由并引用证据。驳回与降级均须明确提供反证，包括通过重复链接导致的降级。严重性或重复链接不适用时填 null。补证和冲突可将证据留空。票数不影响结论。
 
@@ -146,6 +150,8 @@ stillonpar review report --store "$store" --reference "$work/ref.json" --format 
 
 新轮次使用第 4 版协议，明确清单和重复项的填写规则。第 1 至 3 版回放时保留原说明与材料包 ID。没有协议版本字段的记录按第 1 版回放。交付 ID 全零的旧轮次保留原始回复，标记 `version_gap`，所有发现均列为未决。如需评分、发包或新增意见，应先用确切版本新建轮次。
 
-旧版 G3 复核指令即便要求使用唯一别名，也应沿用原会话别名。请检查 `legacy_gaps` 中保留的历史更正，包括降低重复项继承的严重性却缺少反证，或重复链接超出冻结清单的情形。这些问题仍列为未决。再次分享前会执行现行检查。
+旧版 G3 复核指令即便要求使用唯一别名，也应沿用原会话别名。回放不会改写记录。`legacy_gaps` 按角色标记会话别名缺失或复用，按候选 ID 标记审查者别名泄露或依据不足的更正，例如降低重复项继承的严重性却缺少反证，或重复链接超出冻结清单。列在此处的候选仍为未决。泄露审查者别名的冻结清单不能再次发出。如需盲审，应另开一轮。
 
-程序拒绝未知字段及部分私人路径、凭据赋值和 Codex 会话片段。文本筛查无法保证彻底脱敏、复述不改变语义或实际隔离成立。仅通过复核的 G2 包可对外传递。报告、原始回复和草稿均应保密。可选适配器可用 `stillonpar.panel.group2_preview(store)` 获取已确认的包，在替换任何审查者元数据前调用 `screen_group2(store, raw)`，再于人工导入前用 `validate_group2(store, result)` 在本地校验回复。真实服务商行为需另行实测。
+程序拒绝未知字段及部分私人路径、凭据赋值和 Codex 会话片段。文本筛查无法保证彻底脱敏、复述不改变语义或实际隔离成立。仅通过复核的 G2 包可对外传递。报告、原始回复和草稿均应保密。
+
+适配器可用 `stillonpar.panel.group2_preview(store)` 获取已确认的包。在替换任何审查者元数据前调用 `screen_group2(store, raw)`。若有上下文声明，其值必须为 `unknown` 或 `isolated`。若明确共用上下文或会话与已收录的初审会话相同，应停止处理。未提供会话时可以分配本地别名，但这不能证明会话隔离。人工导入前用 `validate_group2(store, result)` 在本地校验回复。真实服务商行为需另行实测。

@@ -57,7 +57,9 @@ The reviewer returns only the packet's `response` object as a separate JSON file
 
 Treat `inspected` as an inventory. Keep only IDs and file names supplied there. In G1A list the inspected event IDs in `inspected.process`. In every other role keep `inspected.process` as `[]`, including G3-check. Review methods belong in `summary`. The [recorded trial](../acceptance/relay/README.md) shows why a finding can be correct but inadmissible.
 
-Session aliases are compared without regard to case. Compact and hyphenated spellings of a UUID identify the same session. New imports reject all-zero UUIDs. Earlier records remain readable. In `comparisons`, check for `same` or `unknown` session labels before relying on those reviews.
+Use a distinct ASCII alias for each initial session. New imports reject placeholders such as `N.A.`, `not_available` and all-zero UUIDs. Comparison ignores case and treats compact and hyphenated UUIDs as the same session. Punctuation in ordinary aliases matters.
+
+For providers, models and tools, `comparisons` ignores case and surrounding whitespace. Missing labels such as `unknown`, `N/A` and `未知` yield `unknown`. Use `tools` set to `none` when no tools were used. A model labeled `none` remains unknown. The report retains the original replies and their digests.
 
 Use `complete` only after inspecting the entire inventory, including every clause against every file. Otherwise set `status` to `partial`, remove uninspected names from `inspected` and omit their per-clause rows. Give a nonempty `summary`.
 
@@ -98,7 +100,9 @@ stillonpar review export --store "$store" --role G3-check --slate "$work/slate.j
 stillonpar review import --store "$store" --input "$work/G3-check-result.json"
 ```
 
-The draft starts with opaque IDs and blank fields. Match the IDs in the local report. Restate every candidate neutrally in `claim`, `evidence` and `reproduce`. Include available counterexamples in `counterevidence` as a list of strings. Remove role names, private quotations and identifying metadata. Review the semantics against the original, then set each `approved` to true. Inability to sanitize even one item keeps this slate blocked. The follow-up inherits clause, file and severity from each original. Export freezes the restatements. Use G3's prepared session with exactly the same session alias, provider, model and tools as in its initial response.
+The draft starts with opaque IDs and blank fields. Match the IDs in the local report. Restate every candidate neutrally in `claim`, `evidence` and `reproduce`. Include available counterexamples in `counterevidence` as a list of strings. Remove role names, private quotations and identifying metadata. All four fields are screened for session aliases, including compact, hyphenated, braced and URN spellings of a UUID in any letter case.
+
+Review the semantics against the original, then set each `approved` to true. Inability to sanitize even one item keeps this slate blocked. The follow-up inherits clause, file and severity from each original. Export freezes the restatements. Use G3's prepared session with exactly the same session alias, provider, model and tools as in its initial response.
 
 Return one decision per candidate. Use `confirm` with severity, `dismiss`, `duplicate` with a `duplicate_of` link to a confirmed candidate on the same clause, `request` for more evidence or `conflict` for incompatible rules. Give reasons and cite evidence. Dismissals and severity reductions, including reductions through duplicate links, require explicit counterevidence. Use null for inapplicable severity and duplicate links. Requests and conflicts may leave evidence empty. Vote counts have no effect.
 
@@ -146,6 +150,8 @@ The owner-only `ledger.jsonl` retains the case, event times, receipts, submitted
 
 New rounds use protocol 4, with explicit inventory and duplicate instructions. Versions 1–3 retain their original wording and packet IDs on replay. A missing protocol field means version 1. A legacy round with an all-zero delivery ID retains the responses, flags `version_gap`, and leaves all findings unresolved. Scoring, new packets and new opinions require a fresh round with an exact version.
 
-For earlier G3 follow-ups, keep the original session alias even if the old instructions ask for a unique one. Inspect `legacy_gaps` for retained amendments that lack counterevidence for a linked downgrade or point outside the slate. These stay unresolved. New checks apply before further sharing.
+For earlier G3 follow-ups, keep the original session alias even if the old instructions ask for a unique one. Replay leaves the ledger unchanged. In `legacy_gaps`, a role identifies a missing or reused session alias. A candidate ID flags an exposed reviewer alias or an unsupported amendment such as a linked downgrade without counterevidence or a link outside the slate. Candidates listed here stay unresolved. A frozen slate that exposes a reviewer alias cannot be issued again. Start a fresh round for a blind review.
 
-The program rejects unknown fields and some private paths, credential assignments and Codex transcript fragments. Text screening cannot guarantee redaction, preserve paraphrase meaning or verify isolation. Only the reviewed G2 packet is intended for external transfer. Reports, raw replies and drafts remain private. An optional adapter can fetch the confirmed packet with `stillonpar.panel.group2_preview(store)`, call `screen_group2(store, raw)` before replacing any reviewer metadata and run `validate_group2(store, result)` locally before manual import. Live provider behavior requires separate evidence.
+The program rejects unknown fields and some private paths, credential assignments and Codex transcript fragments. Text screening cannot guarantee redaction, preserve paraphrase meaning or verify isolation. Only the reviewed G2 packet is intended for external transfer. Reports, raw replies and drafts remain private.
+
+An adapter can fetch the confirmed packet with `stillonpar.panel.group2_preview(store)`. Call `screen_group2(store, raw)` before replacing any reviewer metadata. A reported context must be `unknown` or `isolated`. Stop on a shared context or a session matching an earlier initial review. An omitted session can receive a local alias, which proves nothing about isolation. Run `validate_group2(store, result)` locally before manual import. Live provider behavior requires separate evidence.

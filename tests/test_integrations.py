@@ -184,6 +184,30 @@ print(json.dumps(r))
                             send()
             self.assertNotIn("revoked", dispatched)
 
+    def test_manual_adapter_cannot_screen_away_a_shared_context(self):
+        from stillonpar.integrations import exchange
+        from stillonpar.panel import screen_group2
+        store, _, reply = self._pending_external_review("internal")
+        reply["reviewer"]["session"] = "external"
+        ledger = store / "ledger.jsonl"
+        before = ledger.read_bytes()
+
+        def adapter(packet):
+            raw = json.loads(packet)["response"]
+            raw["summary"] = reply["summary"]
+            raw["reviewer"]["isolation"]["context"] = context
+            screen_group2(store, raw)
+            raw["reviewer"] = reply["reviewer"]
+            return raw
+
+        for context in ("shared", " Shared ", None, []):
+            with self.subTest(context=context), self.assertRaisesRegex(ValueError, "context"):
+                exchange(store, reply["packet"], adapter)
+        for context in ("unknown", "isolated"):
+            with self.subTest(context=context):
+                self.assertEqual(exchange(store, reply["packet"], adapter), reply)
+        self.assertEqual(ledger.read_bytes(), before)
+
     def _pending_external_review(self, alias):
         store = self.root / "round"
         self.cli("review", "init", "--store", store, "--input", ROOT / "acceptance/panel_case.json")
@@ -269,6 +293,8 @@ print(json.dumps(r))
         self.assertEqual(report["roles"]["G2"]["result"], reply)
         pair, = report["comparisons"]
         self.assertEqual(pair["labels"]["session"], "same")
+        self.assertIn("G2", report["legacy_gaps"])
+        self.assertIn("same session alias", report["legacy_gaps"]["G2"])
         self.assertFalse(pair["independence_verified"])
 
     def test_skill_preview_can_be_read_in_both_languages(self):

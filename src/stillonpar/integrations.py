@@ -136,11 +136,7 @@ def _send(args, binary, packet):
         except Stopped as exc:
             raise ValueError("external adapter stopped: " + exc.status) from exc
         screen_group2(args.store, result)
-        reported = result.get("reviewer", {})
-        require(isinstance(reported, dict), "unexpected reviewer metadata")
-        isolation = reported.get("isolation", {})
-        require(isinstance(isolation, dict) and isolation.get("context", "unknown")
-                in ("unknown", "isolated"), "blind context unavailable")
+        isolation = result.get("reviewer", {}).get("isolation", {})
         result["reviewer"] = {
             "session": "copilot-" + uuid4().hex, "provider": "github-copilot",
             "model": args.model, "tools": "tools-disabled-requested",

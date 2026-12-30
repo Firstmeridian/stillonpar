@@ -14,7 +14,7 @@ from .panel_material import (ABSENCES, CURRENT_PROTOCOL, INITIAL, ROLES, SEVERIT
                              fields, material, packet, require, screen_disclosure, screen_process,
                              slug, text, version_gap)
 from .panel_results import (amendment_covered, anonymize, check_session, comparisons, decision,
-                            findings, slate_template, validate, verify_duplicate)
+                            findings, session_gaps, slate_template, validate, verify_duplicate)
 from .report import safe
 
 
@@ -42,6 +42,7 @@ class _Round:
                 "unsupported review protocol")
         self.protocol = protocol
         self.legacy_gaps = {}
+        self.slate_gaps = {}
         self.case = case
         self.public = material(case, protocol=protocol)
         self.version_gap = version_gap(self.public["version"])
@@ -81,7 +82,8 @@ class _Round:
                     "anonymous candidates already frozen")
             slate = self.slate if slate is None else slate
             candidates = anonymize(self.case, self.material_id, self.candidates(),
-                                   self.replies, slate)
+                                   self.replies, slate,
+                                   replay_gaps=self.slate_gaps if replay else None)
         else:
             require(slate is None, "only the G3 follow-up receives anonymous candidates")
         if not replay or self.protocol >= 2:
@@ -204,9 +206,15 @@ class _Round:
     def report(self, reference):
         found = self.found
         dispositions = self.dispositions()
+        # New isolation warnings must not change how a historical sequence
+        # of requests, answers and linked decisions validates on replay.
+        gaps = self.legacy_gaps.copy()
+        gaps.update(session_gaps(self.replies))
+        for ident, warning in self.slate_gaps.items():
+            gaps[ident] = f"{gaps[ident]}. {warning}" if ident in gaps else warning
         dissent = [k for k, values in dispositions.items() if len(values) > 1]
         unresolved = [k for k, values in dispositions.items() if self.version_gap or
-                      k in self.legacy_gaps or
+                      k in gaps or
                       len(values) != 1 or
                       any(v[0] in ("conflict", "request") or v[2] in dissent for v in values)]
         inventory = {
@@ -216,7 +224,7 @@ class _Round:
         }
         return {
             "format": "review-report-1", "material": self.material_id,
-            "protocol": self.protocol, "legacy_gaps": self.legacy_gaps,
+            "protocol": self.protocol, "legacy_gaps": gaps,
             "delivery": self.public["delivery"], "version": self.public["version"],
             "version_gap": self.version_gap,
             "requirements": self.public["requirements"], "rules": self.public["rules"],
@@ -309,9 +317,14 @@ def screen_group2(store: Path, raw: dict) -> None:
         state.issued("G2")
         require(isinstance(raw, dict), "expected a G2 response object")
         screen_process(state.case, raw)
-        # A generated local alias must not hide a collision disclosed by the reviewer.
-        reviewer = raw.get("reviewer")
-        if isinstance(reviewer, dict) and isinstance(reviewer.get("session"), str):
+        # A host can supply missing metadata but cannot erase a disclosed
+        # shared context or session collision by assigning its own alias.
+        reviewer = raw.get("reviewer", {})
+        require(isinstance(reviewer, dict), "unexpected reviewer metadata")
+        isolation = reviewer.get("isolation", {})
+        require(isinstance(isolation, dict) and isolation.get("context", "unknown")
+                in ("unknown", "isolated"), "blind context unavailable")
+        if isinstance(reviewer.get("session"), str):
             check_session(reviewer["session"], state.replies, optional=True)
 
 
@@ -375,7 +388,8 @@ def _render(data):
         if data[heading]:
             lines.append(heading + "  " + ", ".join(data[heading]))
     for ident, gap in data["legacy_gaps"].items():
-        lines.append(f"Legacy note needs review  {ident}  {gap}")
+        kind = "session" if ident in INITIAL else "note"
+        lines.append(f"Legacy {kind} needs review  {ident}  {gap}")
     lines.append("No automatic suppression or downgrades.")
     if data.get("version_gap"):
         lines.append("Reliability unavailable without an exact delivery version.")

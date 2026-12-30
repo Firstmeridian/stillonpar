@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from uuid import UUID
 
 from stillonpar import panel
 from test_panel import answer, case, finding
@@ -73,6 +74,124 @@ class PanelCounterexamples(unittest.TestCase):
         self.record("revoke", {})
         with self.assertRaises(ValueError):
             panel.screen_group2(self.store, result)
+
+    def test_raw_screen_accepts_stubs_but_checks_explicit_blind_context(self):
+        result = answer(self.export("G2"))
+        for reviewer in (None, [], {"isolation": None}, {"isolation": {"context": "shared"}}):
+            with self.subTest(reviewer=reviewer), self.assertRaises(ValueError):
+                panel.screen_group2(self.store, dict(result, reviewer=reviewer))
+        del result["reviewer"]
+        panel.screen_group2(self.store, result)
+        for reviewer in ({}, {"session": "unknown"}, {"isolation": {"tools": "shared"}}):
+            with self.subTest(reviewer=reviewer):
+                panel.screen_group2(self.store, dict(result, reviewer=reviewer))
+
+    def test_report_compares_labels_without_changing_receipts(self):
+        first = answer(self.export("G1B"))
+        first["reviewer"].update(provider="test-provider", model="model-a", tools="editor")
+        self.record("import", first)
+        second = answer(self.export("G2"))
+        second["reviewer"].update(provider="test-provider ", model="\tModel-A ", tools=" unknown ")
+        self.record("import", second)
+        report = self.report()
+        pair, = report["comparisons"]
+        self.assertEqual(pair["labels"], dict(session="different", provider="same", model="same",
+                                              tools="unknown"))
+        self.assertFalse(pair["independence_verified"])
+        self.assertEqual(report["roles"]["G2"]["result"], second)
+        self.assertEqual(report["roles"]["G2"]["digest"], panel.digest(second))
+
+    def test_explicit_no_tools_is_meaningful_but_other_placeholders_are_missing(self):
+        left, right = (answer(self.export(role)) for role in ("G1B", "G2"))
+        left["reviewer"].update(provider="local", model="none", tools="none")
+        for placeholder in ("N/A", "not-available", "Ｎ．Ａ．", "未知", "未提供"):
+            right["reviewer"].update(provider=placeholder, model="model", tools=" NONE ")
+            with self.subTest(placeholder=placeholder):
+                pair, = panel.comparisons({"G1B": left, "G2": right})
+                self.assertEqual(pair["labels"], dict(session="different", provider="unknown",
+                                                      model="unknown", tools="same"))
+        right["reviewer"]["tools"] = "editor"
+        pair, = panel.comparisons({"G1B": left, "G2": right})
+        self.assertEqual(pair["labels"]["tools"], "different")
+
+    def test_new_session_placeholders_rejected_and_earlier_alias_retained(self):
+        self.record("import", answer(self.export("G1B")))
+        result = answer(self.export("G2"))
+        for session in ("N.A.", "none", "NULL", "not_available", "Un-known", "unavailable"):
+            result["reviewer"]["session"] = session
+            with self.subTest(session=session), self.assertRaisesRegex(ValueError, "alias"):
+                panel.validate_group2(self.store, result)
+        ledger = self.store / "ledger.jsonl"
+        self.legacy_record(ledger, "import", result)
+        before = ledger.read_bytes()
+        report = self.report()
+        self.assertEqual(report["roles"]["G2"]["result"], result)
+        self.assertEqual(report["comparisons"][0]["labels"]["session"], "unknown")
+        self.assertIn("G2", report["legacy_gaps"])
+        self.assertIn("missing session alias", report["legacy_gaps"]["G2"])
+        self.assertIn("missing session alias", panel._render(report))
+        self.assertEqual(ledger.read_bytes(), before)
+
+    def uuid_slate(self):
+        self.external = UUID("aef07cb1-fca1-48bd-aab7-14b2706bd4bf")
+        self.internal = UUID("166b3d7b-4e13-47d6-8695-90d435087121")
+        for role, session in (("G1A", "first-reader"), ("G1B", str(self.internal)),
+                              ("G2", self.external.hex), ("G3", "visit-G3")):
+            result = answer(self.export(role), [finding()] if role == "G1B" else [])
+            result["reviewer"]["session"] = session
+            self.record("import", result)
+        with panel._session(self.store) as (state, _):
+            slate = panel.slate_template(state.material_id, state.candidates())
+        row, = slate["candidates"]
+        row.update(approved=True, claim="Wrong length", evidence="One item", reproduce="Count")
+        return slate
+
+    def test_slate_removes_alternate_uuid_spellings_from_every_prose_field(self):
+        slate = self.uuid_slate()
+        row, = slate["candidates"]
+        for field, alias in (("claim", self.internal.hex), ("evidence", self.internal.hex.upper()),
+                             ("reproduce", "{" + str(self.external) + "}"),
+                             ("counterevidence", self.external.urn.upper())):
+            leaked = f"Reported by {alias}."
+            altered = dict(row, **{field: [leaked] if field == "counterevidence" else leaked})
+            with self.subTest(field=field), panel._session(self.store) as (state, _):
+                with self.assertRaisesRegex(ValueError, "reviewer aliases"):
+                    state.preview("G3-check", dict(slate, candidates=[altered]))
+        row.update(claim="Check firstreader and first.reader", evidence=self.internal.hex + "a",
+                   counterevidence=[str(UUID(int=self.external.int + 1))])
+        self.export("G3-check", slate)
+        self.assertFalse(self.report()["legacy_gaps"])
+
+    def test_legacy_exposed_slate_replays_but_cannot_be_issued_again(self):
+        slate = self.uuid_slate()
+        row, = slate["candidates"]
+        row["claim"] = "Reported by " + self.internal.hex
+        with panel._session(self.store) as (state, _):
+            original = state.candidates()[row["id"]]
+            candidate = {key: value for key, value in row.items() if key != "approved"}
+            candidate.update({key: original[key] for key in ("clause", "file", "severity")})
+            packet = panel.packet(state.case, panel.digest(state.nonce), "G3-check", [candidate])
+        ledger = self.store / "ledger.jsonl"
+        self.legacy_record(ledger, "export",
+                           dict(role="G3-check", packet=packet["id"], slate=slate))
+        before = ledger.read_bytes()
+        with self.subTest("reissue"), panel._session(self.store) as (state, _):
+            with self.assertRaisesRegex(ValueError, "reviewer aliases"):
+                state.preview("G3-check")
+        self.assertEqual(ledger.read_bytes(), before)
+        reply = answer(packet)
+        reply["decisions"][0].update(outcome="confirm", severity="high",
+                                     reason="Count", evidence="One")
+        self.legacy_record(ledger, "import", reply)
+        before = ledger.read_bytes()
+        report = self.report()
+        self.assertEqual(report["exports"]["G3-check"], packet["id"])
+        self.assertEqual(report["roles"]["G3-check"]["result"], reply)
+        self.assertIn(row["id"], report["legacy_gaps"])
+        self.assertIn("alias", report["legacy_gaps"][row["id"]])
+        self.assertIn("alias", panel._render(report))
+        self.assertIn(row["id"], report["unresolved"])
+        self.assertEqual(ledger.read_bytes(), before)
 
     def test_review_excludes_common_assignments_and_codex_rollout_events(self):
         for n, excerpt in enumerate((

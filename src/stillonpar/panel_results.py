@@ -2,7 +2,9 @@
 
 import re
 from itertools import combinations
+from uuid import UUID
 
+from .labels import missing_label
 from .panel_material import (DIMENSIONS, INITIAL, SEVERITY, digest, fields, inventory, items,
                              require, screen_process, slug, text, unique)
 
@@ -57,16 +59,21 @@ def _scope(packet, inspected, status):
     return unchecked, pairs
 
 
-def _session_key(session):
-    """Compare UUID spellings without collapsing punctuation in ordinary aliases."""
-    alias = session.strip().casefold()
-    uuid = alias.removeprefix("urn:uuid:")
+def _session_uuid(session):
+    """Only recognize supported UUIDs. Punctuation in other aliases is significant."""
+    uuid = session.strip().casefold().removeprefix("urn:uuid:")
     if uuid.startswith("{") and uuid.endswith("}"):
         uuid = uuid[1:-1]
     if re.fullmatch(r"[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", uuid):
-        compact = uuid.replace("-", "")
-        return compact if compact != "0" * 32 else "unknown"
-    return alias or "unknown"
+        return UUID(uuid)
+    return None
+
+
+def _session_key(session):
+    if missing_label(session):
+        return "unknown"
+    uuid = _session_uuid(session)
+    return uuid.hex if uuid else session.strip().casefold()
 
 
 def check_session(session, prior, *, replay=False, optional=False):
@@ -78,6 +85,21 @@ def check_session(session, prior, *, replay=False, optional=False):
     require(alias != "unknown", "give each session a distinct alias")
     require(all(key(r["reviewer"]["session"]) != alias for r in prior.values()),
             "initial reviews require distinct sessions")
+
+
+def session_gaps(replies):
+    """Earlier receipts can include placeholder aliases or the same UUID twice."""
+    seen = {}
+    for role in INITIAL:
+        if role not in replies:
+            continue
+        alias = _session_key(replies[role]["reviewer"]["session"])
+        if alias == "unknown":
+            yield role, "missing session alias"
+        elif alias in seen:
+            yield role, f"same session alias as {seen[alias]}"
+        else:
+            seen[alias] = role
 
 
 def _reviewer(role, reviewer, prior, *, replay):
@@ -130,14 +152,22 @@ def _by_clause(response, name):
     require(seen == set(inspected["clauses"]), "address each inspected clause")
 
 
+def _comparison_label(key, value):
+    if key == "session":
+        return _session_key(value)
+    label = value.strip().casefold()
+    if key == "tools" and label == "none":
+        return label
+    return "unknown" if missing_label(value) else label
+
+
 def comparisons(replies):
     """Visible labels and self-reports never establish actual model or tool isolation."""
     for a, b in combinations((r for r in INITIAL if r in replies), 2):
         left, right = (replies[r]["reviewer"] for r in (a, b))
         labels = {}
         for key in ("session", "provider", "model", "tools"):
-            normalize = _session_key if key == "session" else str.casefold
-            pair = (normalize(left[key]), normalize(right[key]))
+            pair = (_comparison_label(key, left[key]), _comparison_label(key, right[key]))
             labels[key] = ("unknown" if "unknown" in pair else
                            "same" if pair[0] == pair[1] else "different")
         yield {"roles": [a, b], "labels": labels, "independence_verified": False,
@@ -242,11 +272,22 @@ def slate_template(material_id, originals):
     }
 
 
-def anonymize(case, material_id, originals, replies, slate):
+def _mentions_alias(body, aliases):
+    return any(re.search(r"(?<![a-z0-9])" + re.escape(alias) + r"(?![a-z0-9])", body, re.I)
+               for alias in aliases)
+
+
+def anonymize(case, material_id, originals, replies, slate, *, replay_gaps=None):
     """Only operator-written, approved paraphrases may cross the phase boundary."""
     fields(slate, "format material candidates", "anonymous slate")
     require(slate["format"] == "review-slate-1" and slate["material"] == material_id,
             "stale candidate material")
+    aliases = [reply["reviewer"]["session"] for reply in replies.values()]
+    # Braces and URN prefixes leave a token boundary before the UUID itself.
+    spellings = set()
+    for alias in aliases:
+        if uuid := _session_uuid(alias):
+            spellings.update((str(uuid), uuid.hex))
     anonymous = {}
     for record in items(slate["candidates"], "candidate list"):
         fields(record, "id approved claim evidence reproduce counterevidence", "candidate")
@@ -261,9 +302,10 @@ def anonymize(case, material_id, originals, replies, slate):
                                         for s in items(record["counterevidence"], "counterevidence")]
         body = "\n".join([candidate["claim"], candidate["evidence"], candidate["reproduce"],
                           *candidate["counterevidence"]])
-        aliases = [reply["reviewer"]["session"] for reply in replies.values()]
-        require(not any(re.search(r"(?<![a-z0-9])" + re.escape(alias) + r"(?![a-z0-9])", body, re.I)
-                        for alias in [*INITIAL, *aliases]), "remove reviewer aliases")
+        require(not _mentions_alias(body, [*INITIAL, *aliases]), "remove reviewer aliases")
+        if _mentions_alias(body, spellings):
+            require(replay_gaps is not None, "remove reviewer aliases")
+            replay_gaps[ident] = "G3 slate disclosed a reviewer session alias"
         screen_process(case, candidate)
         anonymous[ident] = candidate
     require(anonymous.keys() == originals.keys(), "missing candidate restatement")

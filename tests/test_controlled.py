@@ -154,7 +154,7 @@ sys.exit(0)'''):
 
     def test_controlled_condition_includes_launcher_and_profile(self):
         plan = self.call()
-        self.assertEqual(plan["event_protocol"], "exec-json-2")
+        self.assertEqual(plan["event_protocol"], "exec-json-3")
         result = self.call("--confirm", plan["id"])
         self.assertEqual(result["executable_sha256"], plan["executable_sha256"])
         self.assertTrue(result["runner_profile"].startswith("sha256:"))

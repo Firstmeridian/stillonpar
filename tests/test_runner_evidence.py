@@ -164,6 +164,41 @@ class RunnerEvidence(unittest.TestCase):
                 result, _ = self.attempt(step)
                 self.assertEqual(result["outcome"], "protocol_error")
 
+    def test_early_commentary_cannot_certify_a_final_receipt_or_resume(self):
+        for kind in ("item.started", "item.updated"):
+            for phase, end in (("commentary", None), ("commentary", "final_answer"),
+                               ("unknown", "final_answer"), ([], None)):
+                with self.subTest(kind=kind, phase=phase, end=end):
+                    first, second = stream(task="P02"), stream(task="P02", index=1)
+                    message = first["events"][2]["item"]
+                    if end is None:
+                        del message["phase"]
+                    first["events"].insert(2, dict(type=kind, item=dict(
+                        id=message["id"], type=message["type"], phase=phase)))
+                    result, trial = self.attempt(first, second, task="P02")
+                    self.assertEqual(result["outcome"], "protocol_error")
+                    turn, = trial["turns"]
+                    self.assertFalse(turn["delivered"])
+                    self.assertEqual(turn["usage"]["input_tokens"], 15)
+
+    def test_phase_survives_missing_updates_without_affecting_other_items(self):
+        for phase in ("final_answer", None):
+            with self.subTest(phase=phase):
+                step = stream()
+                final = step["events"][2]["item"]
+                del final["phase"]
+                first = dict(id="aside", type="agent_message")
+                last = dict(id=final["id"], type="agent_message")
+                step["events"][2:2] = [
+                    dict(type="item.started", item=dict(first, phase="commentary")),
+                    dict(type="item.updated", item=first),
+                    dict(type="item.completed", item=dict(first, text="still working")),
+                    dict(type="item.started", item=dict(last, phase=phase)),
+                    dict(type="item.updated", item=last),
+                ]
+                result, _ = self.attempt(step)
+                self.assertEqual(result["outcome"], "PASS")
+
     def test_cache_writes_are_observed_only_when_reported(self):
         step = stream(exit=7, diagnostic="HTTP 429")
         step["events"][-1]["usage"].update(cache_write_input_tokens=3, cached_input_tokens=9,

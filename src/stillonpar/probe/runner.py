@@ -32,7 +32,7 @@ ENVELOPE = ('Answer the prompt without tools. Return exactly one JSON object wit
 # A valid turn has one thread. Keep even a flood of contradictory starts inside
 # the 1 MiB trial limit, explicitly marking lost ownership if the cap is reached.
 MAX_SESSIONS = 1024
-EVENT_PROTOCOL = "exec-json-2"
+EVENT_PROTOCOL = "exec-json-3"
 
 
 def _environment(root):
@@ -191,20 +191,28 @@ def _observe(output, receipt, session, turn):
             # progress, a different final message cannot close that item.
             key = item.get("id")
             if (not isinstance(key, str) or not key.strip() or key in finished
-                    or (kind == "item.started" and key in pending)
-                    or pending.get(key, item["type"]) != item["type"]):
+                    or (kind == "item.started" and key in pending)):
                 state = "invalid"
                 continue
+            # An update can omit the phase. It cannot turn the same item
+            # from a progress note into a final receipt.
+            previous_type, previous_phase = pending.get(key, (item["type"], None))
+            phase = item.get("phase") if item["type"] == "agent_message" else None
+            if (previous_type != item["type"] or phase not in (None, "commentary", "final_answer")
+                    or (phase is not None and previous_phase not in (None, phase))):
+                state = "invalid"
+                continue
+            if phase is None:
+                phase = previous_phase
             if kind == "item.completed":
                 pending.pop(key, None)
                 finished.add(key)
             else:
-                pending[key] = item["type"]
+                pending[key] = (item["type"], phase)
             if item["type"] == "agent_message" and kind == "item.completed":
-                if item.get("phase") == "commentary":
+                if phase == "commentary":
                     continue
-                if (item.get("phase") not in (None, "final_answer") or answer is not None
-                        or not isinstance(item.get("text"), str)):
+                if answer is not None or not isinstance(item.get("text"), str):
                     state = "invalid"
                     continue
                 answer = item["text"]

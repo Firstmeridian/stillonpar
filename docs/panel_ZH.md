@@ -110,7 +110,7 @@ stillonpar review report --store "$store" --format json
 stillonpar review revoke --store "$store"
 ```
 
-第三组更正时，同样使用追加命令，输入 `review-amendment-1` 对象。复制本地意见格式，更改格式标识，将 `author` 设为已准备的会话别名。从首次 G3-check 回复复制 `packet`，再将 `latest_adjudication` 中该候选的摘要填入 `supersedes`。演示会生成 `G3-correction.json`。一般意见不能修改这条明确绑定的第三组记录。首次裁决仍然作为可靠性统计依据。
+第三组更正时，同样使用追加命令，输入 `review-amendment-1` 对象。复制本地意见格式，更改格式标识，将 `author` 设为已准备的会话别名。从首次 G3-check 回复复制 `packet`，再将 `latest_adjudication` 中该候选的摘要填入 `supersedes`。演示会生成 `G3-correction.json`。一般意见不能修改这条明确绑定的第三组记录。首次裁决仍然作为可靠性统计依据。第三组用绑定的更正回答自己之前的补证请求时，原请求保留在历史记录中，不再计为反对意见。其他人提出的质疑、不相容的判定和历史证据缺口仍然保留。
 
 更正不能扩大已封存的复核范围。确认、驳回和重复链接两端都必须在原检查范围内。部分复核没有明确列出组合时，仅实质性处置可说明检查过相应组合。请求补证或声明冲突不足以确定覆盖范围。新增检查材料请另开一轮或单独保留本地意见。旧记录中越过检查范围的更正仍然可见，标有 `legacy_gaps`，需要人工复核。
 

@@ -102,7 +102,15 @@ class _Round:
     def dispositions(self):
         decisions = self.replies.get("G3-check", {}).get("decisions", [])
         outcomes = {k: set() for k in self.found}
-        for d in [*decisions, *(n["note"]["decision"] for n in self.notes)]:
+        rows = [(d, True) for d in decisions]
+        rows.extend((note["decision"], note["format"] == "review-amendment-1")
+                    for note in (n["note"] for n in self.notes))
+        for d, linked in rows:
+            # A linked answer closes its own evidence request. Retain every
+            # opposing judgment, independent note and original result.
+            if (linked and d["outcome"] == "request" and d["id"] not in self.legacy_gaps
+                    and self.latest[d["id"]]["decision"]["outcome"] != "request"):
+                continue
             outcomes[d["id"]].add((d["outcome"], d["severity"], d["duplicate_of"]))
         return outcomes
 

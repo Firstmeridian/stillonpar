@@ -237,6 +237,43 @@ class PanelCounterexamples(unittest.TestCase):
                          "confirm")
         self.assertFalse(self.report()["legacy_gaps"])
 
+    def test_answered_g3_request_is_history_until_a_real_dispute(self):
+        self.defer_both(["A"])
+        original = self.report()
+        self.assertCountEqual(original["unresolved"], [self.first, self.second])
+        self.record("append", self.amend(self.first, "confirm", severity="high"))
+        report = self.report()
+        self.assertEqual(report["roles"]["G3-check"], original["roles"]["G3-check"])
+        self.assertFalse(report["dissent"])
+        self.assertEqual(report["unresolved"], [self.second])
+        self.record("append", self.amend(self.second, "duplicate", duplicate_of=self.first))
+        self.assertFalse(self.report()["unresolved"])
+        self.record("append", self.amend(self.first, "dismiss",
+                                         counterevidence=["The rule changed before delivery."]))
+        disputed = self.report()
+        self.assertEqual(disputed["dissent"], [self.first])
+        self.assertCountEqual(disputed["unresolved"], [self.first, self.second])
+
+    def test_g3_correction_does_not_answer_an_independent_challenge(self):
+        self.defer_both(["A"])
+        report = self.report()
+        note = dict(format="review-note-1", material=report["material"], author="maintainer",
+                    decision=dict(self.amend(self.first, "request")["decision"],
+                                  reason="Can you reproduce the input on Linux?"))
+        self.record("append", note)
+        self.record("append", self.amend(self.first, "confirm", severity="high"))
+        self.assertIn(self.first, self.report()["unresolved"])
+        self.assertEqual(self.report()["notes"][0]["note"], note)
+
+    def test_legacy_gap_cannot_support_a_new_duplicate(self):
+        self.defer_both([])
+        old = self.amend(self.first, "confirm", severity="high")
+        self.legacy_record(self.store / "ledger.jsonl", "append", old)
+        note = dict(format="review-note-1", material=old["material"], author="owner",
+                    decision=self.amend(self.second, "duplicate", duplicate_of=self.first)["decision"])
+        with self.assertRaises(ValueError):
+            self.record("append", note)
+
     def test_preserve_legacy_out_of_scope_correction_as_unresolved(self):
         self.defer_both([])
         ledger = self.store / "ledger.jsonl"

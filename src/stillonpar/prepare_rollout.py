@@ -3,12 +3,13 @@
 Only explicit event_msg boundaries and messages count. ResponseItem copies can
 also contain injected context. They cannot serve as independent user requests.
 """
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 import hashlib
 import re
 import shlex
 
 from .evaluate import loads
+from .order import epoch_us
 
 
 _TYPED = {"UserMessage": "userMessage", "AgentMessage": "agentMessage",
@@ -19,19 +20,19 @@ _SKIPPED = {"token_count", "agent_reasoning", "agent_reasoning_raw_content",
             "thread_settings_applied", "thread_goal_updated"}
 
 
-def _recorded_ms(record):
+def _recorded_us(record):
     """Use the envelope as a conservative bound when the event has no exact time."""
     if "timestamp" not in record:
         return None
     raw = record["timestamp"]
-    if not isinstance(raw, str):
+    # fromisoformat silently discards further fractional digits. A later event
+    # must not move to the cutoff just because the clock has finer precision.
+    if not isinstance(raw, str) or re.search(r"[.,]\d{6}\d*[1-9]", raw):
         raise ValueError
     when = datetime.fromisoformat(raw)
     if when.tzinfo is None:
         raise ValueError
-    delta = when - datetime(1970, 1, 1, tzinfo=timezone.utc)
-    # Round up so a fractional millisecond cannot move evidence before a handoff.
-    return (delta + timedelta(microseconds=999)) // timedelta(milliseconds=1)
+    return epoch_us(when)
 
 
 def _item(event, line, recorded_ms):
@@ -137,11 +138,14 @@ def read_rollout(path, ordinal, gaps, text_mode):
             if not isinstance(event, str):
                 raise ValueError("invalid event type")
             try:
-                recorded_ms = _recorded_ms(record)
+                recorded_us = _recorded_us(record)
             except ValueError:
-                recorded_ms = None
+                recorded_us = None
                 gaps.append(f"{here} invalid event timestamp")
                 body = dict(body, truncated=True)
+            # Keep the original rounded projection for revision pins. Its eventDigest
+            # binds the raw lines, including the exact timestamps used for decisions.
+            recorded_ms = None if recorded_us is None else (recorded_us + 999) // 1000
             if record.get("truncated"):
                 body = dict(body, truncated=True)
             if event == "thread_rolled_back":
@@ -155,7 +159,8 @@ def read_rollout(path, ordinal, gaps, text_mode):
                     gaps.append(f"{here} incomplete or mismatched turn start")
                     current["mismatch"] = True
                 digest = hashlib.sha256(raw)
-                turns.append(current)
+                recorded = {"started_at": recorded_us, "items": {}}
+                turns.append((current, recorded))
             elif event in _SKIPPED:
                 continue
             elif current is None or body.get("turn_id", current["id"]) != current["id"] or (
@@ -172,20 +177,24 @@ def read_rollout(path, ordinal, gaps, text_mode):
                     current["completedAt"] = body.get("completed_at")
                     if recorded_ms is not None:
                         current["completedAtMs"] = recorded_ms
+                        recorded["completed_at"] = recorded_us
                     current["truncated"] = bool(current.get("mismatch") or body.get("truncated"))
                     current = None
                 else:
                     current["items"].append(_item(body, line, recorded_ms))
+                    if recorded_us is not None and not body.get("completed_at_ms"):
+                        recorded["items"][line] = recorded_us
 
     if not meta:
         raise ValueError("expected rollout session_meta")
     if not turns:
         gaps.append(f"{where} no explicit turn boundaries")
     result = []
-    for number, turn in enumerate(turns, 1):
+    for number, (turn, recorded) in enumerate(turns, 1):
         if ambiguous:
             turn["truncated"] = True
         location = {"index": ordinal, "page": 1, "turn": number, "line": turn["sourceLine"],
                     "page_truncated": False}
-        result.append(_turn(turn, location, meta, f"{where} turn {number}", gaps, text_mode))
+        result.append(_turn(turn, location, meta, f"{where} turn {number}", gaps, text_mode,
+                            recorded=recorded))
     return result

@@ -6,7 +6,7 @@ import re
 from collections.abc import Iterable
 from pathlib import Path
 
-from .order import edit_after
+from .order import bounds, consistent_item, consistent_turn, edit_after
 from .evaluate import loads
 
 _SOURCE = "codex-cli 0.172.0-alpha.2"
@@ -123,16 +123,30 @@ def _item(raw, position, where, gaps, text_mode):
     return item
 
 
-def _turn(raw, location, metadata, where, gaps, text_mode):
+def _recorded_time(record, field, us):
+    """Keep the containing millisecond and any finer rollout precision."""
+    if us is not None:
+        record[field + "_ms"] = us // 1000
+        if us % 1000:
+            record[field + "_us"] = us
+
+
+def _turn(raw, location, metadata, where, gaps, text_mode, *, recorded=None):
     if not isinstance(raw, dict):
         raise ValueError("expected a turn object")
     status = _identifier(raw.get("status") or "unknown")
     started, ended = _number(raw.get("startedAt")), _number(raw.get("completedAt"))
-    ended_ms = _number(raw.get("completedAtMs"))
-    inconsistent_end = ended_ms is not None and ended_ms // 1000 != ended
+    times = {"started_at": started, "completed_at": ended,
+             "completed_at_ms": _number(raw.get("completedAtMs"))}
+    if "startedAtMs" in raw:
+        times["started_at_ms"] = _number(raw["startedAtMs"])
+    if recorded:
+        for field in ("started_at", "completed_at"):
+            _recorded_time(times, field, recorded.get(field))
+    unambiguous = consistent_turn(times)
     if status not in _STATUSES:
         gaps.append(f"{where} missing or unknown turn status")
-    if started is None or ended is None or ended < started or inconsistent_end:
+    if started is None or ended is None or not unambiguous:
         gaps.append(f"{where} incomplete or inconsistent times")
     view = _identifier(raw.get("itemsView") or "unknown")
     if view != "full" or _incomplete(raw):
@@ -144,9 +158,14 @@ def _turn(raw, location, metadata, where, gaps, text_mode):
     if not isinstance(events, list):
         raise ValueError("expected an item list")
     items, identifiers = [], set()
-    unambiguous = not inconsistent_end
     for pos, event in enumerate(events, 1):
         item = _item(event, pos, f"{where} item {pos}", gaps, text_mode)
+        if recorded:
+            _recorded_time(item, "completed_at", recorded["items"].get(item["line"]))
+        if not consistent_item(times, item):
+            gaps.append(f"{where} item {pos} inconsistent times")
+            item["complete"] = False
+            item["time_conflict"] = True
         if item["id"] and item["id"] in identifiers:
             unambiguous = False
             gaps.append(f"{where} item {pos} duplicate item ID")
@@ -159,8 +178,7 @@ def _turn(raw, location, metadata, where, gaps, text_mode):
         "complete": bool(items) and view == "full" and not _incomplete(raw) and unambiguous,
         "locations": [dict(location, source=metadata["source"], archived=metadata["archived"],
                            full_request=metadata["full_request"])],
-        "started_at": started, "completed_at": ended, "items": items,
-        "completed_at_ms": ended_ms,
+        **times, "items": items,
     }
     turn["edit_after_command"] = edit_after([(turn, item) for item in items])
     return turn
@@ -264,12 +282,23 @@ def _read_index(index, ordinal, gaps, text_mode):
 
 
 def _sort_keys(turns):
+    # Keep cursor order when the next turn has only a whole-second start
+    # compatible with the preceding precise time. These keys are display only.
+    dated, previous = [], None
+    for turn in turns:
+        when, latest = bounds(turn, "started_at")
+        if when is None:
+            when, latest = bounds(turn, "completed_at")
+        if when is not None:
+            if previous is not None and when < previous <= latest:
+                when = previous
+            previous = when
+        dated.append((when, turn))
+
     # Walk back from the next dated turn. A negative position keeps its undated
     # predecessors ahead of every copy of that turn, even across partial imports.
-    # These keys order the display only and never supply an event timestamp.
     anchor, position = None, 0
-    for turn in reversed(turns):
-        when = turn["started_at"] if turn["started_at"] is not None else turn["completed_at"]
+    for when, turn in reversed(dated):
         if when is not None and when != anchor:
             anchor, position = when, 0
         yield (anchor is None, anchor, position), turn

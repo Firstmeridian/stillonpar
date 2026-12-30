@@ -17,7 +17,7 @@ stillonpar prepare list --index selected.jsonl --since 2026-12-29 --until 2026-1
   --timezone Asia/Taipei --contains export --format json
 ```
 
-结果列出会话和轮次标识、计数、命令位置和候选结束时间。仅在材料已脱敏时使用 `--include-text` 预览正文。文本筛选在本地执行，对可显示消息进行不区分大小写的匹配。候选日期按轮次结束时间筛选，并计入已知的最后毫秒。审计窗口只依据已声明的交付时间。标识绑定线程、分支、来源版本和轮次修订。完整分页必须来自绑定的版本，不能用其他版本的完整副本补齐当前版本的部分记录。材料变化后请重新列出。
+结果列出会话和轮次标识、计数、命令位置和候选结束时间。仅在材料已脱敏时使用 `--include-text` 预览正文。文本筛选在本地执行，对可显示消息进行不区分大小写的匹配。候选日期按轮次结束时间的记录精度筛选，最高精确到微秒。审计窗口只依据已声明的交付时间。标识绑定线程、分支、来源版本和轮次修订。完整分页必须来自绑定的版本，不能用其他版本的完整副本补齐当前版本的部分记录。材料变化后请重新列出。
 
 选择范围时请纳入较早的指令。按开始时间顺序重复使用 `--turn TOKEN` 选择提供佐证的轮次，最后指定交付来源。如果会话 A 的轮次进行期间，会话 B 补充了说明，最终由 A 交付，请用对应的轮次标识按 `--turn "$B" --turn "$A"` 排列。别名按选择顺序分配，因此 B 为 `U1`，A 为 `U2`。只有在所有输入轮次均属于同一范围时，才使用 `--all-turns`。如果其他会话可能与候选交付来源同时或更晚结束，包括结束时间缺失的情况，请显式选择各轮次。仅设置 `--at` 无法确定交付来源。
 
@@ -113,7 +113,11 @@ python3 -I tools/wsl_trial.py --index "$SELECTED_COPY" --repo "$TARGET" --input 
 
 [Codex App Server](https://developers.openai.com/codex/app-server/) 可用 `thread/read` 读取元数据，用 `thread/turns/list` 按游标分页。本地从 `codex-cli 0.172.0-alpha.2` 生成的协议默认降序并仅返回摘要。请显式请求 `itemsView: "full"`，逐页跟随 `nextCursor` 至 null。[请求处理代码](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/app-server/src/request_processors/thread_processor.rs) 将完整加载描述为过渡兼容路径。[官方协议说明](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/app-server/README.md) 详述了条目锚点、可选的毫秒时间戳与延迟返回的输出。在支持的情况下，`thread/items/list` 默认升序，可能还需单独分页。StillOnPar 会标记延迟或不完整记录，不会主动补取、自动发现线程。默认列表可能遗漏归档或 exec 线程，也可能更新索引。旧服务端可能忽略 ID 筛选。只读工作优先采用明确选定的文件。
 
-实验性的 rollout 导入器依据[记录器](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/rollout/src/recorder.rs)、[持久化策略](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/rollout/src/policy.rs)和[类型化条目](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/protocol/src/items.rs)实现。它从 `event_msg` 提取明确的轮次边界、消息、命令完成记录及文件变更，支持 `item_completed`。`response_item` 中重复的模型上下文不可作为用户核准证据。起始记录截断或指向其他线程时，该轮次视为不完整。事件缺少完成时间时，导入器会使用所在 rollout 行的时间戳（若有）。无时间戳的条目使用轮次结束时间，计入已知的最后毫秒。核准前请对照交付时刻检查这些时间。事件缺失、文件不完整、版本不明和不支持的工具都会限制覆盖。导入器不能回放经过压缩、继承或回退的历史，不能补出缺失工具记录，也不能从文件名推断归档状态。遇到这些情况，请提供已还原的分页导出。本地试验中，复制带连续序号的分页 rollout 后，在没有预先生成的历史数据库时，可获取元数据，但轮次和条目均为零。空结果意味着覆盖未知。参见[历史投影实现](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/thread-store/src/local/thread_history_materialization.rs)。
+实验性的 rollout 导入器依据[记录器](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/rollout/src/recorder.rs)、[持久化策略](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/rollout/src/policy.rs)和[类型化条目](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/protocol/src/items.rs)实现。它从 `event_msg` 提取明确的轮次边界、消息、命令完成记录及文件变更，支持 `item_completed`。`response_item` 中重复的模型上下文不可作为用户核准证据。起始记录截断或指向其他线程时，该轮次视为不完整。记录器在写入每行时标记时间。事件缺少明确的完成时间时，导入器会使用所在行的时间戳（若有）。参考版本的记录器精确到毫秒，导入器也会保留所选副本中的微秒。微秒之后仍有非零数字时会标记缺口。延迟写入导致时间与轮次边界矛盾时，也需要复核。
+
+草稿默认采用 `prepare list` 显示的轮次结束时间。请对照实际交付时刻核查。恰好在交付时刻完成的完整条目可用。更晚的条目保留在历史中，不能作为此次交付的依据。只有 `startedAtMs` 或没有时间戳的条目使用列出的轮次结束时间，包括最后一秒内已知的小数部分。缺少或相互矛盾的结束时间无法证明该条目在交付时已可用。精确的轮次开始时间可以排除更早的条目。核准前请检查缺口。
+
+事件缺失、文件不完整、版本不明和不支持的工具都会限制覆盖。导入器不能回放经过压缩、继承或回退的历史，不能补出缺失工具记录，也不能从文件名推断归档状态。遇到这些情况，请提供已还原的分页导出。本地试验中，复制带连续序号的分页 rollout 后，在没有预先生成的历史数据库时，可获取元数据，但轮次和条目均为零。空结果意味着覆盖未知。参见[历史投影实现](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/thread-store/src/local/thread_history_materialization.rs)。
 
 [可选的本地 API 试验](../tools/codex_trial.py)仅用合成的旧格式 rollout。先运行 `python3 -I tools/codex_trial.py` 预览，再加 `--run`，使用临时主目录和最小环境启动可信的 `codex app-server --stdio`。需要 Linux 的 libseccomp.so.2。若无法启用套接字限制，工具会拒绝启动。该限制只适用于本试验，不能证明一般性的进程隔离。
 

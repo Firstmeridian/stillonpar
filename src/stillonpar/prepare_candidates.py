@@ -1,13 +1,12 @@
 """Local selection handles, conservative literal suggestions and Git candidates."""
-from datetime import datetime, timezone
+from datetime import timedelta
 import json
 import re
 
 from .evaluate import loads
-from .order import ordered_instructions
+from .order import EPOCH, ordered_instructions, turn_end_us
 from .prepare_bindings import digest
 from .revisions import _git
-from .timeline import turn_end_ms
 
 
 def token(turn):
@@ -16,12 +15,12 @@ def token(turn):
 
 def candidate_time(turn):
     """Do not round the last known item down to the turn's whole second."""
-    end_ms = turn_end_ms(turn)
-    if end_ms is None:
+    end_us = turn_end_us(turn)
+    if end_us is None:
         return None
     try:
-        return datetime.fromtimestamp(end_ms / 1000, timezone.utc).isoformat()
-    except (OverflowError, OSError, ValueError):
+        return (EPOCH + timedelta(microseconds=end_us)).isoformat()
+    except OverflowError:
         return None
 
 

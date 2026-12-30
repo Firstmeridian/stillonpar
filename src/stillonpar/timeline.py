@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .evaluate import loads
 from .history import full_sources, load_histories
-from .order import edit_after
+from .order import bounds, edit_after, epoch_us, turn_end_us
 from .report import safe
 
 
@@ -48,41 +48,14 @@ def window(since=None, until=None, timezone="UTC"):
     return includes
 
 
-def turn_end_ms(turn):
-    """Bound untimed items by the same latest known end used for listing."""
-    end = turn["completed_at"]
-    if end is None:
-        return None
-    exact = turn.get("completed_at_ms")
-    if exact is not None:
-        return exact if exact // 1000 == end else None
-    times = (item.get(field) for item in turn["items"] for field in ("started_at_ms", "completed_at_ms"))
-    return max((v for v in times if v is not None and v // 1000 == end), default=end * 1000)
-
-
-def _available(turn, item, cutoff, end_ms):
+def _available(item, cutoff, end_us):
     """An undated item is bounded by the end of its turn, never by its start."""
-    start, end = turn["started_at"], turn["completed_at"]
-
-    def milliseconds(name):
-        ms, seconds = item.get(name + "_ms"), item.get(name)
-        if seconds is None:
-            return ms
-        if ms is not None and seconds != ms // 1000:
-            raise ValueError("conflicting item timestamps")
-        return seconds * 1000 if ms is None else ms
-
-    began, done = milliseconds("started_at"), milliseconds("completed_at")
-    # Turn timestamps have second resolution. An item with a millisecond
-    # timestamp may be in the last fractional second of that same turn.
-    upper = turn.get("completed_at_ms")
-    if upper is None and end is not None:
-        upper = end * 1000 + 999
+    if item.get("time_conflict"):
+        return False
+    done, _ = bounds(item, "completed_at")
     if done is None:
-        done = upper if item.get("started_at_ms") is not None else end_ms
-    bounds = [v for v in (None if start is None else start * 1000, began, done, upper)
-              if v is not None]
-    return done is not None and done / 1000 <= cutoff and bounds == sorted(bounds)
+        done = end_us
+    return done is not None and done <= cutoff
 
 
 def bind(entry, by_turn):
@@ -91,7 +64,7 @@ def bind(entry, by_turn):
     visible = []
     previous_start = None
     session_starts = {}
-    cutoff = instant(entry["at"]).timestamp()
+    cutoff = epoch_us(instant(entry["at"]))
     selected = set()
     for ref in records(entry.get("turns", []), "turns"):
         alias = label(ref.get("id"), "turn alias")
@@ -105,7 +78,8 @@ def bind(entry, by_turn):
                    and (version is None or version in full_sources(turn))]
         found = choices[0] if len(choices) == 1 else None
         excluded = []
-        if found and found["started_at"] is not None and found["started_at"] > cutoff:
+        when, latest = bounds(found, "started_at") if found else (None, None)
+        if when is not None and when > cutoff:
             gaps.append(f"{alias} starts after the declaration")
             found = None
         if not found:
@@ -118,20 +92,19 @@ def bind(entry, by_turn):
             if identity in selected:
                 raise ValueError("duplicate resolved turn in one declaration")
             selected.add(identity)
-            when = found["started_at"]
-            end_ms = turn_end_ms(found)
+            end_us = turn_end_us(found)
             session = found["thread"], found["branch"]
             if when is not None:
-                if previous_start is not None and when < previous_start:
+                if previous_start is not None and latest < previous_start:
                     # The explicit source stays last even if its session was
                     # already open when another session supplied a clarification.
-                    if (alias != entry.get("source") or end_ms is None
-                            or end_ms < previous_start * 1000 or when < session_starts.get(session, when)):
+                    if (alias != entry.get("source") or end_us is None
+                            or end_us < previous_start or latest < session_starts.get(session, when)):
                         raise ValueError("list bound turns in chronological order")
-                previous_start = when
-                session_starts[session] = when
+                previous_start = when if previous_start is None else max(when, previous_start)
+                session_starts[session] = max(when, session_starts.get(session, when))
             for item in found["items"]:
-                if not _available(found, item, cutoff, end_ms):
+                if not _available(item, cutoff, end_us):
                     excluded.append(item["position"])
                     continue
                 if item["type"] in ("commandExecution", "fileChange"):

@@ -120,6 +120,16 @@ class ProbeCLI(unittest.TestCase):
         self.assertEqual(no_baseline["pairs"][0]["change"], "MISSING")
         self.assertTrue(no_baseline["gaps"])
 
+    def test_invalid_offset_rejected_before_import_for_every_grader(self):
+        from stillonpar.probe.tasks import GRADERS
+        record = self.template(started="2026-01-11T00:00:00+00:60")
+        for grader in GRADERS:
+            with self.subTest(grader=grader):
+                self.submit(dict(record, grader=grader), ok=False)
+                self.assertFalse(list((self.cwd / "log").iterdir()))
+        self.assertEqual(self.submit(dict(record, started="2026-01-11T00:00:00+01:00"))["outcome"],
+                         "PASS")
+
     def test_recover_a_crashed_trial_without_replacing_it(self):
         from stillonpar.probe.records import ledger
         record = self.template()

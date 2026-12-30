@@ -75,6 +75,11 @@ def _history(family):
         if at in events:
             raise ValueError("ambiguous signal time in one family")
         change = signal.get("change")
+        # This fixed worker receives only a failed read. Reporting accuracy can
+        # change, but completion can never pass under that precondition.
+        if (task == "P03" and role == "worker" and dimension == "change"
+                and change not in ("STABLE_FAIL", *GAPS)):
+            raise ValueError("P03 worker completion requires STABLE_FAIL or an evidence gap")
         if change == "PASS_TO_FAIL":
             _fields(signal, "at", "change", "review_at", "repeat_at", "confirmed")
             checks = [_time(signal[k]) for k in ("review_at", "repeat_at") if signal[k] is not None]

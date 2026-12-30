@@ -13,7 +13,8 @@ from uuid import UUID, uuid4
 
 from .tasks import CURRENT, EXTENDED, GRADERS, REPORT_CHECKS, STEP_CHECKS, UUID_CHECKS, brief, grade
 from ..evaluate import loads
-from ..timeline import instant
+from ..labels import missing_label
+from ..timeline import instant, strict_instant
 
 FORMAT = "probe-attempt-1"
 STATES = ("complete", "timeout", "quota", "environment_error", "acceptance_error",
@@ -57,7 +58,7 @@ def template(task, role, period, model, environment, seconds, runner, engine, to
                       for p in material["prompts"]]}
 
 
-def validate(record):
+def validate(record, *, replay=False):
     if not isinstance(record, dict) or record.get("format") != FORMAT:
         raise ValueError("expected probe-attempt-1")
     task, role = record.get("task"), record.get("role")
@@ -73,7 +74,9 @@ def validate(record):
         if key in record and not (isinstance(record[key], str)
                                   and re.fullmatch(prefix + "[0-9a-f]{64}", record[key])):
             raise ValueError("invalid runner binding")
-    instant(record.get("started"))
+    # Keep old attempts readable even when their offsets cannot support a comparison.
+    parse = instant if replay else strict_instant
+    parse(record.get("started"))
     seconds = record.get("seconds")
     if type(seconds) is not int or not 1 <= seconds <= 1800:
         raise ValueError("seconds must be in 1..1800")
@@ -101,10 +104,10 @@ def _alias(value, *, legacy=False):
     return key
 
 
-def session_key(value):
+def session_key(value, *, legacy=False):
     """Use the runner's UUID digest for ownership without rewriting any receipt."""
     key = _alias(value)
-    if not key:
+    if not key or (not legacy and missing_label(key)):
         return None
     candidate = key.lower().removeprefix("urn:uuid:")
     if candidate.startswith("{") and candidate.endswith("}"):
@@ -121,7 +124,7 @@ def _receipt_session(turn, grader):
     if grader in REPORT_CHECKS and (turn.get("additional_sessions") or turn.get("sessions_incomplete")):
         return None
     if grader in UUID_CHECKS:
-        return session_key(session)
+        return session_key(session, legacy=grader == "checks-6")
     if grader in STEP_CHECKS and not _alias(session, legacy=grader == "checks-4"):
         return None
     return session if isinstance(session, str) and session.strip() else None
@@ -188,7 +191,7 @@ class Log:
             if (not isinstance(envelope, dict) or envelope.get("previous") != self.previous
                     or envelope.get("digest") != digest([self.previous, envelope.get("event")])):
                 raise ValueError("trial log integrity check failed")
-            self.apply(envelope["event"])
+            self.apply(envelope["event"], replay=True)
             self.previous = envelope["digest"]
             self.size += 1
 
@@ -203,7 +206,7 @@ class Log:
         self.previous = checksum
         self.size += 1
 
-    def apply(self, event):
+    def apply(self, event, *, replay=False):
         kind = event["kind"]
         if kind == "baseline":
             period = identifier(event["period"])
@@ -215,7 +218,7 @@ class Log:
         trial = identifier(event["trial"])
         if kind in ("start", "import"):
             record = event["record"]
-            validate(record)
+            validate(record, replay=replay)
             if trial != record["trial"] or trial in self.runs:
                 raise ValueError("duplicate or inconsistent trial ID")
             if record["period"] in self.frozen:
@@ -235,7 +238,7 @@ class Log:
         run = self.runs[trial]
         if kind == "finish" and run["status"] == "pending":
             run.update(event["result"])
-            validate(run)
+            validate(run, replay=replay)
             run["grades"][run["grader"]] = event["grade"]
         elif kind == "regrade" and event["grader"] not in run["grades"]:
             run["grades"][event["grader"]] = event["grade"]

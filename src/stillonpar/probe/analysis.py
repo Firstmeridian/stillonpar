@@ -5,10 +5,18 @@ import math
 
 from .records import identifier, session_key
 from .tasks import dimensions, valid_report
-from ..timeline import instant
+from ..timeline import strict_instant
 
 CONDITIONS = ("material", "version", "environment", "model", "runner", "engine", "tools",
               "seconds", "origin", "executable_sha256", "runner_profile")
+USAGE_FIELDS = ("input_tokens", "output_tokens", "cached_input_tokens",
+                "reasoning_output_tokens", "cache_write_input_tokens")
+
+
+def conflicting_sessions(turns):
+    """Even turns with no usage readings can contradict the thread attribution."""
+    return any(not t.get("session") or t["session"] != turns[0]["session"]
+               or t.get("additional_sessions") or t.get("sessions_incomplete") for t in turns)
 
 
 def summary(record, grader=None):
@@ -17,14 +25,18 @@ def summary(record, grader=None):
         "cost_usd", "grader", *CONDITIONS)}
     telemetry = record.get("telemetry")
     if isinstance(telemetry, dict):
+        fields = USAGE_FIELDS
         if record.get("origin") == "controlled":
             basis = record.get("usage_basis")
+            # An older runner could keep a total after a conflicting resume.
+            if basis in ("thread_total", "cli_snapshot") and conflicting_sessions(record["turns"]):
+                basis = "inconsistent"
+            if basis == "inconsistent":
+                fields = ()
             result["usage_basis"] = (basis if basis in ("thread_total", "cli_snapshot", "inconsistent")
                                      else "legacy_sum")
         result["telemetry"] = {k: v for k, v in telemetry.items()
-                               if k in ("input_tokens", "output_tokens", "cached_input_tokens",
-                                        "cache_write_input_tokens",
-                                        "reasoning_output_tokens", "usage_turns", "expected_turns")
+                               if k in (*fields, "usage_turns", "expected_turns")
                                and type(v) is int and v >= 0}
     selected = grader or record["grader"]
     score = record["grades"].get(selected, {"outcome": "pending" if record["status"] == "pending"
@@ -53,8 +65,11 @@ def _pair(left, right):
     if not left or not right:
         return {"change": "MISSING", "gaps": ["missing baseline" if not left else "missing current"]}
     differences = [k for k in (*CONDITIONS, "evaluated_with") if left[k] != right[k]]
-    if instant(left["started"]) >= instant(right["started"]):
-        differences.append("chronology")
+    try:
+        if strict_instant(left["started"]) >= strict_instant(right["started"]):
+            differences.append("chronology")
+    except ValueError:
+        differences.append("timestamp")
     required = ["model", "environment", "runner", "engine", "tools"]
     if left["origin"] == "controlled":
         required += ["executable_sha256", "runner_profile"]
@@ -178,11 +193,16 @@ def compare(log, baselines, currents, grader):
         if any(r.get("elapsed_ms") is None for r in timed):
             gaps.append(f"{task} {role} missing elapsed time, budget or window unverified")
             blocked.add((task, role))
-        first = min((instant(r["started"]) for r in selected if r["period"] in currents),
-                    default=None)
-        if first and any((first - instant(r["started"])) // timedelta(microseconds=1)
+        try:
+            starts = [(r, strict_instant(r["started"])) for r in timed]
+        except ValueError:
+            gaps.append(f"{task} {role} invalid timestamp, window unverified")
+            blocked.add((task, role))
+            starts = []
+        first = min((at for r, at in starts if r["period"] in currents), default=None)
+        if first and any((first - at) // timedelta(microseconds=1)
                          <= r["elapsed_ms"] * 1000
-                         for r in timed if r["period"] in baselines
+                         for r, at in starts if r["period"] in baselines
                          and r.get("elapsed_ms") is not None):
             gaps.append(f"{task} {role} overlapping baseline and current windows")
             blocked.add((task, role))
@@ -190,7 +210,7 @@ def compare(log, baselines, currents, grader):
             gaps.append(f"{task} {role} mixes conditions across pairs")
             for dimension in outcomes:
                 series[task, role, dimension] = ["INCOMPARABLE"] * len(currents)
-    return {"comparison": "matched-4", "pairs": pairs, "gaps": gaps, "signals": [
+    return {"comparison": "matched-5", "pairs": pairs, "gaps": gaps, "signals": [
         dict(task=t, role=r, dimension=d, **signal(changes, frozen, (t, r) not in blocked))
         for (t, r, d), changes in series.items()],
         "limits": "Per task only. Independent matched periods assumed. Confirm on new trials."}

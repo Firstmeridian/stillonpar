@@ -15,6 +15,29 @@ SCRIPT = ROOT / "tools/probe_transport_trial.py"
 
 
 class TransportTrial(unittest.TestCase):
+    def test_session_conflicts_invalidate_totals_even_without_a_new_reading(self):
+        from stillonpar.probe import analysis, runner
+        first = dict(session="thread", usage=dict(input_tokens=120, output_tokens=30))
+        for changes in (dict(session="other"), dict(session=None),
+                        dict(additional_sessions=["other"]), dict(sessions_incomplete=True), {}):
+            for counts in ({}, dict(usage=dict(input_tokens=0, output_tokens=0))):
+                with self.subTest(changes=changes, counts=counts):
+                    trial = dict(engine="0.172.0-alpha.2", telemetry=dict(expected_turns=2),
+                                 turns=[first], origin="controlled", grader="checks-6",
+                                 status="protocol_error", grades={"checks-6": {"outcome": "protocol_error"}})
+                    runner._usage(trial)
+                    trial["turns"].append({"session": "thread", **changes, **counts})
+                    # Earlier ledgers can contain the stale aggregate from turn one.
+                    historical = analysis.summary(trial)
+                    runner._usage(trial)
+                    expected = dict(expected_turns=2, usage_turns=1)
+                    if not changes:
+                        expected.update(first["usage"])
+                    for summary in (trial, historical):
+                        self.assertEqual(summary["usage_basis"], "inconsistent" if changes else "thread_total")
+                        self.assertEqual(summary["telemetry"], expected)
+                    self.assertEqual(first["usage"], dict(input_tokens=120, output_tokens=30))
+
     def test_default_only_previews_no_client_or_home_required(self):
         proc = subprocess.run([sys.executable, "-I", SCRIPT], capture_output=True,
                               text=True, env={"PATH": "", "HOME": os.devnull}, timeout=10)

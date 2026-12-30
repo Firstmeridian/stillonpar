@@ -40,10 +40,11 @@ class UpgradeTests(unittest.TestCase):
         for grader in grades:
             old[grader] = {"attempts": [dict(a, evaluated_with=grader) for a in attempts]}
         current = deepcopy(old)
+        new_grades = ["checks-4", "checks-5", "checks-6", "checks-7"]
         for report in current.values():
             for attempt in report["attempts"]:
-                attempt["available"] = grades + ["checks-4", "checks-5", "checks-6"]
-        for grader in ("checks-4", "checks-5", "checks-6"):
+                attempt["available"] = grades + new_grades
+        for grader in new_grades:
             current[grader] = {
                 "frozen": True, "first": {"UNKNOWN": 1}, "additional": {"PASS": 1},
                 "attempts": [dict(a, outcome=outcome, evaluated_with=grader,
@@ -58,10 +59,11 @@ class UpgradeTests(unittest.TestCase):
         damaged["checks-4"]["first"] = {"PASS": 1}
         damaged["checks-5"]["attempts"][0]["turns"][0]["status"] = "PASS"
         damaged["checks-6"]["attempts"][1]["turns"][1]["status"] = "UNKNOWN"
+        damaged["checks-7"]["additional"] = {"FAIL": 1}
         for key, report in damaged.items():
             with self.subTest(key=key), self.assertRaises(RuntimeError):
                 check(old, {**current, key: report})
-        for grader in ("checks-4", "checks-5", "checks-6"):
+        for grader in new_grades:
             missing = deepcopy(current)
             missing[grader]["attempts"][0]["turns"].pop()
             with self.subTest(grader=grader), self.assertRaises(RuntimeError):

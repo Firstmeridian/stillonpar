@@ -10,7 +10,7 @@ import time
 from uuid import UUID, uuid4
 
 from ..process import _capture, _execute, Stopped
-from .analysis import summary
+from .analysis import USAGE_FIELDS, conflicting_sessions, summary
 from .records import digest, identifier, ledger, loads, now, session_key, template
 from .tasks import CURRENT, brief, read_step
 
@@ -101,14 +101,12 @@ def _thread(value, seen, turn):
     return current
 
 
-USAGE_FIELDS = ("input_tokens", "output_tokens", "cached_input_tokens",
-                "reasoning_output_tokens", "cache_write_input_tokens")
-
-
 def _usage(result):
     """Codex 0.172.0-alpha.2 emits the thread total again on each resume."""
     turns = result["turns"]
     basis = "thread_total" if result.get("engine") == "0.172.0-alpha.2" else "cli_snapshot"
+    if conflicting_sessions(turns):
+        basis = "inconsistent"
     telemetry = result["telemetry"]
     telemetry["usage_turns"] = 0
     totals = {}
@@ -119,9 +117,7 @@ def _usage(result):
             continue
         if "input_tokens" in counts and "output_tokens" in counts:
             telemetry["usage_turns"] += 1
-        if (not turn["session"] or turn["session"] != turns[0]["session"]
-                or turn.get("additional_sessions") or turn.get("sessions_incomplete")
-                or any(v < totals.get(k, 0) for k, v in counts.items())):
+        if any(v < totals.get(k, 0) for k, v in counts.items()):
             basis = "inconsistent"
         totals = counts
     for key in USAGE_FIELDS:

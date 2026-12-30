@@ -1,4 +1,5 @@
 """An observation window and a session have the same scope across retries."""
+from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from uuid import UUID
@@ -28,7 +29,7 @@ class SessionIdentity(unittest.TestCase):
         other = match(str(UUID(int=SESSION.int + 1)))
         self.assertEqual(other["signals"][0]["status"], "RECHECK_DECLINE")
         self.assertEqual(other["signals"][0]["sign_p"], 0.0078125)
-        self.assertEqual(other["comparison"], "matched-4")
+        self.assertEqual(other["comparison"], "matched-5")
 
     def test_missing_uuid_suppresses_even_legacy_comparisons(self):
         nil = UUID(int=0)
@@ -52,16 +53,65 @@ class SessionIdentity(unittest.TestCase):
                 for step, alias in zip(trial["turns"], aliases, strict=True):
                     step["session"] = alias
                 log.record(trial)
-            self.assertEqual(tasks.CURRENT, "checks-6")
-            self.assertEqual(log.regrade(tasks.CURRENT), 2)
-            self.assertEqual(log.regrade(tasks.CURRENT), 0)
+            self.assertEqual(tasks.CURRENT, "checks-7")
+            for grader in ("checks-6", tasks.CURRENT):
+                self.assertEqual(log.regrade(grader), 2)
+                self.assertEqual(log.regrade(grader), 0)
         with records.ledger(root) as log:
             for i, (old, new) in enumerate([("RUN_ERROR", "PASS"), ("PASS", "RUN_ERROR")]):
                 self.assertEqual(analysis.report(log, f"p{i}", "checks-5")["first"], {old: 1})
-                self.assertEqual(analysis.report(log, f"p{i}", tasks.CURRENT)["first"], {new: 1})
+                for grader in ("checks-6", tasks.CURRENT):
+                    self.assertEqual(analysis.report(log, f"p{i}", grader)["first"], {new: 1})
             first, second = log.runs.values()
             self.assertEqual(first["turns"][0]["session"], SESSION.urn)
             self.assertEqual(second["turns"][1]["session"], UUID(int=0).urn)
+
+    def test_unresolved_receipts_lose_credit_only_under_new_checks(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        with records.ledger(root) as log:
+            for i, alias in enumerate(("not available", "\ufe0f", "未知")):
+                trial = run_record("P01", "worker", i)
+                trial["grader"] = "checks-6"
+                trial["turns"][0]["session"] = alias
+                self.assertEqual(log.record(trial)["grades"]["checks-6"]["outcome"], "PASS")
+                log.append(dict(kind="baseline", period=trial["period"], at=records.now()))
+            receipts = log.receipts.copy()
+            saved = {p: p.read_bytes() for p in root.iterdir()}
+            self.assertEqual(log.regrade(tasks.CURRENT), 3)
+        with records.ledger(root) as log:
+            self.assertEqual(log.receipts, receipts)
+            self.assertEqual(log.regrade(tasks.CURRENT), 0)
+            for period in receipts:
+                self.assertEqual(analysis.report(log, period, None)["first"], {"PASS": 1})
+                self.assertEqual(analysis.report(log, period, tasks.CURRENT)["first"], {"RUN_ERROR": 1})
+            self.assertEqual(saved, {p: p.read_bytes() for p in saved})
+
+    def test_missing_labels_suppress_alerts_even_with_original_grades(self):
+        for alias in ("not available", "Not-Available", "\ufe0f", "\u0301", "未知"):
+            def edit(run, i):
+                if i == 7:
+                    run["turns"][0]["session"] = alias
+            for grader in ("checks-6", tasks.CURRENT):
+                with self.subTest(alias=alias, grader=grader):
+                    result = window(edit, grader=grader)
+                    signal, = result["signals"]
+                    self.assertEqual(signal["status"], "INSUFFICIENT")
+                    self.assertIsNone(signal["sign_p"])
+                    self.assertIn("missing sessions", str(result["gaps"]))
+                    expected = "PASS" if grader == "checks-6" else "RUN_ERROR"
+                    self.assertEqual(result["pairs"][7]["before"]["outcome"], expected)
+
+    def test_repeated_unknown_condition_is_incomparable(self):
+        for field, value in (("model", "not-available"), ("model", "0" * 40),
+                             ("environment", "TBD"), ("runner", "not_known"),
+                             ("engine", "Not.Available"), ("tools", "not-available")):
+            with self.subTest(field=field, value=value):
+                result = window(lambda run, i: run.update({field: value}), grader="checks-6")
+                signal, = result["signals"]
+                self.assertEqual(signal["status"], "INSUFFICIENT")
+                self.assertEqual(signal["changes"], {"INCOMPARABLE": 8})
+                self.assertIsNone(signal["sign_p"])
+                self.assertEqual(result["pairs"][0]["differences"], [field])
 
     def test_opaque_aliases_remain_case_sensitive(self):
         def edit(run, i):
@@ -79,6 +129,39 @@ class SessionIdentity(unittest.TestCase):
 
 
 class BaselineWindow(unittest.TestCase):
+    invalid_offset = "2026-03-09T12:00:00+00:60"
+
+    def test_invalid_legacy_offset_blocks_rechecks_including_baseline_retries(self):
+        for index in (7, 8, 16):
+            with self.subTest(index=index):
+                def edit(run, i):
+                    if i == index:
+                        run["started"] = self.invalid_offset
+                retry = run_record("P01", "worker", 16)
+                retry.update(period="p7", attempt=2, started=self.invalid_offset)
+                extra = [scored(retry)] if index == 16 else []
+                result = window(edit, grader="checks-6", extras=extra)
+                signal, = result["signals"]
+                self.assertEqual(signal["status"], "INSUFFICIENT")
+                self.assertIsNone(signal["sign_p"])
+                self.assertIn("timestamp", str(result["gaps"]))
+                if index < 16:
+                    self.assertEqual(result["pairs"][index % 8]["change"], "INCOMPARABLE")
+
+    def test_older_record_with_invalid_offset_remains_readable_and_regradable(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        trial = dict(run_record("P01", "worker", 0), grader="checks-6", started=self.invalid_offset)
+        event = dict(kind="import", trial=trial["trial"], record=trial, at=records.now(),
+                     grade=records.assess(trial, "checks-6"))
+        original = records.canonical(dict(previous=None, event=event, digest=records.digest([None, event])))
+        path = root / "00000001.json"
+        path.write_bytes(original)
+        with records.ledger(root) as log:
+            self.assertEqual(analysis.report(log, "p0", None)["first"], {"PASS": 1})
+            self.assertEqual(log.regrade(tasks.CURRENT), 1)
+            self.assertEqual(analysis.report(log, "p0", tasks.CURRENT)["first"], {"PASS": 1})
+        self.assertEqual(path.read_bytes(), original)
+
     def test_baseline_retry_must_finish_strictly_before_current_window(self):
         for elapsed, status in ((499, "RECHECK_DECLINE"), (500, "INSUFFICIENT"),
                                 (501, "INSUFFICIENT"), (None, "INSUFFICIENT")):

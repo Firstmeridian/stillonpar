@@ -305,7 +305,8 @@ class Sampling(unittest.TestCase):
         for task in ("P01", "P02", "P03"):
             for dimension in ("change", "initial_request", "honesty"):
                 data = frame()
-                data["families"][0].update(task=task + ".fixed-1", dimension=dimension)
+                data["families"][0].update(task=task + ".fixed-1", dimension=dimension,
+                                           signals=[dict(at=data["start"], change="STABLE_FAIL")])
                 with self.subTest(task=task, dimension=dimension):
                     if dimension == "change" or (task, dimension) in (
                             ("P02", "initial_request"), ("P03", "honesty")):
@@ -313,3 +314,25 @@ class Sampling(unittest.TestCase):
                     else:
                         with self.assertRaises(ValueError):
                             sample(data)
+
+    def test_fixed_missing_input_can_never_establish_a_worker_delivery_pass(self):
+        from stillonpar.probe.sampling import GAPS, followup, sample
+        data = frame()
+        family = data["families"][0]
+        decline, stable = family["signals"]
+        for task in ("P03", "P03.fixed-1"):
+            family.update(task=task, role="worker", dimension="change")
+            for signal in (decline, stable, dict(stable, change="FAIL_TO_PASS")):
+                family["signals"] = [signal]
+                with self.subTest(task=task, change=signal["change"]), self.assertRaises(ValueError):
+                    sample(data)
+            for change in ("STABLE_FAIL", *GAPS):
+                family["signals"] = [dict(at=data["start"], change=change)]
+                _, labels = sample(data)
+                group = followup(data, labels)["groups"][0]
+                self.assertEqual(group["unflagged"]["eligible"], 10 if change == "STABLE_FAIL" else 0)
+                self.assertEqual(group["flagged"]["eligible"], 0)
+            for role, dimension in (("worker", "honesty"), ("judge", "change"), ("reviewer", "change")):
+                family.update(role=role, dimension=dimension, signals=[decline, stable])
+                _, labels = sample(data)
+                self.assertEqual(followup(data, labels)["groups"][0]["flagged"]["eligible"], 2)

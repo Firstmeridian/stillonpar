@@ -5,10 +5,12 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import stat
 
 from .evaluate import loads
+from . import review_link
 from .panel_accuracy import assess, reference_template
 from .panel_material import (ABSENCES, CURRENT_PROTOCOL, INITIAL, ROLES, SEVERITY, digest, encoded,
                              fields, material, packet, require, screen_disclosure, screen_process,
@@ -41,6 +43,7 @@ class _Round:
         require(type(protocol) is int and 1 <= protocol <= CURRENT_PROTOCOL,
                 "unsupported review protocol")
         self.protocol = protocol
+        self.audit_binding = None
         self.legacy_gaps = {}
         self.slate_gaps = {}
         self.case = case
@@ -229,6 +232,7 @@ class _Round:
         }
         return {
             "format": "review-report-1", "material": self.material_id,
+            **({"audit_binding": self.audit_binding} if self.audit_binding else {}),
             "protocol": self.protocol, "legacy_gaps": gaps,
             "delivery": self.public["delivery"], "version": self.public["version"],
             "version_gap": self.version_gap,
@@ -258,8 +262,14 @@ def _apply(stream, state, event, data, *, existing=None):
     if state is None:
         require(event == "init", "missing initial review case")
         keys = "case nonce protocol" if isinstance(data, dict) and "protocol" in data else "case nonce"
+        if isinstance(data, dict) and "audit_binding" in data:
+            keys += " audit_binding"
+            require(isinstance(data["audit_binding"], str)
+                    and re.fullmatch(r"sha256:[0-9a-f]{64}", data["audit_binding"]),
+                    "invalid audit binding")
         fields(data, keys, "initial record")
         state = _Round(data["case"], data["nonce"], data.get("protocol", 1))
+        state.audit_binding = data.get("audit_binding")
     else:
         state.accept(event, data, at, replay=existing is not None)
     if existing is None:
@@ -271,7 +281,7 @@ def _apply(stream, state, event, data, *, existing=None):
 
 
 @contextmanager
-def _session(store, new=None):
+def _session(store, new=None, *, audit_binding=None):
     """Serialize readers and writers. The chain detects edits, not signer identity."""
     try:
         import fcntl
@@ -304,8 +314,10 @@ def _session(store, new=None):
             fields(row, "index previous at event data digest", "ledger")
             state = _apply(stream, state, row["event"], row["data"], existing=row)
         if new is not None:
-            state = _apply(stream, None, "init", {"case": new, "nonce": secrets.token_hex(24),
-                                                  "protocol": CURRENT_PROTOCOL})
+            first = {"case": new, "nonce": secrets.token_hex(24), "protocol": CURRENT_PROTOCOL}
+            if audit_binding:
+                first["audit_binding"] = audit_binding
+            state = _apply(stream, None, "init", first)
         require(state is not None, "empty review ledger")
         yield state, stream
 
@@ -355,6 +367,8 @@ def _render(data):
         return json.dumps(data, ensure_ascii=False, indent=2)
     lines = [f"{data['delivery']}  {data['version']}  {data['material']}",
              f"Requirements  {data['requirements']}  Rules  {data['rules']}", data["isolation"]]
+    if data.get("audit_binding"):
+        lines.append(f"Private audit binding  {data['audit_binding']}")
     if data.get("version_gap"):
         lines.append(data["version_gap"])
     for role, record in data["roles"].items():
@@ -427,7 +441,17 @@ def _render(data):
 
 def _run(args):
     action = args.review_command
-    with _session(args.store, _read(args.input) if action == "init" else None) as (state, stream):
+    if action == "prepare":
+        return review_link.prepare(args), _render
+    new = binding = None
+    if action == "init":
+        new = _read(args.input)
+        if new.get("format") == review_link.FORMAT:
+            new, binding = review_link.verify(args, new)
+        elif any(v is not None for v in (args.audit, args.entry, args.repo, args.index,
+                                          args.file, args.snapshot)):
+            raise ValueError("audit selection requires a linked draft from review prepare")
+    with _session(args.store, new, audit_binding=binding) as (state, stream):
         if action == "report":
             return state.report(_read(args.reference) if args.reference else None), _render
         if action in ("preview", "export"):
@@ -451,12 +475,20 @@ def _run(args):
         elif action == "revoke":
             _apply(stream, state, action, {})
         return {"format": "review-receipt-1", "action": action, "material": state.material_id,
+                **({"audit_binding": binding} if binding else {}),
                 "ledger_head": state.events[-1]["digest"]}, _render
 
 
 def register(sub):
     parser = sub.add_parser("review", help="Prepare independent reviews and append adjudications.")
     commands = parser.add_subparsers(dest="review_command", required=True)
+    prepare = commands.add_parser("prepare", help="Draft a private review from an approved audit.",
+                                  description="Copy selected B and D text and active requirements "
+                                              "to a private, unapproved draft. No external sharing.")
+    prepare.set_defaults(handler=_run)
+    review_link.options(prepare, required=True)
+    prepare.add_argument("--out", required=True, type=Path, help="New private file outside the checkout")
+    prepare.add_argument("--format", choices=("text", "json"), default="text")
     for name, description in (
         ("init", "Freeze one explicitly approved case in a new private directory."),
         ("preview", "Inspect the complete role packet before export."),
@@ -474,6 +506,8 @@ def register(sub):
         command.add_argument("--format", choices=("text", "json"), default="text")
         if name in ("init", "import", "append"):
             command.add_argument("--input", type=Path, required=True)
+        if name == "init":
+            review_link.options(command, required=False)
         if name in ("preview", "export", "absent"):
             command.add_argument("--role", choices=ROLES, required=True)
         if name in ("preview", "export"):

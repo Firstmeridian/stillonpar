@@ -95,6 +95,8 @@ stillonpar audit --input ready.json --repo "$repo" --index "$index"
 
 Expect `NOT_REPRODUCED` with D failing and N passing. B and T remain unmapped. Missing exact versions yield `UNKNOWN` and absent checks at known versions can yield `UNCHECKED`. Inspect gaps for incomplete evidence. A new template from a partially filled file can add remaining results. For corrections, retain the old files, revise the original draft, repeat approval and collect checks for the new bindings. Observation seals and approval digests detect ordinary edits, stale templates and misplaced records. They cannot authenticate a person or prove that a reported observation actually occurred. Pre-existing unbound `review-1` files retain their previous checks.
 
+To request independent review of the archive exporter, keep this shell open and [prepare a linked private draft](panel.md). It checks D and the active clauses again and starts with all sharing disabled.
+
 ## 4. Run a local field trial
 
 From the StillOnPar checkout, use [the WSL helper](../tools/wsl_trial.py) with Python 3.11+ and Git. The commands are alternatives.

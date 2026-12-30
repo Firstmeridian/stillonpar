@@ -16,7 +16,32 @@ stillonpar review report --store "$work/run/store" --reference "$work/run/ref.js
 
 The [demo](../acceptance/panel_demo.py) supplies fictional replies. It auto-confirms only its bundled [synthetic case](../acceptance/panel_case.json). One real issue in that example is a missing duplicate. An external reviewer also incorrectly objects to an array being valid JSON. Group 3 mistakenly dismisses the serious count error. The maintainer challenges it and Group 3 reverses its decision. The report retains both original findings, both dismissals, the challenge and the correction. Check `dissent`, `reliability.initial.G2.false_alarms` and `reliability.adjudication.serious_dismissals`. Each has one item or a count of one. This exercise validates bookkeeping. It gives no estimate of human or agent accuracy.
 
-## Select the evidence
+## From an approved audit
+
+Continue the [preparation example](prepare.md) after step 3 in its temporary directory. For your own delivery, authorize only the named inputs. This command copies the active requirements and the explicitly selected **file contents** to a new private draft. Use a Linux filesystem outside the audited checkout. Never distribute this file.
+
+```bash
+selection=(--audit ready.json --entry handoff --repo "$repo" --index "$index" --file archive.py)
+stillonpar review prepare "${selection[@]}" --out linked.json
+```
+
+Use `approved.json` instead of `ready.json` if observations are unavailable. The command requires a confirmed final reply, an exact D mapping, a single approved delivery ID and an effective set of clauses without pending decisions or conflicts. A version can be unchecked. The starting version B can be unknown. The draft follows corrections and withdrawals. It does not substitute T, N or the current working tree. Selection is literal. Repeat `--file` for up to 32 regular UTF-8 files, each at most 256 KiB and together at most 1 MiB per version. For a verified snapshot, repeat `--snapshot` with the local file. The working layer alone supplies its text.
+
+Inspect `linked.json` privately. Keep `source` and all C and F aliases intact. Only the operator uses this map. The `case` starts with no internal events, external sharing disabled and **all approvals false**.
+
+1. Check the B and D text, effective requirements and wording against your originals. Supply wording for manual criteria. A JSON null means a required field with that value. Use a nonempty exact excerpt to shorten a file, preserving each unavailable side as null. Append an explanation to `case.limitations` for any changed wording or excerpt. Remove sensitive material. If no safe excerpt can represent the change, stop or use a separately verified manual case.
+2. Review public aliases, version, permissions and redistribution rights. Even the delivery ID and file contents may identify a project. Add only approved internal process excerpts. Set `approved` to true on each eligible clause and file and on the case after review. Leave `allow_external` false unless separately authorized. Leave `source` out of all packets.
+3. Repeat the selection and initialize locally. Compare the operator's `audit_binding` on the draft receipt with the new receipt and later `review report`. Reviewers see only the scoped material and their role-specific instructions.
+
+```bash
+store="$work/linked-round"
+stillonpar review init "${selection[@]}" --input linked.json --store "$store"
+stillonpar review preview --store "$store" --role G1B --format json
+```
+
+Initialization repeats the audit and checks the approval, selected text, clause coverage and version against the private draft. Edits to free-form wording require human verification. The local binding detects accidental changes. It cannot establish authorship, disclosure rights or the meaning of a sanitized sentence. Keep the draft private even after the round is frozen. Document G1A as absent if there are no authorized excerpts.
+
+## Select the evidence manually
 
 Make a new `review-case-1` JSON file using the sample as a template. The operator controls the files and service permissions. Keep the original session, private snapshots and hidden reference answers outside the case. Work only on authorized local copies. Check confidentiality and redistribution rights for code, criteria, paths, check descriptions and comments before approving them. Start with `allow_external` set to `false` unless a separate G2 transfer is authorized.
 

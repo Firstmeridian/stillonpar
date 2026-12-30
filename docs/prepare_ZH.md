@@ -95,6 +95,8 @@ stillonpar audit --input ready.json --repo "$repo" --index "$index"
 
 应看到 `NOT_REPRODUCED`，即 D 失败、N 通过。B 和 T 仍未映射。缺少精确版本时返回 `UNKNOWN`，版本已知但未检查时可返回 `UNCHECKED`。请检查证据缺口。可从部分导入的文件重新生成模板以补充剩余检查。需要更正时，保留旧文件，修改原草稿，重新核准并为新绑定采集结果。观察值和核准摘要可识别常见的编辑错误、过期模板和放错位置的记录，无法认证个人身份或证明检查确实发生。已有的无绑定 `review-1` 文件仍沿用原有检查。
 
+如需独立审查 archive 导出程序，保留此终端并[生成关联的私有评审草稿](panel_ZH.md)。草稿会重新核对 D 和有效条款，默认关闭所有共享。
+
 ## 4. 本地试用
 
 在 StillOnPar 仓库根目录使用 [WSL 验证脚本](../tools/wsl_trial.py)，需要 Python 3.11+ 和 Git。以下命令可任选。

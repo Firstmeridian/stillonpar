@@ -16,7 +16,32 @@ stillonpar review report --store "$work/run/store" --reference "$work/run/ref.js
 
 [演示程序](../acceptance/panel_demo.py)提供虚构回复，仅对自带的[合成案例](../acceptance/panel_case.json)自动确认。案例中确实少了一个重复值。外部审查者还误认为数组不能作为合法 JSON。第三组误驳了严重的数量错误，随后维护者提出异议，第三组改判。报告保留两条原始发现、两次驳回、一次异议和一次更正。检查 `dissent`、`reliability.initial.G2.false_alarms` 和 `reliability.adjudication.serious_dismissals`，应各有一项或计数为一。这只验证记录处理，不能估计人类或智能体的准确率。
 
-## 选择材料
+## 从核准的审计开始
+
+在[证据准备示例](prepare_ZH.md)第 3 步结束后的临时目录中继续。实际使用时，仅选择获准的输入。以下命令把有效要求和明确指定的**文件内容**复制到新的私有草稿中。使用被审检出之外的 Linux 文件系统。切勿分发这份草稿。
+
+```bash
+selection=(--audit ready.json --entry handoff --repo "$repo" --index "$index" --file archive.py)
+stillonpar review prepare "${selection[@]}" --out linked.json
+```
+
+尚无观察时可以用 `approved.json` 替换 `ready.json`。需有已确认的最终答复、确切的 D 映射、唯一获准的交付 ID，以及没有待定项和冲突的有效要求。版本可以尚未检查。起始版本 B 可以未知。草稿使用更正后的映射和撤回后的要求。不会用 T、N 或当前工作树替代 D。路径按字面选择，重复 `--file` 最多指定 32 个 UTF-8 普通文件，单个文件上限 256 KiB，每个版本合计上限 1 MiB。使用经过验证的快照时，重复 `--snapshot` 指定本地文件，只使用其中工作层的文本。
+
+在本地查看 `linked.json`，保持 `source` 和所有 C、F 别名不变。映射只给操作人使用。`case` 初始没有内部事件，禁止外发，**所有核准项均为 false**。
+
+1. 对照原始证据核验 B、D 内容、有效要求和措辞。人工判据需补写文字。JSON null 表示该字段必须存在且值为 null。可截取原文非空连续片段缩短文件，缺失的一侧保留 null。修改措辞或节选后，在 `case.limitations` 中追加说明。排除敏感内容。没有能安全表达改动的片段时，停止或使用另行核验的手工案例。
+2. 复核可公开的别名、版本、权限和再分发许可。即便只有交付编号和文件内容也可能识别项目。内部过程只补充获准片段。核准后将各条款、文件及案例的 `approved` 设为 true。未单独授权外发时 `allow_external` 保持 false。任何评审包都不带 `source`。
+3. 重复选择参数，在本地初始化。核对草稿回执、新建回执及后续 `review report` 给操作人显示的 `audit_binding`。各审查者只接收限定范围的材料和本职责的指令。
+
+```bash
+store="$work/linked-round"
+stillonpar review init "${selection[@]}" --input linked.json --store "$store"
+stillonpar review preview --store "$store" --role G1B --format json
+```
+
+初始化时重新审计，将核准信息、所选文本、条款覆盖和版本与私有草稿核对。自由措辞的改动仍需人工核验。本地绑定能发现意外变化，不能证明作者身份、披露权限或脱敏表述的含义。冻结后仍应保密。没有获准片段时将 G1A 记为缺席。
+
+## 手工选择材料
 
 参照样例新建 `review-case-1` JSON 文件。操作人管理文件与服务权限。原始会话、私人快照和隐藏参照答案留在材料之外。仅操作获准的本地副本。批准前逐项检查代码、要求、路径、检查说明和注释的保密及再分发权限。除非已单独获准向第二组传递材料，否则将 `allow_external` 设为 `false`。
 

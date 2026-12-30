@@ -18,5 +18,6 @@ Run `stillonpar --help` first. If unavailable, request the project's approved in
 ## Repeat and review
 
 - Use `stillonpar probe report --store DIR --period PERIOD`, or `stillonpar probe compare --help` for matched first attempts. Preserve retries, timeouts and unknowns. Do not infer a hidden model identity.
+- With an approved audit, use `stillonpar review prepare --help`. Only select authorized file names. The private linked draft copies file text. Inspect effective clauses and exact B/D excerpts, request separate disclosure approval, and repeat the same selection at `review init`. Never send the private draft.
 - For `stillonpar review`, keep G1A internal. Give each initial reviewer only its own approved packet. Seal G3's initial assessment before disclosing anonymized claims. Preserve original findings and append evidence for disagreements.
 - Preview every capture, model call and transfer. Show inventory, scope, cost limits and isolation gaps. Obtain explicit consent for that exact action. Never send raw history, private material, unreviewed code or credentials. Do not act as a blind reviewer if you already saw the answer key or prior findings.

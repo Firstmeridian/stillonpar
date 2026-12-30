@@ -186,7 +186,8 @@ def _case(entry, link, history, repo, selected):
             gaps.append(f"{stage} {ref['reason']}")
     versions = version_data["versions"]
     snapshots, sources, unchecked = _snapshots(entry, versions, gaps)
-    if snapshots["D"] and (not response[1] or not response[1]["complete"]):
+    delivery_confirmed = bool(response[1] and response[1]["complete"])
+    if snapshots["D"] and not delivery_confirmed:
         # A verified object is not proof that it was handed over.
         snapshots["D"].pop("output_json", None)
         sources.pop("D", None)
@@ -210,6 +211,7 @@ def _case(entry, link, history, repo, selected):
     if "approval" in entry:
         result["approval"] = entry["approval"]
     return {**link, **version_data, **result, "observations": sources,
+            "delivery_confirmed": delivery_confirmed,
             "edit_after_test": changed if test else None, "pending": pending,
             "gaps": gaps + result["gaps"]}
 

@@ -7,9 +7,11 @@
 ### 0.1.0rc2 · 2026-12-30 UTC
 
 - Check the [installation and upgrade path](docs/implementation/upgrade.md) from the pre-candidate and RC1 builds. Python 3.11–3.15 CI exercises the installed wheel and source distribution.
-- Compare typed JSON, review multiple inputs and preserve aliases, page locations and subsecond event order. Ambiguous bulk selection needs an explicit handoff. Tentative withdrawals require a complete statement.
-- [Sample and follow up](docs/sampling.md) on alerts and nonalerts. With `checks-5` and `matched-3`, incomplete steps, untyped failure reports or reused sessions cannot establish a decline. Regrade retained attempts for comparisons. Original grades remain available.
-- Review protocol 3 distinguishes inspected clause and file pairs from missing coverage. Evidence requests can be answered. Initial findings and disputes remain in the record.
+- Compare typed JSON, review multiple inputs and preserve aliases, page locations and subsecond event order. Ambiguous bulk selection needs an explicit handoff. Tentative withdrawals require a complete statement. Instructions after a proven response remain pending.
+- [Sample and follow up](docs/sampling.md) on alerts and nonalerts. `checks-9` recognizes more equivalent boolean and JSON expressions. With `matched-8`, incomplete steps, untyped failure reports, unreported conditions, reused sessions or retries that overlap a later period cannot establish a decline. Regrade retained attempts for comparisons. Original grades remain available.
+- The Codex runner checks for missing completions and conflicting message phases and reports cumulative thread token counts separately from older sums. [Transport replay](docs/probe.md) uses an installed client and local test provider.
+- Combine separate rule and observation files without dropping earlier inputs. Single-value CLI options reject repeated values. [Prepare a review from an approved audit](docs/panel.md). Recheck the delivery and selected text, review aliases and remove sensitive values before sharing.
+- Review protocol 6 explains the inspection inventory, session aliases and duplicate links. An empty explanation or placeholder cannot support a dismissal. Older incomplete rounds remain visible with warnings. The grader distinguishes inspected clause and file pairs from missing coverage. Evidence requests can be answered. Initial findings and disputes remain in the record. Check external session aliases before local relabeling. Dependent findings stay open when the confirmation lacks evidence. A `review-reference-2` reference can bind one issue to several documented sites.
 - Added the [methodology draft](docs/research/paper.md), [adjudication pilot](docs/research/adjudication.md) and [public holdout measurements](docs/research/results.md). The pilots establish neither higher review accuracy nor time savings. Live model adapters remain experimental.
 
 ### 2026-12-30 · Development preparation

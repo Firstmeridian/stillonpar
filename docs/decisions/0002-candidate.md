@@ -16,6 +16,9 @@ A passing test can predate the last edit. A historical defect can disappear befo
 4. Keep first attempts, old graders, original opinions and dissent. Append corrections. A statistically unusual transition requests rechecking under matched conditions. Never infer backend identity or automatically demote a serious issue.
 5. Keep the [frozen pilot](../research/holdout.md) at RC1. RC2 fixes overlapping session selection, partial grading and partial reviewer coverage. Additional spot checking uses a separate declared frame. Record replays on exposed material separately from new evidence.
 
+6. Rebuild a linked review from the audit before freezing it. A private source map connects aliases to selected B and D content. Include only effective, approved clauses. A corrected D can differ from both the test commit and the current checkout. An unchanged file name cannot prove the content. Keep code and conversation excerpts subject to explicit operator review. Any missing explanation in a historical adjudication must be visible without changing the earlier receipt.
+7. Report the number of comparable pairs separately from whether their entire window can support a change test. One mismatched client in eight pairs still leaves seven observed comparisons. Mixing clients or silently excluding missing observations would make the test hard to interpret.
+
 ## Consequences
 
 Offline installations have no runtime SDK dependency. Version corrections can be verified without running a service. The cost is explicit preparation, local custody and a need to check aliases, coverage and handoff times. The [first results](../research/results.md) showed no speed gain. The [four-arm pilot](../research/adjudication.md) gave no accuracy gain for staged adjudication over single review. Recommend direct, evidence-backed checks and manual escalation of ambiguous cases. Revisit a default model step only with independent benefit, safety and cost evidence.

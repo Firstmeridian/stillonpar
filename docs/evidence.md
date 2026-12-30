@@ -40,8 +40,11 @@ Paths below are relative to [the installed package source](../src/stillonpar/). 
 | `history.py`, `timeline.py`, `order.py`, `prepare*.py` | Read selected pages or rollout copies, preserve provenance and draft clauses | Caller selects the delivery and approves each mapping |
 | `mappings.py`, `revisions.py`, `review.py` | Resolve exact objects, intervals and scoped snapshots. Join observations at D and N | Git metadata is checked locally. Separate evidence is needed for each stage |
 | `probe/` | Fixed materials, local grading, attempt ledger, comparison, sampling and controlled runner | Subject prompts omit future instructions and answer keys. Manual receipts require trust |
+| `review_link.py` | Bind one approved delivery and selected B/D text to a private draft | The original names, source mapping, audit conclusions and later fixes stay out of blind packets |
 | `panel*.py` | Four review responsibilities, versioned packets, coverage, append-only disputes and reference scoring | Only selected, approved content crosses the packet boundary |
 | `integrations.py`, `process.py`, `cli.py`, `skill/` | Local CLI, bounded subprocesses, Skill and optional G2 exchange | Additional preview and approval for live operations |
+
+In [an audit-linked review](panel.md), the operator retains two IDs. `audit_binding` binds the pinned sources, approval, exact versions and original projection. `material` binds the common approved view. Each packet also binds its role and round. A stored receipt cannot prove reviewer isolation, authorship or the fidelity of a manually reworded requirement. Recreate the selection before starting another round. A retained judgment with a missing explanation remains open. The [synthetic replay](../acceptance/linked/README.md) exercises the whole path.
 
 [Audit](usage.md), [probe](probe.md) and [panel](panel.md) commands reuse typed JSON, time, digest and presentation helpers. Their units differ. A probe grade cannot serve as a delivery observation. Keep independent checker results separate from model opinions. Only the explicitly supported equality checks are automated. When N must satisfy a different requirement, keep a separate assessment and label the two rule sets.
 

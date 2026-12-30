@@ -34,3 +34,15 @@ A shared input error can survive agreement between independent contexts and diff
 ## One packet correction, frozen before redispatch
 
 Repeat X once with three new agents in the same dispatch order. Generate with `python3 -I tools/query_trial.py --batch X --arm git --out packet` and equivalent fresh destinations for the other methods. Keep upstream versions in reports. Index the supplied text by SHA-256, verify all twenty exposures against the selected paths, Git blob IDs and digests **before dispatch** and ask each operator to verify file digests. The file check is included in operator time. Otherwise keep the protocol, product, metrics, batches, order and budget unchanged. Retain the three additional reports separately, including any errors. No further attempts. Z had correct inputs and will not be repeated. This diagnostic follows inspection of the first outcomes.
+
+## Correction results · 2026-12-30 UTC
+
+[6518304](https://github.com/Firstmeridian/stillonpar/commit/65183044e6f88898d8a3d416701fcf2e4bf5b302) preceded all three new dispatches. Packet generation took 366 ms. All three data files had SHA-256 `f350b090f5a9b864d9c9bffb594001f252feb828e54823ba884309e78a35cec3`, and all twenty exposures matched the respective Git blob and digest. All operators reported checking the digests. [Additional first submissions](../../acceptance/holdout/queries-recheck.json) had these observed results.
+
+| X recheck | Submission and first hit (ms) | Current hits | Hits in first five | False alarms / misses | Exact rows |
+|---|---:|---:|---:|---:|---:|
+| Git | 35,978 | 3/3 | 3 | 0 / 0 | 10/10 |
+| pathspec | 21,531 | 3/3 | 3 | 0 / 0 | 10/10 |
+| StillOnPar + Git | 46,846 | 3/3 | 3 | 0 / 0 | 10/10 |
+
+All three recovered the four revised targets, preserved the targets after three annotation withdrawals and kept the other three requirements. Each identified two corrected historical issues and five passes. Zero positive batches without a hit. No unsupported alarms. The StillOnPar operator reported correcting a check of an omitted `actual` field on success before submission. That time is included. No report was edited. We did not measure every keystroke, independent model identity, human effort or severe dismissals. Same cap, different actual time, single attempt per cell and shared inputs. The observations do not establish savings or superiority. Run `python3 -I tools/query_trial.py` for all nine scores.

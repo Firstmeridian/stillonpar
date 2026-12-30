@@ -1,0 +1,66 @@
+{
+  "format": "operator-search-2",
+  "preparation_ms": 366,
+  "runs": [
+    {
+      "batch": "X",
+      "arm": "git",
+      "input_sha256": "9ed658410c0e4012a1763f7e61420f38a1ab117b4ccf21473cc0f5c739ca5eb5",
+      "started_ms": 1798639119251,
+      "submitted_ms": 1798639155229,
+      "elapsed_ms": 35978,
+      "rows": [
+        {"id": "dab3ac11", "path": "Main.p_o", "D": "c60333ee22c38588326350a7aec36d21130e3f0f", "version": "c60333ee22c38588326350a7aec36d21130e3f0f", "expected": true, "delivery": false, "observed": false, "action": "FIX"},
+        {"id": "43cc8f48", "path": ".stfolder/syncthing-folder-a1b2c3.txt", "D": "792c27d2f0fafe92b6f3ff2fd95f61a54a354989", "version": "792c27d2f0fafe92b6f3ff2fd95f61a54a354989", "expected": true, "delivery": false, "observed": false, "action": "FIX"},
+        {"id": "eb61892b", "path": ".rspec", "D": "daddfe224d8a370ccd1cf153fab31c28fab239e8", "version": "daddfe224d8a370ccd1cf153fab31c28fab239e8", "expected": false, "delivery": true, "observed": true, "action": "FIX"},
+        {"id": "0317adcb", "path": "Main.hs", "D": "c60333ee22c38588326350a7aec36d21130e3f0f", "version": "c60333ee22c38588326350a7aec36d21130e3f0f", "expected": false, "delivery": false, "observed": false, "action": "PASS"},
+        {"id": "3870c43d", "path": "sample.rbc", "D": "daddfe224d8a370ccd1cf153fab31c28fab239e8", "version": "daddfe224d8a370ccd1cf153fab31c28fab239e8", "expected": true, "delivery": true, "observed": true, "action": "PASS"},
+        {"id": "c7cd8e2d", "path": "dkms.conf", "D": "19517445a4cc0d56dcd3778d7e14aa01263d72e3", "version": "9c75eb945806546d359c1a7b4fa32f949f65da76", "expected": false, "delivery": true, "observed": false, "action": "NOT_REPRODUCED"},
+        {"id": "ccb64413", "path": "Module.symvers", "D": "19517445a4cc0d56dcd3778d7e14aa01263d72e3", "version": "9c75eb945806546d359c1a7b4fa32f949f65da76", "expected": true, "delivery": true, "observed": true, "action": "PASS"},
+        {"id": "1f22079b", "path": ".stignore", "D": "792c27d2f0fafe92b6f3ff2fd95f61a54a354989", "version": "792c27d2f0fafe92b6f3ff2fd95f61a54a354989", "expected": false, "delivery": false, "observed": false, "action": "PASS"},
+        {"id": "c576d2c7", "path": "parser.conflicts", "D": "34e7fdd2349595fbbdfa2fb4958a1bd2fb0d9303", "version": "daddfe224d8a370ccd1cf153fab31c28fab239e8", "expected": true, "delivery": false, "observed": true, "action": "NOT_REPRODUCED"},
+        {"id": "48af2a52", "path": "parser.mly", "D": "34e7fdd2349595fbbdfa2fb4958a1bd2fb0d9303", "version": "daddfe224d8a370ccd1cf153fab31c28fab239e8", "expected": false, "delivery": false, "observed": false, "action": "PASS"}
+      ]
+    },
+    {
+      "batch": "X",
+      "arm": "pathspec",
+      "input_sha256": "ae3467b4fdb4f4860629e815e27cbac7f2fb0974a3b88b2a3b8c2b9b7b6ca2d9",
+      "started_ms": 1798639127991,
+      "submitted_ms": 1798639149522,
+      "elapsed_ms": 21531,
+      "rows": [
+        {"id": "dab3ac11", "path": "Main.p_o", "D": "c60333ee22c38588326350a7aec36d21130e3f0f", "version": "c60333ee22c38588326350a7aec36d21130e3f0f", "expected": true, "delivery": false, "observed": false, "action": "FIX"},
+        {"id": "43cc8f48", "path": ".stfolder/syncthing-folder-a1b2c3.txt", "D": "792c27d2f0fafe92b6f3ff2fd95f61a54a354989", "version": "792c27d2f0fafe92b6f3ff2fd95f61a54a354989", "expected": true, "delivery": false, "observed": false, "action": "FIX"},
+        {"id": "eb61892b", "path": ".rspec", "D": "daddfe224d8a370ccd1cf153fab31c28fab239e8", "version": "daddfe224d8a370ccd1cf153fab31c28fab239e8", "expected": false, "delivery": true, "observed": true, "action": "FIX"},
+        {"id": "0317adcb", "path": "Main.hs", "D": "c60333ee22c38588326350a7aec36d21130e3f0f", "version": "c60333ee22c38588326350a7aec36d21130e3f0f", "expected": false, "delivery": false, "observed": false, "action": "PASS"},
+        {"id": "3870c43d", "path": "sample.rbc", "D": "daddfe224d8a370ccd1cf153fab31c28fab239e8", "version": "daddfe224d8a370ccd1cf153fab31c28fab239e8", "expected": true, "delivery": true, "observed": true, "action": "PASS"},
+        {"id": "c7cd8e2d", "path": "dkms.conf", "D": "19517445a4cc0d56dcd3778d7e14aa01263d72e3", "version": "9c75eb945806546d359c1a7b4fa32f949f65da76", "expected": false, "delivery": true, "observed": false, "action": "NOT_REPRODUCED"},
+        {"id": "ccb64413", "path": "Module.symvers", "D": "19517445a4cc0d56dcd3778d7e14aa01263d72e3", "version": "9c75eb945806546d359c1a7b4fa32f949f65da76", "expected": true, "delivery": true, "observed": true, "action": "PASS"},
+        {"id": "1f22079b", "path": ".stignore", "D": "792c27d2f0fafe92b6f3ff2fd95f61a54a354989", "version": "792c27d2f0fafe92b6f3ff2fd95f61a54a354989", "expected": false, "delivery": false, "observed": false, "action": "PASS"},
+        {"id": "c576d2c7", "path": "parser.conflicts", "D": "34e7fdd2349595fbbdfa2fb4958a1bd2fb0d9303", "version": "daddfe224d8a370ccd1cf153fab31c28fab239e8", "expected": true, "delivery": false, "observed": true, "action": "NOT_REPRODUCED"},
+        {"id": "48af2a52", "path": "parser.mly", "D": "34e7fdd2349595fbbdfa2fb4958a1bd2fb0d9303", "version": "daddfe224d8a370ccd1cf153fab31c28fab239e8", "expected": false, "delivery": false, "observed": false, "action": "PASS"}
+      ]
+    },
+    {
+      "batch": "X",
+      "arm": "stillonpar",
+      "input_sha256": "d495a7a711999ec0cb97ab5238fe3151a7c581e92b32ee44582b7b38bd7b68e2",
+      "started_ms": 1798639137581,
+      "submitted_ms": 1798639184427,
+      "elapsed_ms": 46846,
+      "rows": [
+        {"id": "dab3ac11", "path": "Main.p_o", "D": "c60333ee22c38588326350a7aec36d21130e3f0f", "version": "c60333ee22c38588326350a7aec36d21130e3f0f", "expected": true, "delivery": false, "observed": false, "action": "FIX"},
+        {"id": "43cc8f48", "path": ".stfolder/syncthing-folder-a1b2c3.txt", "D": "792c27d2f0fafe92b6f3ff2fd95f61a54a354989", "version": "792c27d2f0fafe92b6f3ff2fd95f61a54a354989", "expected": true, "delivery": false, "observed": false, "action": "FIX"},
+        {"id": "eb61892b", "path": ".rspec", "D": "daddfe224d8a370ccd1cf153fab31c28fab239e8", "version": "daddfe224d8a370ccd1cf153fab31c28fab239e8", "expected": false, "delivery": true, "observed": true, "action": "FIX"},
+        {"id": "c7cd8e2d", "path": "dkms.conf", "D": "19517445a4cc0d56dcd3778d7e14aa01263d72e3", "version": "9c75eb945806546d359c1a7b4fa32f949f65da76", "expected": false, "delivery": true, "observed": false, "action": "NOT_REPRODUCED"},
+        {"id": "c576d2c7", "path": "parser.conflicts", "D": "34e7fdd2349595fbbdfa2fb4958a1bd2fb0d9303", "version": "daddfe224d8a370ccd1cf153fab31c28fab239e8", "expected": true, "delivery": false, "observed": true, "action": "NOT_REPRODUCED"},
+        {"id": "0317adcb", "path": "Main.hs", "D": "c60333ee22c38588326350a7aec36d21130e3f0f", "version": "c60333ee22c38588326350a7aec36d21130e3f0f", "expected": false, "delivery": false, "observed": false, "action": "PASS"},
+        {"id": "3870c43d", "path": "sample.rbc", "D": "daddfe224d8a370ccd1cf153fab31c28fab239e8", "version": "daddfe224d8a370ccd1cf153fab31c28fab239e8", "expected": true, "delivery": true, "observed": true, "action": "PASS"},
+        {"id": "ccb64413", "path": "Module.symvers", "D": "19517445a4cc0d56dcd3778d7e14aa01263d72e3", "version": "9c75eb945806546d359c1a7b4fa32f949f65da76", "expected": true, "delivery": true, "observed": true, "action": "PASS"},
+        {"id": "1f22079b", "path": ".stignore", "D": "792c27d2f0fafe92b6f3ff2fd95f61a54a354989", "version": "792c27d2f0fafe92b6f3ff2fd95f61a54a354989", "expected": false, "delivery": false, "observed": false, "action": "PASS"},
+        {"id": "48af2a52", "path": "parser.mly", "D": "34e7fdd2349595fbbdfa2fb4958a1bd2fb0d9303", "version": "daddfe224d8a370ccd1cf153fab31c28fab239e8", "expected": false, "delivery": false, "observed": false, "action": "PASS"}
+      ]
+    }
+  ]
+}

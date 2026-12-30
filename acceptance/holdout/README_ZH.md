@@ -64,3 +64,7 @@ python3 -I tools/static_trial.py --objects "$objects"
 [第二个提案版本](temporal-objects.json)与原先提交不同，所选路径仍为八个。运行 `python3 -I tools/static_trial.py --followup` 离线比较留存的 D 和 N 字段。[结果](temporal.json)分阶段绑定。`python3 -I tools/verify_studies.py` 还会将 N 的六个判定与[独立判读](temporal-reference.json)核对。回放使用已观察的材料，不刷新 PR。
 
 若获准核对原始字节，在新目录中重跑前文八对象样例，把原列表替换为 `json.loads(Path("acceptance/holdout/temporal-objects.json").read_bytes())["objects"]`，并为最后一条命令添加 `--followup`。两个样例都执行才能覆盖两版。Git blob 标识与 SHA-256 均在本地核验。若要在线核对祖先关系，从所选 N 开始，核对 `first_parent` 中的九个提交编号。每个较早的编号必须是相邻后继的第一父提交。
+
+## 原始输入补充试验
+
+运行 `python3 -I tools/query_trial.py` 重建材料摘要，复算六份[原始报告](queries.json)和三份[修正报告](queries-recheck.json)，保留原先共同的输入错误。[方案与结果](../../docs/research/query_ZH.md)说明哪些输入受影响。运行 `python3 -I tools/query_trial.py --batch X --arm stillonpar --out fresh-folder` 可单独检查修正后的材料。两条命令均不会分派操作者。

@@ -80,6 +80,22 @@ def check_actions(batches, responses):
              f"operator {key} dispositions")
 
 
+def check_queries(results):
+    """Keep the original shared-input fault separate from the corrected recheck."""
+    same(["X", "X_recheck", "Z"], sorted(results), "raw search batches")
+    for batch, arms in results.items():
+        same(["git", "pathspec", "stillonpar"], sorted(arms), "raw search arms")
+        for arm, row in arms.items():
+            hits = 0 if batch == "Z" else 3
+            error = int(batch == "X")
+            expected = dict(valid_submission=True, displayed=10, known=10, over_budget=False,
+                            hits=hits, top5_hits=hits, misses=0, unsupported=0,
+                            false_alarms=error, exact_rows=10 - error,
+                            no_hit=False if hits else None,
+                            first_hit_ms=row["elapsed_ms"] if hits else None)
+            same(expected, {k: row[k] for k in expected}, f"raw search {batch} {arm}")
+
+
 def check_relevance(result):
     """Rebuild the shuffled display. This checks provenance, not the reader's reasoning."""
     pilot = DATA / "adjudication"
@@ -168,6 +184,12 @@ def verify(folder, repeat_matcher):
                 same(3 if batch == "X" else 0, metrics["top5_hits"], "top five")
                 same([0, 0, 0], [metrics[k] for k in ("misses", "false_alarms", "unsupported")], "errors")
     check_actions(study["batches"], json.loads((HELD / "operators.json").read_bytes())["responses"])
+    for file, digest in [
+        ("queries.json", "52cd043e26ea4354773062b344a1a00f09d07acb5b05f85d4deb41a6d6f23f79"),
+        ("queries-recheck.json", "c9286fde2b07dd029552e80bfc159ac611e94bab7ae1f7de1693a94f9f7ebbac"),
+    ]:
+        same(digest, sha256((HELD / file).read_bytes()).hexdigest(), file)
+    check_queries(call("query_trial.py"))
     check_relevance(json.loads((DATA / "relevance.json").read_bytes()))
     static = call("static_trial.py")
     same({"export": "UNKNOWN", "backup": "UNKNOWN", "licensing": "PASS", "desktop": "PASS",
@@ -186,7 +208,7 @@ def verify(folder, repeat_matcher):
             "hits", "correct_dismissals", "unresolved", "false_confirmations",
             "false_dismissals", "severity_undercalls")], f"pilot {arm}")
     matcher = "pathspec rerun" if repeat_matcher else "retained pathspec rows"
-    print(f"Study replay passed ({matcher}). 3 Git batches, 6 operator reports, "
+    print(f"Study replay passed ({matcher}). 3 Git batches, 6 display and 9 raw-input reports, "
           "6 static projections at two revisions and 4 adjudication arms.")
 
 

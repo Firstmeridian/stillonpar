@@ -49,6 +49,18 @@ class Queries(unittest.TestCase):
                 record = scores[key][arm]
                 self.assertEqual((record["exact_rows"], record["false_alarms"]), (match, false))
 
+    def test_recheck_cannot_substitute_the_original_packet_or_fabricate_time(self):
+        def records(name):
+            return json.loads((ROOT / "acceptance/holdout" / name).read_bytes())
+        old = records("queries.json")["runs"][0]
+        new = records("queries-recheck.json")
+        for updates in [dict(input_sha256=old["input_sha256"]), dict(submitted_ms=0),
+                        dict(started_ms=True), dict(batch="Z"), dict(arm="unknown")]:
+            modified = deepcopy(new)
+            modified["runs"][0].update(updates)
+            with self.subTest(changes=updates), self.assertRaises(ValueError):
+                self.tool["replay_runs"]({"X": self.x["reference"]}, modified, original=False)
+
     def test_measurement_preserves_bad_observations_missed_hits_and_cost(self):
         rows = deepcopy(self.x["trials"]["git"]["rows"])
         score = self.tool["score"]

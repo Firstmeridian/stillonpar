@@ -42,6 +42,21 @@ class StudyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "operator"):
             self.tool.check_actions(batches, records)
 
+    def test_raw_search_preserves_adverse_and_corrected_batches(self):
+        import runpy
+        from copy import deepcopy
+        scores = runpy.run_path(str(self.tool.TOOLS / "query_trial.py"))["replay"]()
+        self.tool.check_queries(scores)
+        for name, field, value in [("X", "false_alarms", 0), ("Z", "first_hit_ms", 123),
+                                   ("X_recheck", "exact_rows", 9), ("X", "no_hit", None)]:
+            bad = deepcopy(scores)
+            bad[name]["git"][field] = value
+            with self.subTest(name=name, field=field), self.assertRaises(ValueError):
+                self.tool.check_queries(bad)
+        del scores["X_recheck"]
+        with self.assertRaises(ValueError):
+            self.tool.check_queries(scores)
+
     def test_pilot_sessions_are_distinct_across_trials_and_continuous_within_each(self):
         folder = self.tool.DATA / "adjudication" / "responses"
         rows = [json.loads(p.read_bytes()) for p in sorted(folder.glob("*.json"))]

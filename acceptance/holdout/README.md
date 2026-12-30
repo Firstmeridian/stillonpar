@@ -64,3 +64,7 @@ A missing production export or backup leaves the corresponding observation absen
 [The second proposal](temporal-objects.json) has a different revision and the same eight selected paths. Use `python3 -I tools/static_trial.py --followup` to compare retained D and N fields offline. [Results](temporal.json) bind each stage separately. `python3 -I tools/verify_studies.py` also checks the six N decisions against a [separate reading](temporal-reference.json). This replays observed data. It does not refresh the PR.
 
 For an authorized check of the original bytes, rerun the preceding eight-object example in a fresh directory, substituting `json.loads(Path("acceptance/holdout/temporal-objects.json").read_bytes())["objects"]` for the original list and adding `--followup` to the last command. Run both examples to cover both revisions. Git blob IDs and SHA-256 are checked locally. To verify ancestry online, compare the nine commit IDs in `first_parent`, starting at the selected N. Each previous ID must be the first parent of its successor.
+
+## Raw input follow-up
+
+Run `python3 -I tools/query_trial.py` to reconstruct packet digests and score the six [original](queries.json) and three [correction](queries-recheck.json) reports, preserving the original common input error. The [protocol and results](../../docs/research/query.md) explain which inputs were affected. Use `python3 -I tools/query_trial.py --batch X --arm stillonpar --out fresh-folder` to inspect the corrected material alone. No operators are dispatched by either command.

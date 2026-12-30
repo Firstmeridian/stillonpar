@@ -64,3 +64,7 @@
 在打开新对象前，[补充方案](https://github.com/Firstmeridian/stillonpar/commit/5eaab5f820612e6a17fad57162db939cb4866eeb)已固定 N。从 [N](https://github.com/Firstmeridian/listcove/tree/ca8413c91fda2c3ba3751b44ab41dd9e979c8d1f) 沿第一父提交回溯八步到 D。八个选定路径中只有一项[对象标识](../../acceptance/holdout/temporal-objects.json)改变。新的 [Cargo.lock](https://github.com/Firstmeridian/listcove/blob/ca8413c91fda2c3ba3751b44ab41dd9e979c8d1f/Cargo.lock#L2020-L2039) 仍可将应用依赖关联到 [Tauri 2.13.0](https://github.com/Firstmeridian/listcove/blob/ca8413c91fda2c3ba3751b44ab41dd9e979c8d1f/Cargo.lock#L3704-L3708)。采集端读取并核对八个对象耗时 2,762 毫秒，不含选取和独立审查。
 
 [配对审计](../../acceptance/holdout/temporal.json)与[独立判读](../../acceptance/holdout/temporal-reference.json)对 N 的六个结论和每个文件的两种摘要均一致。四项 PASS → PASS，两项 UNKNOWN → UNKNOWN。选定范围中仍未观察到实际导出与备份。仅凭文件变更无法认定退化。此次没有增加新仓库或独立的表现估计。
+
+## 已知案例的原始输入试验
+
+[操作者补测](query_ZH.md)增加合成要求变更，由九个新代理自行查询并计时。首批 X 材料把同一提交中的两项观察绑定到错误文件。三种方法都出现同一项误报。修正后的复测中各组均保持三项命中，无误报、漏报。保留首次结果。本次未增加独立留出项目，也未证明节省人工时间。

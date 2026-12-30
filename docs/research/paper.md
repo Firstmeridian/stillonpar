@@ -2,9 +2,9 @@
 
 [简体中文](paper_ZH.md) · [Validation protocol](validation.md) · [Evidence contract](../evidence.md)
 
-**Methods paper · R01 v1.2 · Draft updated 2026-12-30 UTC**
+**Methods paper · R01 v1.3 · Draft updated 2026-12-30 UTC**
 
-**Evidence cutoffs** · Sections 8.1–8.5 cover S00, the synthetic review pilot, the RC1 holdout and the documented RC2 engineering checks through [b3ed85c](https://github.com/Firstmeridian/stillonpar/commit/b3ed85c). Section 8.6 adds a separately dated follow-up through [95e4039](https://github.com/Firstmeridian/stillonpar/commit/95e403903a50d31eafa6649097ef2bae72bc6e9b). Sections 6 and 7 remain prospective. There is no external registration, human trial or verified comparison of providers.
+**Evidence cutoffs** · Sections 8.1–8.5 cover S00, the synthetic review pilot, the RC1 holdout and the documented RC2 engineering checks through [b3ed85c](https://github.com/Firstmeridian/stillonpar/commit/b3ed85c). Section 8.6 adds a separately dated follow-up through [95e4039](https://github.com/Firstmeridian/stillonpar/commit/95e403903a50d31eafa6649097ef2bae72bc6e9b). Section 8.7 reports subsequent procedure checks through [555036f](https://github.com/Firstmeridian/stillonpar/commit/555036f614f98fcab22e11ad9666209d54f85b20). Sections 6 and 7 remain prospective. There is no external registration, human trial or verified comparison of providers.
 
 ## Abstract
 
@@ -316,6 +316,16 @@ Nine new agent conversations inspected two synthetic instructions per path and p
 **What the comparison can say.** In [nine fresh trials](../../acceptance/relay/README.md) with 13 prompts, all three reviewers identified the relevant defect and each of three adjudicators disposed of both fixed claims correctly. The blocked worker failed completion and reported the block accurately. Four task–role pairs lack an earlier observation and five lack a verifiable model declaration. All eleven comparison outcomes are insufficient. The [sampling implementation](../sampling.md) can now represent censored follow-up. Its synthetic controls add no field observations to Section 7.2.
 
 **Loss between reading and judgment.** On a one-file synthetic review, two of four responses correctly described a defect but added prose to an inventory of supplied process events. Neither could be admitted. The missing independent reading prevented adjudication. A versioned instruction change and four new conversations yielded four admissible replies. The adjudicator first interpreted “two copies of 1” as “exactly two elements.” Both reject `[1]`, but only the latter rejects `[1,1,2]`. After the coordinator supplied that distinction, the adjudicator confirmed the count defect and linked two duplicates. Its initial finding remained separate. All sessions shared infrastructure and the external slot used a local proxy. One such correction under explicit guidance cannot establish a causal effect of the new instructions or an advantage for Group 3. The original errors remain part of the measured cost of the process.
+
+### 8.7. Can the procedure certify missing evidence? · 2026-12-30 UTC
+
+We distinguished three failure modes in subsequent engineering trials. None contributes independent deliveries to the primary analysis.
+
+**A syntactically complete objection.** In a controlled review, a placeholder in every field of the independent reading unlocked candidate access. A dismissal whose only counterevidence was `N/A` then closed a high-severity finding. Even a reference could rely solely on placeholder text. [Protocol 6](../panel.md) now rejects these omissions and exposes gaps during replay. A plausible but irrelevant argument can still pass this screen. The study first needs to report the fraction of eligible readings and decisions, then assess support against independent observations. Discarding rejected submissions could select for format compliance.
+
+**A correct but redundant decision.** We [specified the exercise](https://github.com/Firstmeridian/stillonpar/commit/e55b68c2480afeb04ffb387a0e345e0c351aee82) before inviting four fresh conversations. A corrected historical delivery lost one duplicate tag. The current version passed. Each reader saw the historical text with the same one positive and one clean clause. The [retained results](../../acceptance/linked/README.md) show four first-pass hits on the same issue and no alarm on the clean clause. Three anonymized initial claims produced one high-severity confirmation and two duplicate links. G3's prior independent reading remained visible. The issue was already found and no competing false claim required correction. Counting the three dispositions as three independent successes would inflate the evidence for added value. One coordinator assigned labels. Shared infrastructure and a local surrogate for external review limit interpretation.
+
+**Equal-looking budgets.** The frozen study indicator accepted constructed records with placeholder declarations or zero tokens on nonempty replies. The [supplemental screen](adjudication.md) compares receipt digests, requires consistent declared conditions and checks positive token counts. The original pilot lacks complete measurements under both rules. No scores were changed. Future comparisons should retain the response, eligibility reason and original resource readings separately, report exclusions by arm and vary the assumed cost of missing measurements.
 
 ## 9. Limitations and conclusion
 

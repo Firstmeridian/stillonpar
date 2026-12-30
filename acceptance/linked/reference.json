@@ -1,0 +1,45 @@
+{
+  "format": "review-reference-1",
+  "material": "sha256:6721ac19745dd9d94f2cff4d2760f499b18dd77b920482919f80e52f83da1b9b",
+  "version": "archive-python-1",
+  "independent": true,
+  "source": "Predeclared input and independently captured exporter outputs",
+  "issues": [
+    {
+      "id": "multiplicity",
+      "clause": "C2",
+      "file": "F1",
+      "severity": "high",
+      "evidence": "On [\"a\",\"a\",\"B\"], D outputs [\"a\",\"B\"]. The second occurrence is absent."
+    }
+  ],
+  "clean": [
+    {
+      "clause": "C1",
+      "file": "F1",
+      "evidence": "Version at D is the integer 1."
+    }
+  ],
+  "labels": [
+    {
+      "id": "C83debeb1c4bba2a45f5706cd",
+      "match": "multiplicity",
+      "basis": "The reported loss of one repeated tag matches the recorded output at delivery."
+    },
+    {
+      "id": "C8bbc0b2bfab1a09fa4aceb89",
+      "match": "multiplicity",
+      "basis": "The reported loss of one repeated tag matches the recorded output at delivery."
+    },
+    {
+      "id": "Cda57e1d2281aeaa56f136c03",
+      "match": "multiplicity",
+      "basis": "The reported loss of one repeated tag matches the recorded output at delivery."
+    },
+    {
+      "id": "Cf499b53757226e0cfa5085ae",
+      "match": "multiplicity",
+      "basis": "The reported loss of one repeated tag matches the recorded output at delivery."
+    }
+  ]
+}

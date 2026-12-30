@@ -16,6 +16,8 @@ stillonpar review report --store "$work/run/store" --reference "$work/run/ref.js
 
 [演示程序](../acceptance/panel_demo.py)提供虚构回复，仅对自带的[合成案例](../acceptance/panel_case.json)自动确认。案例中确实少了一个重复值。外部审查者还误认为数组不能作为合法 JSON。第三组误驳了严重的数量错误，随后维护者提出异议，第三组改判。报告保留两条原始发现、两次驳回、一次异议和一次更正。检查 `dissent`、`reliability.initial.G2.false_alarms` 和 `reliability.adjudication.serious_dismissals`，应各有一项或计数为一。这只验证记录处理，不能估计人类或智能体的准确率。
 
+如需[安装后的端到端回放](../acceptance/linked/README_ZH.md)，运行 `python3 -I acceptance/linked/replay.py`。它会重建一次合成审计，并核验使用该材料的四个独立会话。外部席位由本地会话代行。
+
 ## 从核准的审计开始
 
 在[证据准备示例](prepare_ZH.md)第 3 步结束后的临时目录中继续。实际使用时，仅选择获准的输入。以下命令把有效要求和明确指定的**文件内容**复制到新的私有草稿中。使用被审检出之外的 Linux 文件系统。切勿分发这份草稿。

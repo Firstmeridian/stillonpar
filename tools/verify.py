@@ -59,6 +59,7 @@ def verify(tmp):
     run(python, "-I", "-m", "unittest", "discover", "-s", ROOT / "tests", "-v")
     # Study replay uses only the installed product and preselected public data.
     env["PATH"] = str(binary.parent) + os.pathsep + os.defpath
+    run(python, "-I", "-B", ROOT / "acceptance/linked/replay.py")
     run(python, "-I", "-B", ROOT / "tools/verify_studies.py")
 
     # A separate final check supplies no answers, repo paths, Git or Codex.

@@ -16,6 +16,8 @@ stillonpar review report --store "$work/run/store" --reference "$work/run/ref.js
 
 The [demo](../acceptance/panel_demo.py) supplies fictional replies. It auto-confirms only its bundled [synthetic case](../acceptance/panel_case.json). One real issue in that example is a missing duplicate. An external reviewer also incorrectly objects to an array being valid JSON. Group 3 mistakenly dismisses the serious count error. The maintainer challenges it and Group 3 reverses its decision. The report retains both original findings, both dismissals, the challenge and the correction. Check `dissent`, `reliability.initial.G2.false_alarms` and `reliability.adjudication.serious_dismissals`. Each has one item or a count of one. This exercise validates bookkeeping. It gives no estimate of human or agent accuracy.
 
+For an [installed end-to-end replay](../acceptance/linked/README.md), run `python3 -I acceptance/linked/replay.py`. It recreates one synthetic audit and verifies four independent conversations on that material. The external seat used a local substitute.
+
 ## From an approved audit
 
 Continue the [preparation example](prepare.md) after step 3 in its temporary directory. For your own delivery, authorize only the named inputs. This command copies the active requirements and the explicitly selected **file contents** to a new private draft. Use a Linux filesystem outside the audited checkout. Never distribute this file.

@@ -11,6 +11,8 @@ python3 -I tools/upgrade_trial.py
 
 The first command checks the verifier without requiring project history. Normal `tools/verify.py` runs those tests even in a shallow clone. Run the second command separately for the actual upgrades. It disables pip indexes, caches and build isolation, uses a temporary home and removes the temporary installations on exit. No host-wide network isolation is assumed.
 
+The trial labels each build on standard error. `Building current candidate` identifies the working tree. Each `Building pinned` line gives the historical version and full commit. Rebuilding RC1 (`710559d`) from its original configuration may still warn that `stillonpar.skill` is absent from the package list. Investigate that warning in the current build as a regression.
+
 Save the candidate wheel name and input digest printed by the trial. The digest covers `pyproject.toml`, `LICENSE`, the package's Python sources and both Skill files. It hashes sorted relative filenames, each followed by a zero byte and the raw SHA-256 digest of that file, using SHA-256. Historical archive checks also include their synthetic drivers and inputs. Rerun after source changes.
 
 ## Upgrade to 0.1.0rc2 · 2026-12-29 and 30 UTC

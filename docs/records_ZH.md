@@ -231,3 +231,7 @@ S00 集成 `python3 tools/verify.py` · 72 项通过、16 对文档、四个隔�
 
 - 独立审查发现历史 444 项验收记录指向持续更新的交接文档，现已将链接固定到原始版本。在一次性副本中将 README 和 WSL 开头改回旧状态、将 Page 仓库链接改回旧分支时，原检查仍通过。新增的状态测试检出全部六处回退。更新文档上的四项指南测试均通过。
 - 用 `git -c core.autocrlf=true archive` 生成归档时，两份 Skill 文档转为 CRLF，安装预览使用 LF，逐字节检查失败。`9d6abaf` 仅对这两个资源固定 LF，并在 CI 中对比启用换行转换的归档。修正后安装版的两项 Skill 测试均通过。该检查仅覆盖这两个资源。
+
+`c970c11` 的[五个作业均通过](https://github.com/Firstmeridian/stillonpar/actions/runs/52804127829)。在 Python 3.15.2 上，整个归档只读时通过 449 项测试、34 对文档检查、四个隔离样例及两组回放。229 个文件的内容与权限保持不变。
+
+升级合并日志最初未通过构建来源检查。补充来源标识后，使用 pip 26.3.1 和 setuptools 84.2.1 运行 `python -I tools/upgrade_trial.py`，九次安装全部通过。只有原版 RC1 构建出现 `stillonpar.skill` 警告。历史输入和 pip 原始诊断均保留。

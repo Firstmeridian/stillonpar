@@ -310,9 +310,12 @@ def verify(work):
     files = {p.relative_to(ROOT).as_posix(): p.read_bytes() for p in paths}
     skill = {Path(k).name: v for k, v in files.items() if k.endswith(".md")}
     version = tomllib.loads(files["pyproject.toml"].decode())["project"]["version"]
+    # Identify each build before pip prints its diagnostics.
+    print(f"Building current candidate {version}", file=sys.stderr, flush=True)
     candidate = build(run, work / "candidate", files)
     print(f"Candidate {candidate.name} input SHA-256 {digest(files)}", flush=True)
     for ref, data in history.items():
+        print(f"Building pinned {BASES[ref][1]} at {ref}", file=sys.stderr, flush=True)
         trial(run, work / ref, data, *BASES[ref][1:], candidate, version, skill)
 
 

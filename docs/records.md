@@ -231,3 +231,7 @@ After authorization and independent review, [PR #2](https://github.com/Firstmeri
 
 - A separate reader found that the historical 444-test entry linked to the changing handoff. The link now targets the original revision. In a disposable copy, stale README and WSL introductions and old Page root links still passed the initial checks. A new status test detected all six regressions. All four guide tests then passed on the updated documents.
 - With `git -c core.autocrlf=true archive`, both Skill documents acquired CRLF. The installed preview used LF, failing the exact byte comparison. `9d6abaf` pins LF for just those two resources and compares an archive made with conversion enabled in CI. The two installed Skill tests passed after the fix. This check covers those resources only.
+
+At `c970c11` [all five jobs passed](https://github.com/Firstmeridian/stillonpar/actions/runs/52804127829). On Python 3.15.2 a fully read-only archive passed 449 tests, 34 document pairs, four isolated cases and both replays. All 229 files retained their bytes and modes.
+
+The combined upgrade log initially failed a check for build attribution. With the new labels, `python -I tools/upgrade_trial.py` with pip 26.3.1 and setuptools 84.2.1 passed all nine installations. Only the original RC1 build warned about `stillonpar.skill`. The historical inputs and pip diagnostics were preserved.

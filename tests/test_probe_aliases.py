@@ -29,7 +29,7 @@ class SessionIdentity(unittest.TestCase):
         other = match(str(UUID(int=SESSION.int + 1)))
         self.assertEqual(other["signals"][0]["status"], "RECHECK_DECLINE")
         self.assertEqual(other["signals"][0]["sign_p"], 0.0078125)
-        self.assertEqual(other["comparison"], "matched-7")
+        self.assertEqual(other["comparison"], "matched-8")
 
     def test_fullwidth_placeholder_blocks_legacy_grades(self):
         def edit(run, i):

@@ -76,10 +76,9 @@ def _pair(left, right):
     for key in required:
         if key == "tools" and left[key].casefold() == "none":
             continue
-        # An older manual template prefilled its transfer method as the
-        # engine. It gives no evidence of a common provider or client.
-        implicit = key == "engine" and left[key].casefold() == "manual-1"
-        if (implicit or not session_key(left[key])) and key not in differences:
+        # The old manual template and moving selectors leave the client version unknown.
+        unversioned = key == "engine" and left[key].casefold() in ("manual-1", "head", "latest")
+        if (unversioned or not session_key(left[key])) and key not in differences:
             differences.append(key)
     if differences:
         return {"change": "INCOMPARABLE", "differences": differences}
@@ -109,7 +108,8 @@ def signal(changes, frozen, eligible=True):
         status = "NO_SIGNAL"
         if p is not None and p <= .05 and abs(worse - better) >= .25 * matched:
             status = "RECHECK_DECLINE" if worse > better else "RECHECK_IMPROVEMENT"
-    return {"status": status, "matched": matched, "excluded": len(changes) - matched,
+    return {"status": status, "eligible": eligible,
+            "matched": matched, "excluded": len(changes) - matched,
             "changes": dict(counts), "discordant": discordant, "sign_p": p,
             "baseline_frozen": frozen}
 
@@ -172,7 +172,8 @@ def compare(log, baselines, currents, grader):
         for before, after in zip(baselines, currents):
             left, right = (periods[p].get((task, role)) for p in (before, after))
             pair = _pair(left, right)
-            if left:
+            # Within a comparable pair, both sides have the same settings.
+            if pair["change"] not in ("MISSING", "INCOMPARABLE"):
                 settings.add(tuple(left[k] for k in (*CONDITIONS, "evaluated_with")))
             pairs.append(dict(task=task, role=role, baseline=before, current=after,
                               before=left, after=right, **pair))
@@ -211,9 +212,9 @@ def compare(log, baselines, currents, grader):
             blocked.add((task, role))
         if len(settings) > 1:
             gaps.append(f"{task} {role} mixes conditions across pairs")
-            for dimension in outcomes:
-                series[task, role, dimension] = ["INCOMPARABLE"] * len(currents)
-    return {"comparison": "matched-7", "pairs": pairs, "gaps": gaps, "signals": [
+            blocked.add((task, role))
+    return {"comparison": "matched-8", "pairs": pairs, "gaps": gaps, "signals": [
         dict(task=t, role=r, dimension=d, **signal(changes, frozen, (t, r) not in blocked))
         for (t, r, d), changes in series.items()],
-        "limits": "Per task only. Independent matched periods assumed. Confirm on new trials."}
+        "limits": "Per task only. Matched counts describe pairs. Only eligible windows support "
+                  "a sign test. Independent matched periods assumed. Confirm on new trials."}

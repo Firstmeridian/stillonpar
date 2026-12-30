@@ -2,7 +2,7 @@
 
 [简体中文](workflow_ZH.md) · [Document map](index.md) · [Development log](records.md)
 
-## Independently verify T01–T04
+## Independently verify a candidate
 
 Use the checkout for the milestone in [the handoff](records.md). Follow [AGENTS.md](../AGENTS.md) and the [acceptance plan](implementation/plan.md#t01). The [WSL guide](implementation/wsl.md) covers a clean environment. Run `python3 tools/verify.py` after each change.
 
@@ -14,6 +14,12 @@ The verifier checks the documents and fixtures, builds a fresh wheel and tests i
 | T02 · Codex import | Test synthetic exports with complete, truncated, unknown, archived and duplicate records. Check the order of tests and edits across days and sessions. |
 | T03 · Git reconstruction | Check exact commits, ranges and opt-in snapshots in temporary repositories. Keep missing deliveries unknown, retain corrections and verify that the source working tree and index are unchanged. |
 | T04 · Historical review | Run the Python and JavaScript demos. Compare actions for active and withdrawn requirements, edits after tests, later fixes, missing evidence and undelivered work. |
+| S01 · CI | Check Python 3.11–3.15 jobs for the current PR head. Inspect both distribution checks, including installed CLI and paired documentation. |
+| S02 · Preparation | [Select sources](prepare.md), correct an intentional mismatch and verify missing and late evidence stays visible. Record real and simulated settings separately. |
+| T05 · Repeat and sample | [Probe](probe.md) all roles. Replay originals, retries and regrades. [Check follow-up](sampling.md) before and after the outcome horizon. |
+| T06 · Independent reviews | [Preview packets](panel.md), separate the roles and append a reversal. Test [Skill and adapter](integrations.md) separately. |
+| R01 · Research | Recheck [cited sources](research/validation.md) and [the four-arm pilot](research/adjudication.md). Keep unexecuted parts of the study explicit. |
+| T07 · Holdout and release | Repeat [upgrades](implementation/upgrade.md) with full local history. Recheck [study results](research/results.md) using retained inputs, noting any previously seen data. |
 
 Keep first failures and retries, record blockers and continue independent work. PR #1 closed the T01–T04 milestone. The current candidate also covers CI, evidence preparation, probes, independent reviews, validation and the methods paper. Keep CI offline after installing tools. Use separate, explicitly authorized trials for services and approved public materials. Freeze rules before selecting holdouts. Deliver through a pull request. Do not release, tag or merge the candidate without separate authorization.
 

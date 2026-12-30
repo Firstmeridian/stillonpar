@@ -2,13 +2,13 @@
 
 [简体中文](plan_ZH.md) · [WSL setup](wsl.md) · [Local goal](goal.md) · [T01 brief](first-task.md)
 
-**2026-12-30 · Draft plan for the first release · Unreleased**
+**2026-12-30 · First release candidate 0.1.0rc2 · Unreleased**
 
 **Did Your Agent Regress?**
 
-StillOnPar is a tool for continuous evaluation and retrospective auditing of AI coding agents. It helps developers detect regressions, audit past deliveries and assess reviewer reliability. It is independently designed, with Codex as the first target. The name and positioning were agreed on December 30, 2026. The technical choices, task breakdown and effort estimates below are proposals. Revisit the estimates after the first task.
+StillOnPar is a tool for continuous evaluation and retrospective auditing of AI coding agents. It helps developers detect regressions, audit past deliveries and assess reviewer reliability. It is independently designed, with Codex as the first target. The name and positioning were agreed on December 30, 2026. The original task estimates below are planning assumptions. We did not measure actual person-days.
 
-**Current scope** · T01–T04 passed S00. Continue with S01 CI, S02 evidence collection, T05–T07 and R01. Use [the log](../records.md) for the verified scope and [the workflow](../workflow.md) for acceptance.
+**Current scope** · S00 completed with the merge of PR #1. PR #2 covers CI, evidence collection, T05–T07 and the R01 paper. Offline engineering checks and limited pilots support evaluation of the candidate. Live inference, real WSL and the prospective studies remain open. Use [the log](../records.md) for the verified scope and [the workflow](../workflow.md) for acceptance.
 
 ## 1. What decision should the first release support?
 
@@ -20,16 +20,16 @@ Lead with a concrete action. For example, “The tag export drops duplicates in 
 
 ## 2. Product and technical boundaries
 
-| Entry point | Proposed first-release capability | Limits on active operations |
+| Entry point | Candidate capability | Limits on active operations |
 |---|---|---|
 | `stillonpar audit` | Read history, align requirements and versions with deliveries, create a local report | By default, keep the target read-only, run no target code and call no models. Allow offline import of independent results. |
 | `stillonpar probe` | Repeat a development task or reassess saved deliveries and review comments | Support existing results. Before active runs, preview the task count, tools, directories, limits and data to be sent out. |
 | Optional delivery snapshots | Save selected local versions and changes, including uncommitted work | Capture only by choice. Install no background hooks in the first release. Give users control over retention and deletion. |
 | Skill and independent review | Call the CLI through a Skill, export limited material, import version-bound opinions and optionally integrate with Copilot CLI | Use external runtimes only by explicit choice. Keep raw sessions internal by default. |
 
-The commands are proposed interfaces. The two modes are audit and probe. Snapshots, reviews and exports are supporting actions. Short reports, detailed evidence and structured research outputs share the same underlying facts.
+The two modes are audit and probe. Snapshots, reviews and exports are supporting actions. Short reports, detailed evidence and structured research outputs share the same underlying facts.
 
-**Engineering proposal** · Start with Python 3.11+ on Linux and Ubuntu under WSL. Use `pyproject.toml`, a `src` layout, standard-library `argparse` and `subprocess`, and standard-library `unittest` for offline tests. Exchange versioned JSON first. Add a SQLite index when cross-run queries require it and ensure it can be rebuilt from retained material. Test repositories can use other languages. Defer a general harness, background services, fully autonomous multi-agent workflows, cross-user rankings and public telemetry.
+**Engineering scope** · Python 3.11+ on Linux. Ubuntu under WSL is a target. Use `pyproject.toml`, a `src` layout, standard-library `argparse` and `subprocess`, and standard-library `unittest` for offline tests. Exchange versioned JSON first. Add a SQLite index when cross-run queries require it and ensure it can be rebuilt from retained material. Test repositories can use other languages. Defer a general harness, background services, fully autonomous multi-agent workflows, cross-user rankings and public telemetry.
 
 ## 3. First end-to-end workflow
 
@@ -55,15 +55,15 @@ Prioritize small end-to-end deliveries. Each task can be accepted, reverted or r
 | T06 Independent review | T04 and T05 | Import and export material, append adjudications, create a CLI Skill and try an optional Copilot CLI adapter | Identify absent reviews, prevent raw text leaks, bind opinions to versions and allow mistaken dismissals to be overturned. Track adapter verification separately | 2–4 |
 | T07 Trial and release assessment | T01–T06 | Offline installation, holdout repository trials, bilingual instructions and limitations | Evaluate functionality and practical benefit separately. No pushes, tags or package releases without authorization | 2–3 |
 
-**Estimated effort** · T01–T04 total 11–18 person-days. T01–T07 total 18–30 person-days. Reassess after T01 using actual time, log formats and reconstruction difficulty. If usable histories are scarce, improve input handling and manual corrections before expanding integrations.
+**Estimated effort** · T01–T04 total 11–18 person-days. T01–T07 total 18–30 person-days. If usable histories are scarce, improve input handling and manual corrections before expanding integrations.
 
 - **First internal milestone, T01.** Demonstrate that the decision rules are testable. Fixture preparation alone leaves this milestone open.
 - **First usability assessment, T04.** Give checkable advice about past deliveries. Narrow the scope if coverage is insufficient.
 - **First release candidate, T07.** Support repeatable trials and independent checks. Mark adapters without live verification as experimental.
 
-## 5. Four acceptance gates
+## 5. Acceptance gates
 
-For each task, write a failing behavioral test and explain the expected result before implementing the change and checking final output. Use only synthetic fixtures and temporary repositories for these four gates. Keep the audit read-only. Never execute commands from logs or run the target project's code. Follow the [workflow](../workflow.md) and record the tested content identifier, commands, first runs, retries, results and unverified areas in both versions of the [development log](../records.md). Fix failures and rerun the checks. If blocked, document the obstacle and recovery steps. Do not skip a gate.
+For each task, write a failing behavioral test and explain the expected result before implementing the change and checking final output. Use only synthetic fixtures and temporary repositories for T01–T04. Keep the audit read-only. Never execute commands from logs or run the target project's code. Follow the [workflow](../workflow.md) and record the tested content identifier, commands, first runs, retries, results and unverified areas in both versions of the [development log](../records.md). Fix failures and rerun the checks. If blocked, document the obstacle and recovery steps. Do not skip a gate.
 
 ### T01
 
@@ -95,6 +95,32 @@ Run a historical review through the installed product using synthetic exports in
 2. Include one batch with a reproducible defect and one with all cases correct. The first should lead with a specific fix, clause source, version, counterexample and coverage gaps. The second must have no invented priority item. Omit overall regression rates without a baseline.
 3. Rerun the full offline suite for all four tasks against the final state. Check the installation from outside the repository, run `python3 tools/check_docs.py` at the repository root, verify both language versions of the instructions and inspect sanitized output. Record unsupported formats and untested integrations. Fixture results cannot establish compatibility with personal sessions, online services or real user benefits. Record this gate before T05.
 
+### S00, S01 and S02
+
+Recheck the delivered tree independently using the original four gates. Preserve first failures and rerun on a clean install. Check GitHub Actions on Python 3.11–3.15, both distribution formats and the installed entry point after disconnecting package indexes. Check the actual remote revision and matrix.
+
+For [evidence preparation](../prepare.md), select overlapping sessions, correct the final turn, distinguish withdrawals from similar field names and edit one Git choice. Require fresh approval after a change. Import exact observations, leave one unknown and reject a stale binding. Separate a real local server with synthetic input from a real user history and a WSL trial. Record human effort only when measured.
+
+### T05
+
+1. [Repeat P01–P03](../probe.md) as worker, reviewer and adjudicator. Keep hidden checks separate. Accept equivalent answers. Require proof of delivery of both prompts where applicable. Preserve a failed delivery with an accurate P03 report.
+2. Freeze first attempts and compare matching conditions. Retain timeouts and retries. Regrade saved outputs under one version. Incomplete evidence, session reuse and unmatched conditions must suppress alerts. Keep valid improvement and decline controls.
+3. [Sample recent work](../sampling.md) with a predeclared frame. Hide alerts during labeling. Use only confirmations known by handoff. Check negative extra yield, missing strata, incomplete observation and events at the 14-day boundary. Do not infer a model identity.
+
+### T06
+
+1. [Prepare four roles](../panel.md). Keep internal process evidence out of blind packets. Preview transfers, revoke a grant and reject stale packets. Enforce independent reading before showing candidates. Preserve findings, reversals and dissent.
+2. Against an independent reference, distinguish uninspected clause and file pairs from misses. Test a true issue, false alarm, harmful dismissal and unresolved finding. Keep independence claims separate for context, permissions, provider, model and tools.
+3. [Install the Skill](../integrations.md) outside the source tree. Protect local edits. Exercise manual import, a simulated adapter and the available real client separately. Document when no live completion was observed.
+
+### R01
+
+Use the [methods paper](../research/paper.md), [source checks](../research/validation.md) and [pilot](../research/adjudication.md). Reproduce the four arms with identical candidate scope. Check unresolved rows and undercalls as well as accuracy. Assess whether metering supports an equal-budget claim. Distinguish feasibility from the proposed confirmatory study.
+
+### T07
+
+[Freeze criteria](../research/holdout.md) before inspecting any held-out inputs. Compare alarms and nonalarms against independent references, including a clean batch. State which measurements come from programs, agents or people. Rerun the [retained trials](../research/results.md), [offline upgrade](upgrade.md), clean install and independent review on the candidate. Distinguish a replay from a new holdout.
+
 ## 6. Checks against assumptions in the early research plan
 
 | Misleading assumption | Design rule | Counterexample to test |
@@ -119,7 +145,7 @@ Run a historical review through the installed product using synthetic exports in
 
 **Initial verification.** Run `python3 acceptance/check_example.py` at the kit root to check the offline fixtures. T01 also requires results from an independent product entry point with no access to the answer key and no decisions based on case IDs.
 
-**Later trial at T07.** Freeze the rules in advance. Mix cases across entire held-out repositories and subsequent time windows, including batches with no defects. ListCove may first be used at this stage. Compare against manual Git and session inspection and existing tools with equal time and call budgets. Rotate tasks and order. Measure time to the first true current issue, valid hits among the first five items, false alarms on fixes, serious findings wrongly dismissed and actual review minutes. For clean batches, report only false alarms and time. Avoid population-level conclusions from small samples.
+**T07 trial.** RC1 froze the protocol at `710559d` before access. The [first results](../research/results.md) show similar hits and higher tool time for StillOnPar in a small programmed comparison. Keep its role focused on evidence and acceptance. The [prospective human study](../research/paper.md) still needs new holdouts, approved sessions and equal budgets. Rotate tasks and order. Report first-hit time, first-five hits, misses, false alarms, serious dismissals and actual review minutes. Preserve no-hit and clean batches separately.
 
 If delivery tracing neither improves valid hits nor saves time, narrow the scope to evidence collection and acceptance. If Group 3 model adjudication wrongly dismisses a serious issue, retain the original finding and halt automatic priority reductions. If fixed tasks fail to predict similar rework in practice, remove automatic recommendations linking the two.
 

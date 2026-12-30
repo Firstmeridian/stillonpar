@@ -2,13 +2,13 @@
 
 [English](spec.md) · [文档地图](index_ZH.md) · [开发记录](records_ZH.md)
 
-**已决定**　名称、三个方向与证据边界见 [ADR-0001](decisions/0001-name_ZH.md)。下表描述拟议的首版范围。先实现可用的最小结果，确实有收益才加入新的执行框架。
+**已决定**　名称、三个方向与证据边界见 [ADR-0001](decisions/0001-name_ZH.md)。[ADR-0002](decisions/0002-candidate_ZH.md) 说明 RC2 如何区分观察值、试次和审查意见。
 
-T01–T04 支持使用选定的 Codex 导出与独立观察值完成离线审计。当前输入约定见[使用说明](usage_ZH.md)，后续 T05–T07 见[开发计划](implementation/plan_ZH.md)。
+T01–T04 支持使用选定的 Codex 导出与独立观察值完成离线审计。当前约定见[审计](usage_ZH.md)、[固定题](probe_ZH.md)与[独立审查](panel_ZH.md)。分项核对[验收条件](implementation/plan_ZH.md)。模型集成仍属试验功能。
 
 ## 主要使用者
 
-首先服务在本地 Codex 和 Git 上持续交付软件的个人开发者。普通用户先看行动建议，维护者能核对每条判断，研究者可以导出可重复分析的结构化结果。三种视图共用证据。ListCove 仅在规则冻结后作为独立留出试验的候选。
+首先服务在本地 Codex 和 Git 上持续交付软件的个人开发者。普通用户先看行动建议，维护者能核对每条判断，研究者可以导出可重复分析的结构化结果。三种视图共用证据。[留出报告](research/results_ZH.md)覆盖 ListCove 公开材料及十份公开忽略规则模板。ListCove 运行行为仍未验证。
 
 | 编号 | 用户故事 | 验收边界 | 交付 |
 |---|---|---|---|

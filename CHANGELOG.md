@@ -4,6 +4,14 @@
 
 ## Unreleased
 
+### 0.1.0rc2 · 2026-12-30 UTC
+
+- Check the [installation and upgrade path](docs/implementation/upgrade.md) from the pre-candidate and RC1 builds. Python 3.11–3.15 CI exercises the installed wheel and source distribution.
+- Compare typed JSON, review multiple inputs and preserve aliases, page locations and subsecond event order. Ambiguous bulk selection needs an explicit handoff. Tentative withdrawals require a complete statement.
+- [Sample and follow up](docs/sampling.md) on alerts and nonalerts. With `checks-5` and `matched-3`, incomplete steps, untyped failure reports or reused sessions cannot establish a decline. Regrade retained attempts for comparisons. Original grades remain available.
+- Review protocol 3 distinguishes inspected clause and file pairs from missing coverage. Evidence requests can be answered. Initial findings and disputes remain in the record.
+- Added the [methodology draft](docs/research/paper.md), [adjudication pilot](docs/research/adjudication.md) and [public holdout measurements](docs/research/results.md). The pilots establish neither higher review accuracy nor time savings. Live model adapters remain experimental.
+
 ### 2026-12-30 · Development preparation
 
 - Adopted the name, tagline and short README description.

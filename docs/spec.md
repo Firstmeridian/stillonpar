@@ -2,13 +2,13 @@
 
 [简体中文](spec_ZH.md) · [Document map](index.md) · [Development log](records.md)
 
-[ADR-0001](decisions/0001-name.md) records the agreed name, three areas of work and limits on what the evidence can establish. The scope below is proposed. Start with the smallest useful result and add an execution framework only when it offers a clear benefit.
+[ADR-0001](decisions/0001-name.md) records the agreed name, three areas of work and limits on what the evidence can establish. [ADR-0002](decisions/0002-candidate.md) explains the separation of observations, trials and reviewer opinions in RC2.
 
-T01–T04 support offline auditing with selected Codex exports and independent observations. See [usage](usage.md) for the supported contracts and [the plan](implementation/plan.md) for T05–T07.
+T01–T04 support offline auditing with selected Codex exports and independent observations. See [audit](usage.md), [fixed tasks](probe.md) and [independent reviews](panel.md) for the supported contracts. Check each [acceptance gate](implementation/plan.md) separately. Model integrations remain experimental.
 
 ## Who will use StillOnPar?
 
-The first users are individual developers who regularly deliver software using Codex and Git locally. A short report leads with recommended actions. Maintainers can inspect the basis for each judgment. Researchers can export structured results for repeatable analysis. All three views use the same evidence. ListCove is a candidate for an independent holdout trial once the rules are frozen.
+The first users are individual developers who regularly deliver software using Codex and Git locally. A short report leads with recommended actions. Maintainers can inspect the basis for each judgment. Researchers can export structured results for repeatable analysis. All three views use the same evidence. The [holdout report](research/results.md) covers public ListCove artifacts and ten public ignore templates. ListCove runtime behavior remains unverified.
 
 | ID | User story | Acceptance criteria | Tasks |
 |---|---|---|---|

@@ -21,7 +21,9 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 
 示例脚本先核对 Git 中的字节，再运行自身预置的合成程序采集观察值。审计程序不启动这些程序。它核对本地对象标识并比较提供的记录，结论的可靠性仍取决于观察值的采集者和采集方式。
 
-## 四个命令
+## 审计命令
+
+首次审计可跟随[准备指南](prepare_ZH.md)。`prepare` 列出所选会话、拟定条款、要求人工核准并导入独立观察。下文的手工约定也适用于已有记录。
 
 | 命令 | 必要输入 | 行为 |
 |---|---|---|
@@ -38,7 +40,7 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 
 以[示例索引](../acceptance/synthetic/codex/index.json)为模板。这是 StillOnPar 为已保存的 [Codex App Server](https://developers.openai.com/codex/app-server/) `thread/turns/list` 返回体定义的封装。每页单独保存在索引同目录文件中，省略 JSON-RPC 外层。每个线程和排序方向使用一个索引。保留实际来源版本、线程 ID、游标和请求、返回中的 `itemsView`。需要时添加 `archived` 布尔值或 `branch` 分支标识。只使用明确选择且已脱敏的本地副本。
 
-兼容性参照是合成的 `codex-cli 0.172.0-alpha.2` 样例，其他版本会标注提示。程序不登录账号、不自动扫描历史，不假设原始 rollout 或 `history.jsonl` 遵循此格式。同一记录重复出现时保留各来源位置，内容不同的修订单独提示。未知、截断或只有摘要的内容会限制验收覆盖。默认不显示原文或命令正文。`--include-text` 仅供已经脱敏的导出使用，简单的显示过滤无法保证移除所有敏感材料。
+兼容性参照是 `codex-cli 0.172.0-alpha.2`，本地 App Server 试验使用合成输入。其他版本会提示差异。试验性 rollout 适配器允许每个 `--index` 指定一个带 `session_meta` 头的未压缩 `.jsonl` 文件。请先看[来源限制](prepare_ZH.md)。审计不登录账号、不自动扫描历史，仅有命令记录的 `history.jsonl` 不足以审计。同一记录重复出现时保留各来源位置，内容不同的修订单独提示。未知、截断或只有摘要的内容会限制验收覆盖。默认不显示原文或命令正文。`--include-text` 仅供已经脱敏的导出使用，简单的显示过滤无法保证移除所有敏感材料。
 
 ### 2. 标注工作与核准要求
 
@@ -48,7 +50,7 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 |---|---|
 | `id`、`task`、`kind` | 唯一事件 ID、稳定任务 ID 与类型。类型可为 `delivery`、`candidate`、`not_delivered`、`cancelled` 或 `interrupted`。返工复用任务 ID。只有显式交付计入交付数。 |
 | `at` | 带时区偏移的 ISO 8601 事件时间。按 `--timezone`（默认 UTC）从 `--since` 当日开始，到 `--until` 当日之前结束。关联的早期要求和后续工作保留为上下文。 |
-| `turns` 与 `source` | 按时间排列的 `{id, thread, turn}` 列表。每个 `id` 只在本项内充当别名。必要时用历史 JSON 中的 `branch` 或 `revision` 区分歧义。列表应以 `source` 指向的回合结束。仅时间相近时只能列为候选。 |
+| `turns` 与 `source` | 辅助回合按开始时间排列，使用 `{id, thread, turn}`。会话重叠时交付回合可能开始得更早。每个 `id` 只在本项内充当别名。必要时用历史 JSON 中的 `branch` 或 `revision` 区分歧义。列表应以 `source` 指向的回合结束。仅时间相近时只能列为候选。 |
 | `requirements` | 人工转写的条款，含 ID、`from` 别名、可选的后续撤回别名 `until`、`field`、`check`、`value` 及 `approved`。先核对来源和撤回记录，再将 `approved` 设置为 JSON 布尔值 true。 |
 | `test` | 可选的 `{source, item, assertion}` 标明历史命令与声明的覆盖范围。退出码无法替代独立检查。 |
 | `versions` | 分别标注 B、T、D、N。各版本按下节方式填写。 |
@@ -67,7 +69,7 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 
 ### 3. 绑定版本
 
-精确提交用 `{"kind":"commit","id":"FULL_OBJECT_ID"}`，祖先区间用 `{"kind":"range","start":"FULL_ID","end":"FULL_ID"}`，证据缺口用 `{"kind":"unknown","reason":"lost workspace edits"}`。将占位符换成本地不可变对象的完整 ID。区间、含未保存改动的提交、缺失对象或不可核验的快照，都无法给出精确版本。N 是指定的复查版本，不自动取今天的 HEAD。
+精确提交用 `{"kind":"commit","id":"FULL_OBJECT_ID"}`，祖先区间用 `{"kind":"range","start":"FULL_ID","end":"FULL_ID"}`，证据缺口用 `{"kind":"unknown","reason":"lost workspace edits"}`。将占位符换成本地不可变对象的完整 ID。区间、含未保存改动的提交、缺失的提交对象或不可核验的快照，都无法给出精确版本。这里核对的是提交身份。部分克隆可能存在该提交，但缺少被引用的目录树或文件对象。请在与该提交一致的完整检出上获取独立观察值，文件缺失时记录证据缺口。N 是指定的复查版本，不自动取今天的 HEAD。
 
 如需保留未提交内容，先预览。核对范围后，在第二条命令前把 `ID` 设为预览返回的完整 `sha256:...` 标识。
 

@@ -21,7 +21,9 @@ Inspect `review.json` and the two exported pages side by side. In the catalog ex
 
 The example driver supplies observations by executing its own fixed synthetic programs after checking their bytes against Git. The auditor never starts those programs. It checks local object identity and compares submitted results, so its conclusions depend on who collected the evidence and how.
 
-## Four commands
+## Audit commands
+
+Use [prepare](prepare.md) for a guided first audit. It lists selected sessions, drafts clauses, requires approval and imports independent observations. The manual contract below also supports existing records.
 
 | Command | Required inputs | Behavior |
 |---|---|---|
@@ -38,7 +40,7 @@ All commands support `--format text` (default) or `--format json`. Exit 0 means 
 
 Use [the example index](../acceptance/synthetic/codex/index.json) as a template. This is a StillOnPar envelope for saved [Codex App Server](https://developers.openai.com/codex/app-server/) `thread/turns/list` result bodies. Each page is a separate sibling file without the JSON-RPC envelope. Use one index per thread and sort direction. Retain the exact source version, thread ID, cursors and `itemsView` from the request and response. Add `archived` (boolean) or `branch` (identifier) where applicable. Supply only selected, sanitized local copies.
 
-The compatibility reference is the synthetic `codex-cli 0.172.0-alpha.2` fixture. Other versions are flagged. The tool never opens a live account, discovers histories, or assumes a raw rollout or `history.jsonl` follows this contract. It preserves source positions for identical occurrences and flags divergent revisions. Unknown, truncated or partial items limit coverage. Text and command bodies are hidden by default. `--include-text` is for pre-sanitized exports only. Simple display filtering cannot guarantee removal of sensitive data.
+The compatibility reference is `codex-cli 0.172.0-alpha.2`. A local App Server trial used synthetic input. Other versions are flagged. For the experimental rollout adapter, specify one selected uncompressed `.jsonl` with a `session_meta` header per `--index`. See [source limitations](prepare.md) first. The audit never opens an account or discovers histories. Command-only `history.jsonl` is insufficient. It preserves source positions for identical occurrences and flags divergent revisions. Unknown, truncated or partial items limit coverage. Text and command bodies are hidden by default. `--include-text` is for pre-sanitized exports only. Simple display filtering cannot guarantee removal of sensitive data.
 
 ### 2. Declare work and confirm requirements
 
@@ -48,7 +50,7 @@ The generated `review.json` is the complete editable example. Its top level is `
 |---|---|
 | `id`, `task`, `kind` | Unique event ID, stable task ID, and `delivery`, `candidate`, `not_delivered`, `cancelled` or `interrupted`. Reuse a task ID for rework. Only explicit deliveries count. |
 | `at` | ISO 8601 event time with offset. The window runs from `--since` inclusive to `--until` exclusive in `--timezone` (default UTC). Linked earlier and later events remain context. |
-| `turns` and `source` | Chronological list of `{id, thread, turn}`. Each `id` is an alias within this entry. Add `branch` or `revision` from the history JSON to disambiguate. End with the turn identified by `source`. Timing alone supports only a candidate. |
+| `turns` and `source` | List supporting turns in start order as `{id, thread, turn}`. When sessions overlap, the delivery turn may have started earlier. Each `id` is an alias within this entry. Add `branch` or `revision` from the history JSON to disambiguate. End with the turn identified by `source`. Timing alone supports only a candidate. |
 | `requirements` | Human-transcribed clauses with an ID, `from` alias, optional later `until` alias for withdrawal, `field`, `check`, `value` and `approved`. Review the exact source and withdrawal, then set `approved` to the JSON boolean true. |
 | `test` | Optional `{source, item, assertion}` identifies one historical command and its claimed scope. The exit code cannot replace an independent check. |
 | `versions` | Map B, T, D and N separately. Each declared reference follows the version rules below. |
@@ -67,7 +69,7 @@ The smaller `example-1` [observation file](../acceptance/synthetic/evidence.json
 
 ### 3. Bind versions
 
-Use `{"kind":"commit","id":"FULL_OBJECT_ID"}` for an exact commit, `{"kind":"range","start":"FULL_ID","end":"FULL_ID"}` for an ancestry interval, or `{"kind":"unknown","reason":"lost workspace edits"}` for a gap. Replace the placeholders with immutable local object IDs. A range, dirty commit, missing object or unverifiable snapshot never produces an exact version. N is the version supplied for review. It is not implicitly today's HEAD.
+Use `{"kind":"commit","id":"FULL_OBJECT_ID"}` for an exact commit, `{"kind":"range","start":"FULL_ID","end":"FULL_ID"}` for an ancestry interval, or `{"kind":"unknown","reason":"lost workspace edits"}` for a gap. Replace the placeholders with immutable local object IDs. A range, dirty commit, missing commit object or unverifiable snapshot never produces an exact version. Resolution checks the commit identity. A partial clone can contain that commit while lacking a referenced tree or file blob. Obtain the independent observation from a complete, matching checkout, and document missing files as gaps. N is the version supplied for review. It is not implicitly today's HEAD.
 
 To retain selected uncommitted files, preview first. Inspect its scope, then set `ID` to the exact `sha256:...` preview identifier before the second command.
 

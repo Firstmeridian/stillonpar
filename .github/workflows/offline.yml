@@ -42,11 +42,18 @@ jobs:
           node --version
           python -c "from zoneinfo import ZoneInfo; ZoneInfo('Asia/Taipei')"
       - name: Check paired docs, fixtures and installed wheel offline
+        shell: bash
         env:
           PIP_NO_INDEX: '1'
           PIP_DISABLE_PIP_VERSION_CHECK: '1'
         run: |
-          python tools/verify.py
+          set -o pipefail
+          if ! python tools/verify.py 2>&1 | tee "$RUNNER_TEMP/offline.log"; then
+            # Surface only test names in check annotations. Keep values in the runner log.
+            sed -nE 's/^(ERROR|FAIL): (test_[A-Za-z0-9_]+)[ (].*/::error title=Offline acceptance::\1 \2/p' \
+              "$RUNNER_TEMP/offline.log" | sort -u
+            exit 1
+          fi
           git diff --exit-code
       - name: Install from source distribution outside checkout
         env:

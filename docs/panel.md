@@ -142,7 +142,20 @@ Initial hits and misses count distinct known issues within inspected clause-file
 
 Adjudication counts candidate-level mistaken dismissals, serious dismissals (high/critical), false confirmations, severity reductions relative to the reference, incorrect duplicates and unresolved decisions. A mistaken duplicate that hides a known issue also counts as a dismissal. Counts can overlap. Unlabeled records remain visible. Human corrections leave the first judgment measurable. No overall score is calculated.
 
-The report identifies the grader as `panel-accuracy-3`. It counts a duplicate link as unresolved if either label is `unknown` or both are `false_alarm`. Two false alarms can describe the same invalid objection or different objections. The labels alone cannot distinguish them. Confirming a false alarm still counts as a false confirmation.
+The default `review-reference-1` uses `panel-accuracy-3` and binds each issue to exactly one clause and file. It counts a duplicate link as unresolved if either label is `unknown` or both are `false_alarm`. Two false alarms can describe the same invalid objection or different objections. The labels alone cannot distinguish them. Confirming a false alarm still counts as a false confirmation.
+
+### One issue observed in several files
+
+When two files expose the same issue, both may be valid places to report it. Have an independent assessor establish the data flow first. To use `panel-accuracy-4` change the local draft's `format` to `review-reference-2`. Give **every** issue a nonempty `locations` array in place of its top-level `file` and `evidence`. A single location suffices for an ordinary issue. The rest of the reference keeps the same fields. An issue in the array could look like this.
+
+```json
+{"id":"length","clause":"A","severity":"high","locations":[
+  {"file":"items.py","evidence":"The function always returns [1]."},
+  {"file":"entry.py","evidence":"The caller prints that list without adding the second item."}
+]}
+```
+
+Use the same issue ID as the match for both supported findings. The grader checks that each cited file is in scope, under the same clause and outside clean controls. It does not infer equivalence. A match at any listed site counts as one hit for that reviewer. Without a hit, counting a miss requires inspection of **all** listed sites and no uncertain match there. Otherwise record the issue as uninspected or uncertain. Distinct IDs remain distinct even for a shared clause. If the link cannot be established, label it `unknown`. Adjudication still counts decisions per candidate. Keep reports under different references or graders separate.
 
 ## Storage and limits
 

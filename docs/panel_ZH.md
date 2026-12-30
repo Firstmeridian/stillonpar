@@ -142,7 +142,20 @@ stillonpar review report --store "$store" --reference "$work/ref.json" --format 
 
 裁决逐候选统计误驳、严重误驳（高或极高）、误认、相对参照的严重性误降、误判重复与未决。误判重复若掩盖已知问题，也计入误驳。各计数可重叠。缺少标签的记录仍然可见。人工更正后仍可衡量首次裁决。不计算总体分数。
 
-报告标明评分版本 `panel-accuracy-3`。重复链接任一端的标签为 `unknown`，或两端均为 `false_alarm` 时，按未决计。两条误报可能重复提出同一条错误异议，也可能是不同的异议。仅凭标签无法区分。确认误报仍计为误认。
+默认的 `review-reference-1` 使用 `panel-accuracy-3` 评分，每项问题只绑定一条要求和一个文件。重复链接任一端的标签为 `unknown`，或两端均为 `false_alarm` 时，按未决计。两条误报可能重复提出同一条错误异议，也可能是不同的异议。仅凭标签无法区分。确认误报仍计为误认。
+
+### 同一问题出现在多个文件中
+
+同一问题可能在两个文件中都有合理的报告位置。请先由独立标注者核实数据流。若要使用 `panel-accuracy-4`，将本地草稿的 `format` 改为 `review-reference-2`。对**每项**问题，用非空 `locations` 数组替换原本直接放在问题对象中的 `file` 和 `evidence`。普通问题填写一个位置即可。参照文件的其余字段不变。问题数组中的一项可以这样填写。
+
+```json
+{"id":"length","clause":"A","severity":"high","locations":[
+  {"file":"items.py","evidence":"The function always returns [1]."},
+  {"file":"entry.py","evidence":"The caller prints that list without adding the second item."}
+]}
+```
+
+两条发现若证据充分，均匹配同一问题 ID。评分器核实各位置在范围内、属于同一要求且没有列入正确对照，无法自行认定等价。命中任一列明位置，对该审查者只计一次命中。没有命中时，必须查过**全部**列明位置且这些位置均无不确定的匹配，才计漏报。否则记为未检或不确定。相同要求下不同 ID 仍是不同问题。无法核实联系时标为 `unknown`。裁决仍按候选意见逐项统计。不同参照或评分版本的报告需分开解读。
 
 ## 存储及局限
 

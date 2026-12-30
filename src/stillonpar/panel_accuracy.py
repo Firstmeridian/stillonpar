@@ -16,9 +16,31 @@ def _pair(row):
     return row["clause"], row["file"]
 
 
+def _locations(row, multiple, clauses, names):
+    if multiple:
+        fields(row, "clause id severity locations", "reference issue")
+        locations = items(row["locations"], "issue locations")
+        require(locations, "each issue needs an evidenced location")
+    else:
+        fields(row, "clause id severity file evidence", "reference issue")
+        locations = [dict(file=row["file"], evidence=row["evidence"])]
+    sites = set()
+    for loc in locations:
+        fields(loc, "file evidence", "issue location")
+        require(row["clause"] in clauses and loc["file"] in names,
+                "reference outside material scope")
+        text(loc["evidence"], "reference evidence")
+        pair = row["clause"], loc["file"]
+        require(pair not in sites, "duplicate issue location")
+        sites.add(pair)
+    return sites
+
+
 def _reference(oracle, material, found):
     fields(oracle, "format material version independent source issues clean labels", "reference")
-    require(oracle["format"] == "review-reference-1" and oracle["material"] == digest(material),
+    multiple = oracle["format"] == "review-reference-2"
+    require((multiple or oracle["format"] == "review-reference-1")
+            and oracle["material"] == digest(material),
             "wrong reference material or format")
     require(oracle["independent"] is True, "reference independence must be explicitly attested")
     text(oracle["version"], "reference version")
@@ -26,23 +48,22 @@ def _reference(oracle, material, found):
     clauses = [c["id"] for c in material["clauses"]]
     names = [f["name"] for f in material["files"]]
     issues, clean, matches = {}, set(), {}
-    for key in ("issues", "clean"):
-        for row in items(oracle[key], key):
-            fields(row, "clause file evidence" + (" id severity" if key == "issues" else ""),
-                   "reference item")
-            require(row["clause"] in clauses and row["file"] in names,
-                    "reference outside material scope")
-            text(row["evidence"], "reference evidence")
-            if key == "issues":
-                ident = slug(row["id"], "issue")
-                require(ident not in issues and ident not in ("false_alarm", "unknown")
-                        and row["severity"] in SEVERITY, "invalid issue ID or severity")
-                issues[ident] = row
-            else:
-                pair = _pair(row)
-                require(pair not in clean and all(pair != _pair(i) for i in issues.values()),
-                        "conflicting or repeated clean reference")
-                clean.add(pair)
+    occupied = set()
+    for row in items(oracle["issues"], "issues"):
+        sites = _locations(row, multiple, clauses, names)
+        ident = slug(row["id"], "issue")
+        require(ident not in issues and ident not in ("false_alarm", "unknown")
+                and row["severity"] in SEVERITY, "invalid issue ID or severity")
+        issues[ident] = {"sites": sites, "severity": row["severity"]}
+        occupied.update(sites)
+    for row in items(oracle["clean"], "clean"):
+        fields(row, "clause file evidence", "clean reference")
+        require(row["clause"] in clauses and row["file"] in names,
+                "reference outside material scope")
+        text(row["evidence"], "reference evidence")
+        pair = _pair(row)
+        require(pair not in clean and pair not in occupied, "conflicting or repeated clean reference")
+        clean.add(pair)
     require(issues or clean, "an empty reference cannot measure reliability")
     for label in items(oracle["labels"], "labels"):
         fields(label, "id match basis", "reference label")
@@ -51,7 +72,7 @@ def _reference(oracle, material, found):
         text(label["basis"], "reference basis")
         match = slug(label["match"], "match")
         require(match in ("unknown", "false_alarm") or
-                (match in issues and _pair(issues[match]) == _pair(found[ident])),
+                (match in issues and _pair(found[ident]) in issues[match]["sites"]),
                 "reference match outside finding scope")
         require(not (match == "unknown" and _pair(found[ident]) in clean),
                 "resolve labels in known clean controls")
@@ -82,8 +103,12 @@ def _initial(role, result, found, issues, clean, matches):
 
     hits = {matches[ident] for ident in relevant if matches[ident] in issues}
     unknown = [p for ident, p in relevant.items() if matches[ident] == "unknown"]
-    inspected_issues = {ident for ident, issue in issues.items() if covered(_pair(issue))}
-    unsure = {ident for ident in inspected_issues - hits if _pair(issues[ident]) in unknown}
+    # A verified match at any site finds the issue. Without a match, a partial
+    # review can miss it only after checking all associated sites.
+    inspected_issues = hits | {ident for ident, issue in issues.items()
+                               if all(covered(pair) for pair in issue["sites"])}
+    unsure = {ident for ident in inspected_issues - hits
+              if not issues[ident]["sites"].isdisjoint(unknown)}
     inspected_clean = {p for p in clean if covered(p)}
     return {
         "coverage": coverage,
@@ -146,7 +171,8 @@ def assess(oracle, material, found, replies):
     issues, clean, matches = _reference(oracle, material, found)
     return {
         "reference": digest(oracle), "source": oracle["source"], "version": oracle["version"],
-        "grader": "panel-accuracy-3",
+        "grader": ("panel-accuracy-4" if oracle["format"] == "review-reference-2"
+                   else "panel-accuracy-3"),
         "issues": len(issues), "clean": len(clean), "independence": "declared",
         "initial": {role: _initial(role, replies.get(role), found, issues, clean, matches)
                     for role in INITIAL},

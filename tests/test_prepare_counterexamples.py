@@ -326,6 +326,41 @@ class PreparationCounterexamples(unittest.TestCase):
             self.assertEqual(draft["source"], "U2")
             self.assertEqual(draft["at"], self.entry["at"])
 
+    def test_precise_end_or_event_limits_a_supporting_start_known_only_to_the_second(self):
+        other = self.overlapping()
+        start = self.turn["startedAt"]
+        page = json.loads(self.page.read_text())
+        source = page["data"][0]
+        source["completedAt"] = None
+        source["items"] = [source["items"][0], source["items"][-1]]
+        source["items"][-1].update(completedAtMs=start * 1000 + 6100, phase="final_answer")
+        write(self.page, page)
+        path = self.root / "other-page.json"
+        page = json.loads(path.read_text())
+        support = page["data"][0]
+        support.update(startedAt=start + 6, completedAt=start + 6)
+        support["items"] = [support["items"][0]]
+        inputs = ("--repo", self.repo, "--index", self.index, "--index", other)
+        for n, (end, event, ok) in enumerate(((6050, 6030, True), (6050, None, True),
+                                              (None, 6030, True), (None, None, False),
+                                              (None, 5999, False), (6200, 6101, False))):
+            with self.subTest(end=end, event=event):
+                support["completedAtMs"] = start * 1000 + end if end else None
+                support["items"][0]["completedAtMs"] = start * 1000 + event if event else None
+                write(path, page)
+                listing = self.cli("prepare", "list", *inputs)["turns"]
+                delivery, change = sorted(listing, key=lambda t: t["candidate_at"] is not None)
+                out = self.root / f"draft-{n}.json"
+                result = invoke(self.root, "prepare", "draft", *inputs,
+                                "--turn", change["token"], "--turn", delivery["token"],
+                                "--at", stamp(start + 7), "--suggest", "--out", out)
+                self.assertEqual(result.returncode, 0 if ok else 2, result.stderr)
+                self.assertEqual(out.exists(), ok)
+                if ok:
+                    self.assertEqual(json.loads(out.read_text())["entries"][0]["source"], "U2")
+                else:
+                    self.assertIn("chronological order", result.stderr)
+
     def test_reversed_nonoverlapping_turns_and_example_order_remain_invalid(self):
         other = self.overlapping()
         self.entry["turns"].reverse()

@@ -52,7 +52,7 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 |---|---|
 | `id`、`task`、`kind` | 唯一事件 ID、稳定任务 ID 与类型。类型可为 `delivery`、`candidate`、`not_delivered`、`cancelled` 或 `interrupted`。返工复用任务 ID。只有显式交付计入交付数。 |
 | `at` | 填写带时区偏移的时间，例如 `2026-12-29T00:01:10.123456+08:00`，UTC 可用 `Z`。时区偏移的小时和分钟须在有效范围内，精度最高到微秒。映射更正也采用相同检查。按 `--timezone`（默认 UTC）从 `--since` 当日开始，到 `--until` 当日之前结束。关联的早期要求和后续工作保留为上下文。 |
-| `turns` 与 `source` | 辅助回合按开始时间排列，使用 `{id, thread, turn}`。会话重叠时交付回合可能开始得更早。若缺少回合结束时间，须明确提供交付时点。有完整的最终回复，且时间在辅助回合开始后、交付时点以内，即可证明重叠。不能据此推算其他条目的时间。每个 `id` 只在本项内充当别名。必要时用历史 JSON 中的 `branch` 或 `revision` 区分歧义。列表应以 `source` 指向的回合结束。仅时间相近时只能列为候选。 |
+| `turns` 与 `source` | 辅助回合按开始时间排列，使用 `{id, thread, turn}`。会话重叠时交付回合可能开始得更早。若缺少回合结束时间，须明确提供交付时点。有完整的最终回复，且时间在辅助回合开始后、交付时点以内，即可证明重叠。辅助回合的开始时间只精确到秒时，可用可靠的结束时间或有时间记录的完整事件来限定开始时间的上界。不能用最终回复推算其他条目的时间。每个 `id` 只在本项内充当别名。必要时用历史 JSON 中的 `branch` 或 `revision` 区分歧义。列表应以 `source` 指向的回合结束。仅时间相近时只能列为候选。 |
 | `requirements` | 人工转写的条款，含 ID、`from` 别名、可选的后续撤回别名 `until`、`field`、`check`、`value` 及 `approved`。先核对来源和撤回记录，再将 `approved` 设置为 JSON 布尔值 true。 |
 | `test` | 可选的 `{source, item, assertion}` 标明历史命令与声明的覆盖范围。退出码无法替代独立检查。 |
 | `versions` | 分别标注 B、T、D、N。各版本按下节方式填写。 |

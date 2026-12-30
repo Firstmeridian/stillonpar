@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .evaluate import loads
 from .history import full_sources, load_histories
-from .order import bounds, edit_after, epoch_us, event_span, turn_end_us
+from .order import bounds, edit_after, epoch_us, event_span, latest_start_us, turn_end_us
 from .report import safe
 
 
@@ -141,7 +141,8 @@ def bind(entry, by_turn):
                             or (end_us is None and not _response_proves_overlap(found, latest_start, cutoff))):
                         raise ValueError("list bound turns in chronological order")
                 previous_start = when if previous_start is None else max(when, previous_start)
-                latest_start = latest if latest_start is None else max(latest, latest_start)
+                support_bound = latest_start_us(found)
+                latest_start = support_bound if latest_start is None else max(support_bound, latest_start)
                 session_starts[session] = max(when, session_starts.get(session, when))
             for item in found["items"]:
                 if not _available(found, item, cutoff, end_us):

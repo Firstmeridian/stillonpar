@@ -68,6 +68,25 @@ def turn_end_us(turn):
     return latest
 
 
+def latest_start_us(turn):
+    """A turn cannot start after its known end or a reliable event within it."""
+    first, latest = bounds(turn, "started_at")
+    if first == latest or not consistent_turn(turn):
+        return latest
+    end = bounds(turn, "completed_at")[1]
+    if end is not None:
+        latest = min(latest, end)
+    if turn["complete"]:
+        for item in turn["items"]:
+            if not item["complete"] or item.get("time_conflict"):
+                continue
+            for field in ("started_at", "completed_at"):
+                upper = bounds(item, field)[1]
+                if upper is not None:
+                    latest = min(latest, upper)
+    return latest
+
+
 def event_span(turn, item):
     """Intersect the item's completion range with all known start and end bounds."""
     done, latest = bounds(item, "completed_at")

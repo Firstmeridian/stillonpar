@@ -163,7 +163,10 @@ class PreparationTests(unittest.TestCase):
         write(self.root / "original.json", doc)
         self.prepare(*args, "--confirm", preview["confirmation"], "--out", "bad.json", error=True)
         self.change_instruction(2, "newer=2")
-        self.prepare(*args, error=True)
+        error = self.prepare(*args, error=True)
+        self.assertIn("entry 1, turn 1", error)
+        self.assertIn("prepare list", error)
+        self.assertNotIn("newer", error)
         self.assertFalse((self.root / "bad.json").exists())
 
     def test_shared_versions_do_not_authorize_cross_entry_or_stage_observations(self):

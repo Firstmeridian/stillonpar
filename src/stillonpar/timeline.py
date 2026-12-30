@@ -1,6 +1,7 @@
 """Join declarations to selected turns. Never infer a delivery from a timestamp."""
 from collections import defaultdict
 from datetime import date, datetime
+import re
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .evaluate import loads
@@ -55,6 +56,17 @@ def _available(turn, item, cutoff, end_us):
     done = (end_us if bounds(item, "completed_at")[0] is None
             else event_span(turn, item)[0])
     return done is not None and done <= cutoff
+
+
+def _supplied_pins(ref):
+    """Retain recognizable unresolved selectors without echoing opaque extras."""
+    formats = {"revision": r"[0-9a-f]{64}", "branch": r"[\w.:-]{1,256}",
+               "source_version": r"[\w. +-]{1,128}"}
+    pins = {key: ref[key] for key, pattern in formats.items()
+            if isinstance(ref.get(key), str) and re.fullmatch(pattern, ref[key])}
+    if "branch" in ref and ref["branch"] is None:
+        pins["branch"] = None  # Explicitly selecting the unbranched source is meaningful.
+    return pins
 
 
 def bind(entry, by_turn):
@@ -114,10 +126,15 @@ def bind(entry, by_turn):
                     visible.append((found, item))
             if excluded:
                 gaps.append(f"{alias} items after declaration or without reliable time bounds")
-        refs.append({"id": alias, "thread": key[0], "turn": key[1],
-                     "excluded_positions": excluded,
-                     "revision": found["revision"] if found else None,
-                     "branch": found["branch"] if found else None})
+        bound = {"id": alias, "thread": key[0], "turn": key[1],
+                 "excluded_positions": excluded,
+                 "revision": found["revision"] if found else None,
+                 "branch": found["branch"] if found else None}
+        if found and version:
+            bound["source_version"] = version
+        elif not found and (pins := _supplied_pins(ref)):
+            bound["supplied"] = pins
+        refs.append(bound)
     edit_after_command = edit_after(visible)
     if edit_after_command is None:
         gaps.append("command and edit order uncertain across overlapping turns")

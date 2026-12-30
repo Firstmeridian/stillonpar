@@ -78,6 +78,25 @@ class TimelineTests(unittest.TestCase):
         self.assertTrue(result["links"][0]["gaps"])
         self.assertIsNone(result["links"][0]["turns"][0]["revision"])
 
+    def test_retains_supplied_turn_pins_separately_when_unresolved(self):
+        ref = self.entries[0]["turns"][0]
+        ref.update(source_version="codex-cli 0.172.0-alpha.2", note="omit-this")
+        resolved = json.loads(self.history().stdout)["links"][0]["turns"][0]
+        self.assertEqual(resolved.get("source_version"), ref["source_version"])
+        ref.update(revision=resolved["revision"], branch="other-branch")
+        result = self.history()
+        missing = json.loads(result.stdout)["links"][0]["turns"][0]
+        self.assertIsNone(missing["revision"])
+        self.assertIsNone(missing["branch"])
+        keys = ("branch", "revision", "source_version")
+        self.assertEqual(missing.get("supplied"), {k: ref[k] for k in keys})
+        self.assertNotIn("omit-this", result.stdout)
+        ref.update(branch=None, source_version="codex-cli 1.0.0")
+        stale = json.loads(self.history().stdout)["links"][0]["turns"][0]
+        self.assertEqual(stale.get("supplied"), {k: ref[k] for k in keys})
+        ref.update(revision="omit-this", branch="/omit-this", source_version="omit-this/example")
+        self.assertNotIn("omit-this", self.history().stdout)
+
     def test_bound_turns_flag_later_edit_and_display_failures(self):
         first = self.root / "first"
         old, new = (json.loads((first / f"page-{i}.json").read_text()) for i in (2, 1))

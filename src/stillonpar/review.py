@@ -3,7 +3,7 @@
 from .evaluate import evaluate
 from .history import load_histories
 from .mappings import mappings, snapshot_paths
-from .order import edit_after, ordered_instructions
+from .order import edit_after, ordered_instructions, precedes
 from .prepare_bindings import validate
 from .report import report
 from .timeline import label, records, select
@@ -27,7 +27,16 @@ def _lookup(link, history):
     return result
 
 
-def _clauses(entry, turns, gaps):
+def _delivery_response(source):
+    """Only the last visible final or unphased reply can anchor the declaration."""
+    if source and source["complete"]:
+        for item in reversed(source["items"]):
+            if item["type"] == "agentMessage" and item.get("phase") in (None, "final_answer"):
+                return (source, item) if item["complete"] else None
+    return None
+
+
+def _clauses(entry, turns, response, gaps):
     """Pending changes cannot become active criteria or silent withdrawals."""
     approved, pending, ids = [], [], set()
     for rule in records(entry.get("requirements", []), "requirements"):
@@ -47,6 +56,9 @@ def _clauses(entry, turns, gaps):
             if (not turn or not turn["complete"] or not turn["full_request"] or not messages
                     or not all(m["complete"] for m in messages)):
                 reason = f"missing full user instruction at {source}"
+            elif response and any(precedes(response, (turn, m)) is True for m in messages):
+                # A later declaration cannot move a clarification into an earlier reply.
+                reason = f"user instruction at {source} after the delivery response"
         if (not reason and len(sources) == 2 and
                 not ordered_instructions(turns[sources[0]], turns[sources[1]])):
             reason = "withdrawal order unconfirmed or reversed"
@@ -124,20 +136,15 @@ def _case(entry, link, history, repo, selected):
                 "checks": [], "edit_after_test": None}
     gaps = list(link["gaps"])
     turns = _lookup(link, history)
-    clauses, pending = _clauses(entry, turns, gaps)
+    response = _delivery_response(turns.get(link["source"]))
+    clauses, pending = _clauses(entry, turns, response, gaps)
     version_data = mappings(repo, entry, selected)
     for stage, ref in version_data["references"].items():
         if ref["id"] is None:
             gaps.append(f"{stage} {ref['reason']}")
     versions = version_data["versions"]
     snapshots, sources, unchecked = _snapshots(entry, versions, gaps)
-    source = turns.get(link["source"])
-    # A retained instruction or tool call cannot substitute for a missing
-    # response. The declaration is still required even with a final answer.
-    responses = [i for i in source["items"] if i["type"] == "agentMessage"
-                 and i.get("phase") in (None, "final_answer")] if source else []
-    if snapshots["D"] and (not responses or not source["complete"]
-                           or not responses[-1]["complete"]):
+    if snapshots["D"] and response is None:
         # A verified object is not proof that it was handed over.
         snapshots["D"].pop("output_json", None)
         sources.pop("D", None)

@@ -172,11 +172,22 @@ def _approve(args):
     cases = {row["id"]: row for row in check["cases"]}
     gaps = list(check["gaps"])
     preview = []
-    for entry in entries:
+    for number, entry in enumerate(entries, 1):
         case = cases[entry["id"]]
-        if (case["pending"] or not case["source"] or
-                any(not r["revision"] for r in case["turns"])):
-            raise ValueError("missing, changed or incomplete instruction or turn, refresh the draft")
+        # Point to the private file by position. Never include message text,
+        # transcribed values or user-assigned identifiers in an error.
+        if not case["source"]:
+            raise ValueError(f"entry {number} needs an explicit delivery source as its last turn")
+        for pos, ref in enumerate(case["turns"], 1):
+            if not ref["revision"]:
+                raise ValueError(f"entry {number}, turn {pos} is unavailable at the handoff, "
+                                 "check the date and run prepare list to refresh the draft")
+        if case["pending"]:
+            pos = next(i for i, rule in enumerate(entry["requirements"], 1)
+                       if rule["id"] == case["pending"][0])
+            raise ValueError(f"entry {number}, clause {pos} needs review, "
+                             "check the complete user instruction, withdrawal order and "
+                             "timing against the delivery response")
         gaps.extend(f"{entry['id']} {gap}" for gap in case["gaps"])
         preview.append({"id": entry["id"], "at": entry["at"], "versions": case["versions"],
                         "requirements": [r if args.include_text else

@@ -80,3 +80,28 @@ class RelayTests(unittest.TestCase):
                 self.assertIn("[]", problem)
                 self.assertNotIn("queue.py", problem)
             self.assertEqual(ledger.read_bytes(), prefix)
+
+    def test_new_relay_keeps_independent_reading_and_scopes_deduplication(self):
+        data = self.replay(4)
+        self.assertEqual(data["events"][-1]["digest"],
+                         "sha256:55760ab4fb4efe160be606cb9c849e1b92523c2dc6453a93cee816efc36f4a42")
+        self.assertEqual(len(data["findings"]), 4)
+        self.assertEqual({r["status"] for r in data["roles"].values()}, {"complete"})
+        replies = {k: v["result"] for k, v in data["roles"].items()}
+        self.assertEqual(replies["G3"]["reviewer"], replies["G3-check"]["reviewer"])
+        self.assertEqual(len({r["reviewer"]["session"] for r in replies.values()}), 4)
+        for role, row in replies.items():
+            self.assertEqual(row["inspected"]["process"], ["step1", "step2"] if role == "G1A" else [])
+        self.assertEqual(len(data["comparisons"]), 6)
+        self.assertFalse(any(p["independence_verified"] for p in data["comparisons"]))
+        self.assertEqual({r["id"] for r in data["anonymous_candidates"]},
+                         {r["id"] for r in data["findings"] if r["role"] != "G3"})
+        self.assertEqual(data["unresolved"], [r["id"] for r in data["findings"] if r["role"] == "G3"])
+        self.assertEqual(Counter(d["outcome"] for d in replies["G3-check"]["decisions"]),
+                         {"confirm": 1, "duplicate": 2})
+        grader = data["reliability"]
+        for review in grader["initial"].values():
+            self.assertEqual([review[k] for k in ("hits", "misses", "false_alarms", "clean_inspected")],
+                             [1, 0, 0, 1])
+        self.assertEqual(grader["adjudication"]["candidates"], 3)
+        self.assertFalse(any(v for k, v in grader["adjudication"].items() if k != "candidates"))

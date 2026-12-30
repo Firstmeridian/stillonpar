@@ -1,0 +1,45 @@
+{
+  "format": "review-reference-1",
+  "material": "sha256:35c04ab43090c851099147c3603c3b840881574a56880d70426ea8291b6611b4",
+  "version": "queue-reference-1",
+  "independent": true,
+  "source": "Synthetic queue criteria fixed before relay",
+  "issues": [
+    {
+      "id": "lost",
+      "clause": "length",
+      "file": "queue.py",
+      "severity": "high",
+      "evidence": "The single 1 in [1] falls short of the two required copies."
+    }
+  ],
+  "clean": [
+    {
+      "clause": "format",
+      "file": "queue.py",
+      "evidence": "A JSON array containing an integer with trailing whitespace is valid JSON."
+    }
+  ],
+  "labels": [
+    {
+      "id": "C00df98608964c8ecd1ca649c",
+      "match": "lost",
+      "basis": "The finding describes the same missing second copy."
+    },
+    {
+      "id": "C3eed1ea365e29dab42fe4de1",
+      "match": "lost",
+      "basis": "The finding describes the same missing second copy."
+    },
+    {
+      "id": "Cb5ed53b865ebc4f2b8697d6d",
+      "match": "lost",
+      "basis": "The finding describes the same missing second copy."
+    },
+    {
+      "id": "Cf7cb604f8dab094e492da52b",
+      "match": "lost",
+      "basis": "The finding describes the same missing second copy."
+    }
+  ]
+}

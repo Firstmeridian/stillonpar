@@ -47,7 +47,7 @@ stillonpar probe report --store "$log" --period w01 --format json
 
 ```bash
 args=(--task P02 --role worker --period w02 --store "$log" --environment linux-a
-      --model gpt-5.4 --seconds 120)
+      --model gpt-5.5 --seconds 120)
 stillonpar probe run "${args[@]}"
 # 核对预览，仅在获准后将 ID 设为完整的 sha256:... 标识。
 stillonpar probe run "${args[@]}" --confirm "$ID"
@@ -55,7 +55,13 @@ stillonpar probe run "${args[@]}" --confirm "$ID"
 
 使用隔离主机、PATH 中可信的 CLI 和单独干净的 Codex 目录，用 ChatGPT 登录。使用前确认账号资格和费用。程序核对 `codex login status`，不转发 API 密钥变量。预览绑定可执行文件、提示、模型请求、条件、记录和登录目录，确认后才运行 CLI。客户端可能在自己的目录记录日志、重试网络请求或保存多轮会话。按供应商正常保留控制清理。时间限制覆盖本地进程组，不保证服务端取消。确认后的试次出错也会记录。退出码 0 表示已记录，需查看 `status` 与 `outcome`。
 
-适配器使用 `codex exec --json`、空临时目录、关闭用户配置、显式最小只读权限、禁用 shell、搜索及审批。单轮不持久化，多轮用观察到的 UUID 调用 `resume`，不使用“最近一次”。每轮答复必须回显该轮随机回执。出现意外工具事件则试次无效。这些是请求的限制与协议检查，主机和服务商隔离仍需独立控制。避免使用有插件、记忆或机密文件的共享客户端。缺登录、选项不支持或服务受阻无法证明退化。对照 [Codex CLI 0.172.0-alpha.2 事件定义](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/exec/src/exec_events.rs)核查兼容性。替身进程验证了成功续接，真实在线完成**尚未验证**。
+适配器使用 `codex exec --json`、空临时目录、关闭用户配置、显式最小只读权限、禁用 shell、搜索及审批。单轮不持久化，多轮用观察到的 UUID 调用 `resume`，不使用“最近一次”。每轮答复必须回显该轮随机回执。出现意外工具事件则试次无效。这些是请求的限制与协议检查，主机和服务商隔离仍需独立控制。避免使用有插件、记忆或机密文件的共享客户端。缺登录、选项不支持或服务受阻无法证明退化。对照 [Codex CLI 0.172.0-alpha.2 事件定义](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/exec/src/exec_events.rs)核查兼容性。请使用可用的模型标识。缺少模型元数据可能导致客户端在退出码为 0 时仍输出错误条目，StillOnPar 会记录协议错误。真实在线完成**尚未验证**。
+
+### 复验本地传递
+
+安装本候选版后，先用 `python3 -I tools/probe_transport_trial.py` 预览，加 `--run` 主动执行。[测试工具](../tools/probe_transport_trial.py)使用真实客户端和安装后的轮次循环，把服务提供方切换为本地回环地址上的 Responses 模拟服务。仅在该试验中切换。无需登录，不做真实推理，不写试次账本。请使用干净的 Linux 测试主机。工具新建临时主目录，不提供凭据，不能强制主机网络隔离。模拟服务参考客户端的[事件示例](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/core/tests/common/responses.rs#L819-L881)。
+
+在 [2026-12-30 UTC 的试验](../acceptance/probe-transport.json)中，P02 执行者和 P01 裁决者先分别只收到首轮提示，第二轮收到正确的历史和新提示。两者均续接原 UUID。第三次会话复用首轮回执，第二轮按预期失效。即使请求最小只读权限，客户端仍列出了 `apply_patch`。未调用工具。两条合成用量读数各含输入 107、输出 13 个令牌，线程累计为 214 和 26。回答内容和用量均为合成数据，只验证传递。
 
 ### 失败后仍可保留的证据
 

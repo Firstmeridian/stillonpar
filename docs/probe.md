@@ -47,7 +47,7 @@ Use `worker` for new code or a failure report, `reviewer` for the unchanged deli
 
 ```bash
 args=(--task P02 --role worker --period w02 --store "$log" --environment linux-a
-      --model gpt-5.4 --seconds 120)
+      --model gpt-5.5 --seconds 120)
 stillonpar probe run "${args[@]}"
 # Inspect the preview and set ID to its complete sha256:... value only if authorized.
 stillonpar probe run "${args[@]}" --confirm "$ID"
@@ -55,7 +55,13 @@ stillonpar probe run "${args[@]}" --confirm "$ID"
 
 Use a trusted CLI on PATH and a separate, clean, ChatGPT-authenticated Codex home on an isolated machine. Confirm account eligibility and cost before use. The tool checks `codex login status` and does not forward API key variables. Preview binds the executable, prompts, model request, conditions, store and login directory. Only confirmation invokes the CLI. The client may log in its own home, use network retries and retain multi-turn sessions there. Clean up through the provider's normal retention controls. The time limit covers the local process group, not a remote cancellation guarantee. A confirmed trial records even errors. Exit 0 means the result was recorded. Inspect `status` and `outcome`.
 
-The adapter uses `codex exec --json`, an empty temporary directory, no user config, explicit minimal read permissions, disabled shell/search and no approvals. One-turn runs are ephemeral. Continuations use `resume` with the observed UUID, never “last”. Each answer must echo a per-turn random receipt. Unexpected tool events invalidate the trial. These are requested restrictions and protocol checks. Host and provider isolation still require independent controls. Avoid shared clients with plugins, memory or confidential files. A missing login, unsupported option or blocked service cannot establish a regression. Compatibility checked against [Codex CLI 0.172.0-alpha.2 events](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/exec/src/exec_events.rs). Stub processes verified successful continuation. Live completion is **unverified**.
+The adapter uses `codex exec --json`, an empty temporary directory, no user config, explicit minimal read permissions, disabled shell/search and no approvals. One-turn runs are ephemeral. Continuations use `resume` with the observed UUID, never “last”. Each answer must echo a per-turn random receipt. Unexpected tool events invalidate the trial. These are requested restrictions and protocol checks. Host and provider isolation still require independent controls. Avoid shared clients with plugins, memory or confidential files. A missing login, unsupported option or blocked service cannot establish a regression. Compatibility checked against [Codex CLI 0.172.0-alpha.2 events](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/exec/src/exec_events.rs). Use an available model identifier. Missing model metadata can cause the client to emit an error item even with exit 0. StillOnPar treats this as a protocol error. Live completion is **unverified**.
+
+### Reproduce the local transport check
+
+With this candidate installed, preview `python3 -I tools/probe_transport_trial.py`, then add `--run` to opt in. The [test tool](../tools/probe_transport_trial.py) uses the actual client and installed turn loop with a local Responses fixture on loopback. It switches only the provider for this test. No login, real inference or ledger entry. Use a clean Linux test host. The tool sets fresh homes and provides no credentials. It cannot enforce host network isolation. The fixture follows the client's [own event examples](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/core/tests/common/responses.rs#L819-L881).
+
+In the [2026-12-30 UTC run](../acceptance/probe-transport.json), the P02 worker and P01 judge received just their first prompt and then the correct prior conversation with their second prompt. Both resumed the original UUID. Replaying the first receipt in a third conversation correctly invalidated turn two. The client still advertised `apply_patch` under minimal read-only permissions. No tool was requested. Two synthetic usage reports of 107 input and 13 output tokens produced a thread total of 214 and 26. The response bodies and counts are artificial. This check measures transport only.
 
 ### What survives a failed run
 

@@ -66,5 +66,7 @@ jobs:
           python -m pip --python "$RUNNER_TEMP/installed" install --no-deps --no-index "$RUNNER_TEMP"/dist/*.whl
           cd "$RUNNER_TEMP"
           installed/bin/stillonpar --help
+          STILLONPAR_BIN="$RUNNER_TEMP/installed/bin/stillonpar" installed/bin/python -I -B -m unittest discover \
+            -s "$GITHUB_WORKSPACE/tests" -p test_integrations.py -v
           installed/bin/stillonpar audit --input "$GITHUB_WORKSPACE/acceptance/synthetic/evidence.json" --format json > report.json
           python -c 'import json; assert json.load(open("report.json"))["counts"] == dict(FIX=1, RECOVER=1, PASS=1, NOT_REPRODUCED=1)'

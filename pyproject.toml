@@ -17,6 +17,10 @@ Repository = "https://github.com/Firstmeridian/stillonpar"
 [project.scripts]
 stillonpar = "stillonpar.cli:main"
 
+[tool.setuptools]
+# The Skill is data. Only ship the two documents listed below.
+include-package-data = false
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["stillonpar*"]

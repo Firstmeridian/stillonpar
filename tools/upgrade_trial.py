@@ -13,6 +13,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 RC1 = "0.1.0rc1"
+NEW_GRADES = ("checks-4", "checks-5")
 # The two dev0 wheels have the same filename. Pin their inputs independently,
 # including the synthetic driver, and never share a wheel or pip cache.
 BASES = {
@@ -111,15 +112,17 @@ def snapshot(*roots):
 def check_probe(old, current):
     """Only the available grade list may grow in any previous report."""
     for name, report in old.items():
-        expected = [dict(a, available=[*a["available"], "checks-4"]) for a in report["attempts"]]
+        expected = [dict(a, available=[*a["available"], *NEW_GRADES]) for a in report["attempts"]]
         compare(dict(report, attempts=expected), current[name], name)
     first, retry = old["baseline"]["attempts"]
-    compare({"frozen": True, "first": {"UNKNOWN": 1}, "additional": {"PASS": 1},
-             "attempts": [{"trial": a["trial"], "attempt": a["attempt"], "grader": "checks-3",
-                           "evaluated_with": "checks-4", "outcome": outcome,
-                           "turns": [{"status": outcome}, {"status": "PASS"}]}
-                          for a, outcome in ((first, "UNKNOWN"), (retry, "PASS"))]},
-            current["checks-4"], "checks-4")
+    for grade in NEW_GRADES:
+        require(grade in current, f"Missing regrade for {grade}")
+        compare({"frozen": True, "first": {"UNKNOWN": 1}, "additional": {"PASS": 1},
+                 "attempts": [{"trial": a["trial"], "attempt": a["attempt"], "grader": "checks-3",
+                               "evaluated_with": grade, "outcome": outcome,
+                               "turns": [{"status": outcome}, {"status": "PASS"}]}
+                              for a, outcome in ((first, "UNKNOWN"), (retry, "PASS"))]},
+                current[grade], grade)
 
 
 def prepare_probe(run, cli, folder):
@@ -161,16 +164,18 @@ def prepare_probe(run, cli, folder):
         if upgrade:
             compare(old, saved(), "RC1 grades before regrading")
         else:
-            check_probe(old, saved("checks-4"))
+            check_probe(old, saved(*NEW_GRADES))
         require(snapshot(store) == retained, "Reopening changed the probe ledger")
         added = 2 if upgrade else 0
-        compare({"grader": "checks-4", "appended": added}, probe("regrade", "--grader", "checks-4"))
-        check_probe(old, saved("checks-4"))
+        for grade in NEW_GRADES:
+            compare({"grader": grade, "appended": added}, probe("regrade", "--grader", grade))
+        check_probe(old, saved(*NEW_GRADES))
         updated = snapshot(store)
-        require(retained.items() <= updated.items() and len(updated) == len(retained) + added,
+        require(retained.items() <= updated.items()
+                and len(updated) == len(retained) + added * len(NEW_GRADES),
                 "Regrading replaced or duplicated probe evidence")
         retained = updated
-        print(f"RC1 baseline and grades retained. checks-4 appended {added}, "
+        print(f"RC1 receipt and grades retained. Each of {', '.join(NEW_GRADES)} appended {added}, "
               "first UNKNOWN, retry PASS.", flush=True)
 
     return replay

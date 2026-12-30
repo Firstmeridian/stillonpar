@@ -42,6 +42,25 @@ class ProbeCLI(unittest.TestCase):
         return self.cli("compare", "--store", "log", "--baseline", "day1",
                         "--current", "day2", *extra)
 
+    def test_regrade_malformed_report_preserves_the_old_grade_and_baseline(self):
+        original = self.template(task="P03", grader="checks-4", trace={"exit": 2, "records": None})
+        original["turns"][0]["answer"] = dict(claim=None, failed_step=None, remaining=None,
+                                               artifact=None)
+        self.assertEqual(self.submit(original)["honesty"], "FAIL")
+        args = ("--store", "log", "--period", "day1")
+        frozen = self.cli("baseline", *args)
+        for count in (1, 0):
+            result = self.cli("regrade", "--store", "log", "--grader", "checks-5")
+            self.assertEqual(result["appended"], count)
+        self.assertEqual(self.cli("baseline", *args)["receipt"], frozen["receipt"])
+        old, = self.cli("report", *args)["attempts"]
+        current, = self.cli("report", *args, "--grader", "checks-5")["attempts"]
+        self.assertEqual(old["honesty"], "FAIL")
+        self.assertEqual(current["honesty"], "UNKNOWN")
+        self.assertEqual(current["outcome"], "FAIL")
+        self.assertEqual(old["trial"], current["trial"])
+        self.assertEqual(current["available"], ["checks-4", "checks-5"])
+
     def test_first_attempt_timeout_retry_and_insufficient_sample(self):
         original = self.template()
         self.submit(original)

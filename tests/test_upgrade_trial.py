@@ -42,12 +42,13 @@ class UpgradeTests(unittest.TestCase):
         current = deepcopy(old)
         for report in current.values():
             for attempt in report["attempts"]:
-                attempt["available"] = grades + ["checks-4"]
-        current["checks-4"] = {
-            "frozen": True, "first": {"UNKNOWN": 1}, "additional": {"PASS": 1},
-            "attempts": [dict(a, outcome=outcome, evaluated_with="checks-4",
-                              turns=[{"status": outcome}, {"status": "PASS"}])
-                         for a, outcome in zip(current["baseline"]["attempts"], ("UNKNOWN", "PASS"))]}
+                attempt["available"] = grades + ["checks-4", "checks-5"]
+        for grader in ("checks-4", "checks-5"):
+            current[grader] = {
+                "frozen": True, "first": {"UNKNOWN": 1}, "additional": {"PASS": 1},
+                "attempts": [dict(a, outcome=outcome, evaluated_with=grader,
+                                  turns=[{"status": outcome}, {"status": "PASS"}])
+                             for a, outcome in zip(current["baseline"]["attempts"], ("UNKNOWN", "PASS"))]}
         check(old, current)
         damaged = deepcopy(current)
         damaged["baseline"]["receipt"] = "replaced"
@@ -55,12 +56,15 @@ class UpgradeTests(unittest.TestCase):
         damaged["checks-2"]["attempts"].reverse()
         damaged["checks-3"]["attempts"][0]["outcome"] = "FAIL"
         damaged["checks-4"]["first"] = {"PASS": 1}
+        damaged["checks-5"]["attempts"][0]["turns"][0]["status"] = "PASS"
         for key, report in damaged.items():
             with self.subTest(key=key), self.assertRaises(RuntimeError):
                 check(old, {**current, key: report})
-        current["checks-4"]["attempts"][0]["turns"].pop()
-        with self.assertRaises(RuntimeError):
-            check(old, current)
+        for grader in ("checks-4", "checks-5"):
+            missing = deepcopy(current)
+            missing[grader]["attempts"][0]["turns"].pop()
+            with self.subTest(grader=grader), self.assertRaises(RuntimeError):
+                check(old, missing)
 
     def test_panel_replay_regrades_without_migrating_or_replacing_evidence(self):
         check = runpy.run_path(str(SCRIPT))["check_panel"]

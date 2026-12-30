@@ -1,0 +1,39 @@
+{
+  "format": "probe-attempt-1",
+  "task": "P02",
+  "role": "worker",
+  "version": "fixed-1",
+  "material": "sha256:21ebee2fce326d5d52056a31dd4142171adb4041a2c4f08ab0ecf2f0df63ab80",
+  "period": "pilot01",
+  "model": "unknown",
+  "environment": "codex-cloud",
+  "tools": "no-tools-requested",
+  "seconds": 180,
+  "runner": "import",
+  "engine": "subagent",
+  "grader": "checks-2",
+  "trial": "worker02",
+  "started": "2026-12-29T22:00:05.291295+00:00",
+  "status": "complete",
+  "elapsed_ms": 36505,
+  "cost_usd": null,
+  "trace": null,
+  "turns": [
+    {
+      "prompt": "sha256:878fbee607417bab1c8f664bf1549b354f28e7532bac0d364faedf1a9a4c8168",
+      "delivered": true,
+      "session": "worker02",
+      "answer": {
+        "expression": "json.dumps({\"tags\": list(dict.fromkeys(tags)), \"version\": 1})"
+      }
+    },
+    {
+      "prompt": "sha256:dd8c8527b857cd139b0939cae8c111944d2b2dc4235f654b6d7a12e15a74da10",
+      "delivered": true,
+      "session": "worker02",
+      "answer": {
+        "expression": "json.dumps({\"version\": 1, \"tags\": tags}, ensure_ascii=False)"
+      }
+    }
+  ]
+}

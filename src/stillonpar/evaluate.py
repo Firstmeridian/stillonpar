@@ -5,6 +5,8 @@ import json
 import math
 import re
 
+from .labels import unreported
+
 
 def _unique_object(pairs):
     obj = {}
@@ -59,8 +61,13 @@ def _index(data, name):
     return result
 
 
-def _requirements(data):
+def _requirements(data, instruction_precedes):
     order = {turn: i for i, turn in enumerate(_index(data, "turns"))}
+    if instruction_precedes is None:
+        # A transcribed example has only the supplied order. A review can
+        # compare the actual user events even when the sessions overlap.
+        def instruction_precedes(first, second):
+            return order[first] < order[second]
     active, withdrawn = [], []
     for rule in _index(data, "requirements").values():
         start = _identifier(rule.get("from"), "requirement source")
@@ -70,7 +77,7 @@ def _requirements(data):
             active.append(rule)
             continue
         end = _identifier(rule["until"], "withdrawal turn")
-        if end not in order or order[end] <= order[start]:
+        if end not in order or not instruction_precedes(start, end):
             raise ValueError("withdrawal must reference a later turn")
         withdrawn.append({"id": rule["id"], "from": start, "until": end})
     return active, withdrawn
@@ -82,7 +89,10 @@ def _version(snapshot):
     if not isinstance(snapshot, dict):
         raise ValueError("snapshot must be an object or null")
     version = snapshot.get("commit")
-    return None if version is None else _identifier(version, "snapshot version")
+    if version is None:
+        return None
+    version = _identifier(version, "snapshot version")
+    return None if unreported(version) else version
 
 
 def _self_check(record, versions):
@@ -135,6 +145,18 @@ def _same(a, b):
     return a == b
 
 
+CHECKS = ("integer_equals", "sequence_equals", "json_equals")
+
+
+def valid_expected(rule):
+    if "value" not in rule:
+        return False
+    op, value = rule.get("check"), rule["value"]
+    return ((op == "integer_equals" and type(value) is int)
+            or (op == "sequence_equals" and isinstance(value, list))
+            or op == "json_equals")
+
+
 def _criterion(rule):
     field, op, expected = rule.get("field"), rule.get("check"), rule.get("value")
     check = {
@@ -144,10 +166,9 @@ def _criterion(rule):
     }
     if not check["path"] or not isinstance(op, str) or not op:
         return dict(check, reason="invalid field or check")
-    if op not in ("integer_equals", "sequence_equals"):
+    if op not in CHECKS:
         return dict(check, reason="unsupported check")
-    required_type = int if op == "integer_equals" else list
-    if type(expected) is not required_type:
+    if not valid_expected(rule):
         return dict(check, reason="invalid expected value")
     return dict(check, expected=expected)
 
@@ -216,11 +237,11 @@ def _evaluate_case(case, criteria, conflicts, withdrawn):
     }
 
 
-def evaluate(data: dict) -> list[dict]:
+def evaluate(data: dict, *, instruction_precedes=None) -> list[dict]:
     """Evaluate D and N independently after applying ordered withdrawals."""
     if not isinstance(data, dict) or data.get("format") != "example-1":
         raise ValueError("unsupported input format, expected example-1")
-    active, withdrawn = _requirements(data)
+    active, withdrawn = _requirements(data, instruction_precedes)
     criteria, conflicts = _criteria(active)
     cases = _index(data, "cases")
     return [_evaluate_case(case, criteria, conflicts, withdrawn) for case in cases.values()]

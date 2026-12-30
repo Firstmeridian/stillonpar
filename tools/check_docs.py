@@ -23,7 +23,7 @@ def read_doc(path):
 
 def main():
     files = set(ROOT.glob("*.md"))
-    for name in ("docs", "acceptance"):
+    for name in ("docs", "acceptance", "src/stillonpar/skill"):
         files.update((ROOT / name).rglob("*.md"))
     base = {english(path) for path in files}
     base.update(ROOT / name for name in (

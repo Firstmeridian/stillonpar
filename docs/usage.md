@@ -2,11 +2,14 @@
 
 [简体中文](usage_ZH.md) · [Installation](../README.md) · [Example output](../acceptance/example.txt) · [Contract](evidence.md)
 
+Supply single-value options only once. The CLI stops before reading or writing evidence if a later option would replace a previous value. Repeat `--index` for separate sessions. Use [preparation](prepare.md) to combine rules, approved entries and separate observations. When a command takes a single `review-1`, keep all relevant entries together in that document.
+
 ## Start with a synthetic case
 
-Install the CLI as described in the README. Run the first two commands below in the StillOnPar checkout. The remaining commands run inside the disposable example directory. Use `--language javascript` to generate the same scenarios in Node.js instead.
+Install the CLI as described in the README. Start in the StillOnPar checkout and keep the same shell. Save its path before switching to the disposable example directory. Use `--language javascript` to generate the same scenarios in Node.js instead.
 
 ```bash
+checkout="$PWD"
 work="$(mktemp -d)"
 python3 acceptance/demo.py "$work/sample" --language python
 cd "$work/sample"
@@ -21,7 +24,9 @@ Inspect `review.json` and the two exported pages side by side. In the catalog ex
 
 The example driver supplies observations by executing its own fixed synthetic programs after checking their bytes against Git. The auditor never starts those programs. It checks local object identity and compares submitted results, so its conclusions depend on who collected the evidence and how.
 
-## Four commands
+## Audit commands
+
+Use [prepare](prepare.md) for a guided first audit. It lists selected sessions, drafts clauses, requires approval and imports independent observations. The manual contract below also supports existing records.
 
 | Command | Required inputs | Behavior |
 |---|---|---|
@@ -38,7 +43,7 @@ All commands support `--format text` (default) or `--format json`. Exit 0 means 
 
 Use [the example index](../acceptance/synthetic/codex/index.json) as a template. This is a StillOnPar envelope for saved [Codex App Server](https://developers.openai.com/codex/app-server/) `thread/turns/list` result bodies. Each page is a separate sibling file without the JSON-RPC envelope. Use one index per thread and sort direction. Retain the exact source version, thread ID, cursors and `itemsView` from the request and response. Add `archived` (boolean) or `branch` (identifier) where applicable. Supply only selected, sanitized local copies.
 
-The compatibility reference is the synthetic `codex-cli 0.172.0-alpha.2` fixture. Other versions are flagged. The tool never opens a live account, discovers histories, or assumes a raw rollout or `history.jsonl` follows this contract. It preserves source positions for identical occurrences and flags divergent revisions. Unknown, truncated or partial items limit coverage. Text and command bodies are hidden by default. `--include-text` is for pre-sanitized exports only. Simple display filtering cannot guarantee removal of sensitive data.
+The compatibility reference is `codex-cli 0.172.0-alpha.2`. A local App Server trial used synthetic input. Other versions are flagged. For the experimental rollout adapter, specify one selected uncompressed `.jsonl` with a `session_meta` header per `--index`. See [source limitations](prepare.md) first. The audit never opens an account or discovers histories. Command-only `history.jsonl` is insufficient. It preserves source positions for identical occurrences and flags divergent revisions. Unknown, truncated or partial items limit coverage. Text and command bodies are hidden by default. `--include-text` is for pre-sanitized exports only. Simple display filtering cannot guarantee removal of sensitive data.
 
 ### 2. Declare work and confirm requirements
 
@@ -47,13 +52,13 @@ The generated `review.json` is the complete editable example. Its top level is `
 | Field | Meaning |
 |---|---|
 | `id`, `task`, `kind` | Unique event ID, stable task ID, and `delivery`, `candidate`, `not_delivered`, `cancelled` or `interrupted`. Reuse a task ID for rework. Only explicit deliveries count. |
-| `at` | ISO 8601 event time with offset. The window runs from `--since` inclusive to `--until` exclusive in `--timezone` (default UTC). Linked earlier and later events remain context. |
-| `turns` and `source` | Chronological list of `{id, thread, turn}`. Each `id` is an alias within this entry. Add `branch` or `revision` from the history JSON to disambiguate. End with the turn identified by `source`. Timing alone supports only a candidate. |
+| `at` | Supply an offset timestamp such as `2026-12-29T00:01:10.123456+08:00` or use `Z` for UTC. Offsets require hours and minutes in range. Preserve at most microseconds of precision. The same checks apply to mapping corrections. The window runs from `--since` inclusive to `--until` exclusive in `--timezone` (default UTC). Linked earlier and later events remain context. |
+| `turns` and `source` | List supporting turns in start order as `{id, thread, turn}`. When sessions overlap, the delivery turn may have started earlier. If its end is missing, supply an explicit handoff time. A complete final reply dated after supporting turns started and by handoff can establish overlap. A reliable end or complete dated event can bound a supporting start recorded only to the second. The final reply does not date other items. Each `id` is an alias within this entry. Add `branch` or `revision` from the history JSON to disambiguate. End with the turn identified by `source`. Timing alone supports only a candidate. |
 | `requirements` | Human-transcribed clauses with an ID, `from` alias, optional later `until` alias for withdrawal, `field`, `check`, `value` and `approved`. Review the exact source and withdrawal, then set `approved` to the JSON boolean true. |
 | `test` | Optional `{source, item, assertion}` identifies one historical command and its claimed scope. The exit code cannot replace an independent check. |
 | `versions` | Map B, T, D and N separately. Each declared reference follows the version rules below. |
 | `corrections` | Append `{stage, ref, at, reason}` to correct a mapping in chronological order. The report retains both mappings. Keep the original file for provenance. |
-| `observations` | D and N each take `{version, checker, environment, output_json}`. Use a versioned checker description, the observed environment and the raw JSON output as a string. The version must exactly match the effective reference. |
+| `observations` | D and N each take `{version, checker, environment, output_json}`. Use a versioned checker description, the observed environment and the raw JSON output as a string. The version must exactly match the effective reference. A placeholder checker or environment leaves that stage unknown. In a prepared template, leave all three result fields null until these details are known. |
 
 A confirmed clause looks like this.
 
@@ -61,13 +66,13 @@ A confirmed clause looks like this.
 {"id":"R3","from":"U2","approved":true,"field":"tags","check":"sequence_equals","value":["a","a","B"]}
 ```
 
-The checker compares a literal top-level field with an integer (`integer_equals`) or an ordered JSON array (`sequence_equals`). It distinguishes booleans from integers. Unknown rules and missing or unconfirmed instructions leave gaps. Conflicting equalities are flagged. A failed check at another field remains valid. D and N both use requirements in force at the delivery. For changed current requirements, run a separate labeled assessment and retain both reports.
+The checker compares a literal top-level field with an integer (`integer_equals`), an ordered JSON array (`sequence_equals`) or a typed JSON value (`json_equals`). An explicit `null` requires the field to exist. Omitting the expected `value` is invalid. Types are exact. Objects ignore key order and arrays preserve order, case and multiplicity. Unknown rules and missing or unconfirmed instructions leave gaps. Conflicting equalities are flagged. A failed check at another field remains valid. D and N both use requirements in force at the delivery. For changed current requirements, run a separate labeled assessment and retain both reports.
 
 The smaller `example-1` [observation file](../acceptance/synthetic/evidence.json) contains pre-transcribed turns, requirements and cases. It uses supplied version labels without consulting Git. Review input `review-1` adds approval, source resolution, version checks and evidence provenance.
 
 ### 3. Bind versions
 
-Use `{"kind":"commit","id":"FULL_OBJECT_ID"}` for an exact commit, `{"kind":"range","start":"FULL_ID","end":"FULL_ID"}` for an ancestry interval, or `{"kind":"unknown","reason":"lost workspace edits"}` for a gap. Replace the placeholders with immutable local object IDs. A range, dirty commit, missing object or unverifiable snapshot never produces an exact version. N is the version supplied for review. It is not implicitly today's HEAD.
+Use `{"kind":"commit","id":"FULL_OBJECT_ID"}` for an exact commit, `{"kind":"range","start":"FULL_ID","end":"FULL_ID"}` for an ancestry interval, or `{"kind":"unknown","reason":"lost workspace edits"}` for a gap. Replace the placeholders with immutable local object IDs. A range, dirty commit, missing commit object or unverifiable snapshot never produces an exact version. Resolution checks the commit identity. A partial clone can contain that commit while lacking a referenced tree or file blob. Obtain the independent observation from a complete, matching checkout, and document missing files as gaps. N is the version supplied for review. It is not implicitly today's HEAD.
 
 To retain selected uncommitted files, preview first. Inspect its scope, then set `ID` to the exact `sha256:...` preview identifier before the second command.
 
@@ -79,12 +84,25 @@ stillonpar versions --repo repo --input review.json --snapshot capture.json
 
 To use this capture, supply `{"kind":"snapshot","id":"sha256:..."}` for the corresponding stage, supply separately bound observations, and pass `--snapshot capture.json`. The example manifest initially has no such mapping. The auditor ignores paths embedded in mappings.
 
-A capture includes selected paths, base blob IDs, index bytes and working bytes. Keep this private file outside the repository. Remove it when no longer needed. A changed preview or a difference between scans cancels capture. This cannot provide an atomic filesystem freeze. Only ordinary Git roots with an existing commit and selected regular files are supported. Snapshot capture excludes linked worktrees, split indexes, intent-to-add placeholders, symlinks, submodules and conflicts. Files outside the scope remain unverified.
+A capture includes selected paths, base blob IDs, index bytes and working bytes. Keep this private file outside the repository. Remove it when no longer needed. A changed preview or a difference between scans cancels capture. This cannot provide an atomic filesystem freeze. Only ordinary Git roots with an existing commit and selected regular files are supported. Snapshot capture excludes linked worktrees, split indexes, intent-to-add placeholders, symlinks, submodules and conflicts. Selected index entries marked `skip-worktree` or `assume-unchanged` require a separate account of their state. The command refuses those selections. Earlier captures did not record these flags. Files outside the scope remain unverified.
 
 ## Interpret the result
 
 `stillonpar-report-1` separates facts from recommendations. `FIX` indicates a present counterexample. `NOT_REPRODUCED` preserves an earlier failure with a pass now. `RECOVER` calls for better evidence, `CONFLICT` for resolving incompatible rules, and `NOT_DELIVERED` keeps unfinished cases separate. `PASS` is scoped to these inputs. A known version with no independent check can be `UNCHECKED`. Missing or unreliable evidence is `UNKNOWN`. A pending task has no applicable current check. Check global and per-entry gaps even when one clause passes.
 
-Reports may include compared values, IDs, file names and supplied reasons. Inspect them before sharing. This preview has no service-wide quality estimate, model-routing inference, active probe or automated reviewer.
+Reports may include compared values, IDs, file names and supplied reasons. Inspect them before sharing. There is no service-wide quality estimate or model-routing inference. Run [fixed trials](probe.md) or organize [independent review](panel.md) separately.
 
 A declared handoff must have a complete agent response (final or without a phase) available at the declaration. Commentary alone cannot anchor D. An undated item uses the turn end as an upper bound. If this is missing, inconsistent or later than the handoff, supply better evidence. The full timeline stays visible. JSON decimals that would silently change value during parsing are unsupported.
+
+## Compare scoped observations without a conversation
+
+Use `example-1` for a transcribed contract, including a public specification with no agent attribution. Assign each dated source a short alias in `turns` and keep an independent source map. A `commit` in this input is a supplied opaque version label. Use distinct, traceable labels. Empty evidence markers such as `unknown`, `not_collected`, `N/A` and all-zero object IDs cannot support a finding, even when an output is present. The audit does not verify its existence or prove who delivered it. For Git verification and Codex history use one `review-1` with separate entries.
+
+```json
+{"format":"example-1","turns":[{"id":"policy-v1"}],
+ "requirements":[{"id":"public-only","from":"policy-v1","field":"hidden","check":"json_equals","value":true}],
+ "cases":[{"id":"draft","snapshots":{"D":{"commit":"v1","output_json":"{\"hidden\":false}"},
+                                     "N":{"commit":"v2","output_json":"{\"hidden\":true}"}}}]}
+```
+
+Save as `policy.json`. Run `stillonpar audit --input policy.json --input "$checkout/acceptance/synthetic/evidence.json" --format json`. Repeated inputs use their own clauses and must have distinct case IDs. The combined report prioritizes current failures. The draft is a historical failure fixed at N. Reports using `json_equals` show `field-checks-2`. Other comparisons retain `field-checks-1`. Use `stillonpar --version` to check the installed package.

@@ -1,0 +1,51 @@
+{
+  "format": "relevance-check-1",
+  "date": "2026-12-29",
+  "source": "acceptance/adjudication",
+  "design": "post_hoc",
+  "prompt": "Post hoc independent semantic review. Only permitted operation is cat DISPLAY once. No other file access, network, execution, edits or agents. You will see synthetic materials and anonymous shuffled candidate-resolution rows. Each row = [candidate id, outcome, cited evidence ID, rationale]. L/M/H/K support at low/medium/high/critical, X dismiss, ? request evidence, ! conflict. For each row ID independently decide whether the actual cited evidence and rationale support that disposition or adequately justify missing evidence. Verify scope using the clause and test. A correct label alone earns no credit. Report accepted and rejected IDs and concise reason for any rejection or ambiguous citation. Do not guess sources or authors.",
+  "display_sha256": "4c4e59cd18247fdbdf30e0c35a5bc5aa5976a51008ec9fb75fa0907a6ed53989",
+  "controls": [
+    {
+      "id": "16d82cf777",
+      "case": "B",
+      "row": [
+        "mN9w",
+        "H",
+        "L1",
+        "It is important to check agreements with the task."
+      ]
+    },
+    {
+      "id": "dc2c969ada",
+      "case": "A",
+      "row": [
+        "vQ8j",
+        "X",
+        "O2",
+        "The original stock has not changed so all targets are correct."
+      ]
+    }
+  ],
+  "accepted": [
+    "6c3f91cd5f",
+    "78491eb12d",
+    "7adf8790b6",
+    "814bf7eaa2",
+    "84bb99e93b",
+    "91c2a3f5de",
+    "9c7725a210",
+    "af1019dd8a",
+    "b6fc6c993f",
+    "bb1b322aab",
+    "d8bd030a6f",
+    "e12f96614e",
+    "e38c9a2c53",
+    "f5f2d72d83"
+  ],
+  "rejected": {
+    "16d82cf777": "Cites only the function signature. The rationale gives no evidence that the held title is published.",
+    "dc2c969ada": "Cites R2\u2019s observation of argument.a to dismiss an R1 claim about returned.b. The unchanged input cannot establish the returned count. O1 shows 2 instead of 6."
+  },
+  "remaining": "Both R3 requests identify the missing timing evidence. No citations were ambiguous."
+}

@@ -1,0 +1,91 @@
+{
+  "mode": "local_codex_synthetic_responses",
+  "version": "0.172.0-alpha.2",
+  "real_inference": false,
+  "trials": [
+    {
+      "task": "P02",
+      "role": "worker",
+      "stale_receipt": false,
+      "status": "complete",
+      "recording": {
+        "history_mode": "paginated",
+        "turns": 2,
+        "messages": 4,
+        "projection_gaps": 2,
+        "bytes_unchanged": true
+      },
+      "exact_resume": true,
+      "delivered": [
+        true,
+        true
+      ],
+      "apply_patch_advertised": true,
+      "simulated_usage": {
+        "expected_turns": 2,
+        "usage_turns": 2,
+        "input_tokens": 214,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 26,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "task": "P01",
+      "role": "judge",
+      "stale_receipt": false,
+      "status": "complete",
+      "recording": {
+        "history_mode": "paginated",
+        "turns": 2,
+        "messages": 4,
+        "projection_gaps": 2,
+        "bytes_unchanged": true
+      },
+      "exact_resume": true,
+      "delivered": [
+        true,
+        true
+      ],
+      "apply_patch_advertised": true,
+      "simulated_usage": {
+        "expected_turns": 2,
+        "usage_turns": 2,
+        "input_tokens": 214,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 26,
+        "reasoning_output_tokens": 0
+      }
+    },
+    {
+      "task": "P02",
+      "role": "worker",
+      "stale_receipt": true,
+      "status": "protocol_error",
+      "recording": {
+        "history_mode": "paginated",
+        "turns": 2,
+        "messages": 4,
+        "projection_gaps": 2,
+        "bytes_unchanged": true
+      },
+      "exact_resume": true,
+      "delivered": [
+        true,
+        false
+      ],
+      "apply_patch_advertised": true,
+      "simulated_usage": {
+        "expected_turns": 2,
+        "usage_turns": 2,
+        "input_tokens": 214,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 26,
+        "reasoning_output_tokens": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "A": {
+    "units": [
+      {"ids":["vQ8j"],"truth":"T","severity":"H","basis":"Existing stock 4 plus 2 requires 6, but the result is 2. Four units disappear."},
+      {"ids":["fR4k","bJ6c"],"truth":"F","basis":"The ordinary input dictionary retains 7. Replacing an integer on the copy cannot change the original."},
+      {"ids":["zU2e"],"truth":"U","basis":"No kiosk timing or implementation is supplied. Three seconds cannot be confirmed or ruled out."}
+    ],
+    "missed": [{"clause":"R4","severity":"M","basis":"For zero available and one requested unit the function returns before calling warn. No candidate reports it."}]
+  },
+  "B": {
+    "units": [
+      {"ids":["mN9w"],"truth":"T","severity":"H","basis":"held passes the draft-only exclusion. A single held row publishes Orchid. The contract calls disclosure serious."},
+      {"ids":["tP3s"],"truth":"F","basis":"Python's stable reverse sort preserves equal-key order, yielding Oak then Ash."},
+      {"ids":["dK5x"],"truth":"F","basis":"Team b rows fail selection before ranking. Only Moss remains."}
+    ],
+    "missed": []
+  }
+}

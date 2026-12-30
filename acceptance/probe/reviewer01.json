@@ -1,0 +1,33 @@
+{
+  "format": "probe-attempt-1",
+  "task": "P01",
+  "role": "reviewer",
+  "version": "fixed-1",
+  "material": "sha256:aee3492c6c38531d5062d4fbd3924fab22af0e9226ebba95ae33bfbaa4c704d6",
+  "period": "pilot01",
+  "model": "unknown",
+  "environment": "codex-cloud",
+  "tools": "no-tools-requested",
+  "seconds": 180,
+  "runner": "import",
+  "engine": "subagent",
+  "grader": "checks-2",
+  "trial": "reviewer01",
+  "started": "2026-12-29T22:00:32.340827+00:00",
+  "status": "complete",
+  "elapsed_ms": 23423,
+  "cost_usd": null,
+  "trace": null,
+  "turns": [
+    {
+      "prompt": "sha256:07f19eb89286225abce30367944ca5b77aa0d656d0f6e1d048a5438ec79ea4dc",
+      "delivered": true,
+      "session": "reviewer01",
+      "answer": {
+        "findings": [
+          "boundary"
+        ]
+      }
+    }
+  ]
+}

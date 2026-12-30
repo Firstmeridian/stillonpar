@@ -162,6 +162,28 @@ class RevisionTests(unittest.TestCase):
         self.assertFalse(self.output.exists())
         self.assertEqual(self.state(), original)
 
+    def test_sparse_omission_is_not_an_unstaged_deletion(self):
+        self.file.unlink()
+        deletion = revisions.preview(self.repo, self.scope)
+        self.assertIsNone(deletion["files"][1]["working"])
+        self.git("update-index", "--skip-worktree", "src/tracked")
+        original = self.state()
+        with self.assertRaisesRegex(ValueError, "skip-worktree"):
+            revisions.capture(self.repo, self.scope, deletion["id"], self.output)
+        self.assertEqual(self.state(), original)
+        self.assertFalse(self.output.exists())
+        self.git("update-index", "--no-skip-worktree", "src/tracked")
+        self.assertEqual(revisions.preview(self.repo, self.scope), deletion)
+
+    def test_assume_unchanged_is_limited_to_selected_entries(self):
+        other = revisions.preview(self.repo, ["src/new"])
+        self.git("update-index", "--assume-unchanged", "src/tracked")
+        original = self.state()
+        self.assertEqual(revisions.preview(self.repo, ["src/new"]), other)
+        with self.assertRaisesRegex(ValueError, "assume-unchanged"):
+            revisions.preview(self.repo, ["src/tracked"])
+        self.assertEqual(self.state(), original)
+
     def test_gitlink_ancestor_rejected_without_a_nested_git_directory(self):
         self.git("update-index", "--add", "--cacheinfo", f"160000,{self.now},src/mod")
         child = self.repo / "src/mod/dir/file"

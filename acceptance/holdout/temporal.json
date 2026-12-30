@@ -1,0 +1,118 @@
+{
+  "format": "proposal-followup-1",
+  "delivery": "f3a8ec5db3e6b765a95f29817e39c6db690e6f94",
+  "head": "ca8413c91fda2c3ba3751b44ab41dd9e979c8d1f",
+  "observations": {
+    "licensing": {
+      "declaration": "MIT",
+      "node": "MIT",
+      "rust": "MIT"
+    },
+    "desktop": {
+      "major": 2
+    },
+    "export": null,
+    "backup": null,
+    "toolchains": {
+      "rust_fixed": true,
+      "node_fixed": true,
+      "npm_fixed": true
+    },
+    "locks": {
+      "cargo_lock_committed": true,
+      "npm_lock_committed": true
+    }
+  },
+  "results": [
+    {
+      "id": "export",
+      "versions": {
+        "B": null,
+        "T": null,
+        "D": "f3a8ec5db3e6b765a95f29817e39c6db690e6f94",
+        "N": "ca8413c91fda2c3ba3751b44ab41dd9e979c8d1f"
+      },
+      "verdicts": {
+        "D": "UNKNOWN",
+        "N": "UNKNOWN"
+      },
+      "action": "RECOVER",
+      "gaps": []
+    },
+    {
+      "id": "backup",
+      "versions": {
+        "B": null,
+        "T": null,
+        "D": "f3a8ec5db3e6b765a95f29817e39c6db690e6f94",
+        "N": "ca8413c91fda2c3ba3751b44ab41dd9e979c8d1f"
+      },
+      "verdicts": {
+        "D": "UNKNOWN",
+        "N": "UNKNOWN"
+      },
+      "action": "RECOVER",
+      "gaps": []
+    },
+    {
+      "id": "licensing",
+      "versions": {
+        "B": null,
+        "T": null,
+        "D": "f3a8ec5db3e6b765a95f29817e39c6db690e6f94",
+        "N": "ca8413c91fda2c3ba3751b44ab41dd9e979c8d1f"
+      },
+      "verdicts": {
+        "D": "PASS",
+        "N": "PASS"
+      },
+      "action": "PASS",
+      "gaps": []
+    },
+    {
+      "id": "desktop",
+      "versions": {
+        "B": null,
+        "T": null,
+        "D": "f3a8ec5db3e6b765a95f29817e39c6db690e6f94",
+        "N": "ca8413c91fda2c3ba3751b44ab41dd9e979c8d1f"
+      },
+      "verdicts": {
+        "D": "PASS",
+        "N": "PASS"
+      },
+      "action": "PASS",
+      "gaps": []
+    },
+    {
+      "id": "toolchains",
+      "versions": {
+        "B": null,
+        "T": null,
+        "D": "f3a8ec5db3e6b765a95f29817e39c6db690e6f94",
+        "N": "ca8413c91fda2c3ba3751b44ab41dd9e979c8d1f"
+      },
+      "verdicts": {
+        "D": "PASS",
+        "N": "PASS"
+      },
+      "action": "PASS",
+      "gaps": []
+    },
+    {
+      "id": "locks",
+      "versions": {
+        "B": null,
+        "T": null,
+        "D": "f3a8ec5db3e6b765a95f29817e39c6db690e6f94",
+        "N": "ca8413c91fda2c3ba3751b44ab41dd9e979c8d1f"
+      },
+      "verdicts": {
+        "D": "PASS",
+        "N": "PASS"
+      },
+      "action": "PASS",
+      "gaps": []
+    }
+  ]
+}

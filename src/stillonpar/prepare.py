@@ -1,0 +1,387 @@
+"""Prepare a local, human-approved review-1 file without executing target code."""
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+
+from .evaluate import CHECKS, loads, valid_expected
+from .history import load_histories
+from .labels import unreported
+from .mappings import mappings, snapshot_paths
+from .prepare_bindings import PREPARED, OBSERVATIONS, approval, binding, digest, validate
+from .prepare_candidates import candidate_time, commits, describe, proposals, token
+from .report import safe
+from .review import review
+from .timeline import label, records, select, strict_instant, window
+
+
+def _read(path):
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("select a regular JSON file")
+    return loads(path.read_text(encoding="utf-8"))
+
+
+def _save(args, obj):
+    """Publish a new private file without overwriting an input or editing the target."""
+    parent = args.out.parent.resolve(strict=True)
+    repo = args.repo.resolve(strict=True)
+    if not (repo / ".git").is_dir() or (repo / ".git").is_symlink():
+        raise ValueError("select an ordinary local Git checkout")
+    if parent.is_relative_to(repo) or ".git" in parent.parts:
+        raise ValueError("choose a new private destination outside the selected checkout")
+    try:
+        with tempfile.NamedTemporaryFile(dir=parent) as temp:
+            temp.write((json.dumps(obj, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+            temp.flush()
+            os.link(temp.name, parent / args.out.name)
+    except OSError as exc:
+        raise ValueError("choose a new private file on a filesystem supporting hard links") from exc
+
+
+def _listing(args):
+    history = load_histories(args.index, include_text=args.include_text or bool(args.contains))
+    includes = window(args.since, args.until, args.timezone)
+    rows = []
+    for turn in history["turns"]:
+        when = candidate_time(turn)
+        if args.since or args.until:
+            if not when:
+                history["gaps"].append("undated turn excluded from candidate window")
+                continue
+            if not includes(when):
+                continue
+        if args.contains and not any(args.contains.casefold() in i.get("text", "").casefold()
+                                     for i in turn["items"]):
+            continue
+        rows.append(describe(turn, args.include_text))
+    anchor = max((strict_instant(r["candidate_at"]).timestamp() for r in rows
+                  if r["candidate_at"]), default=None)
+    return {"turns": rows, "gaps": history["gaps"],
+            "git_candidates": commits(args.repo, anchor, history["gaps"]),
+            "next": "Choose tokens for prepare draft. Turn ends and Git times are candidates only."}
+
+
+def _maps(args):
+    refs = {}
+    for pair in args.mapping:
+        stage, _, value = pair.partition("=")
+        if stage not in ("B", "T", "D", "N") or stage in refs or not value:
+            raise ValueError("map each stage once with --map D=FULL_ID")
+        if value.startswith("sha256:"):
+            refs[stage] = {"kind": "snapshot", "id": value}
+        elif ".." in value:
+            start, _, end = value.partition("..")
+            refs[stage] = {"kind": "range", "start": start, "end": end}
+        else:
+            refs[stage] = {"kind": "commit", "id": value}
+    checked = mappings(args.repo, {"id": args.id, "versions": refs}, snapshot_paths(args.snapshot))
+    for stage in refs:
+        if checked["references"][stage]["kind"] == "unknown":
+            raise ValueError(f"unresolved {stage} mapping, use an available full ID or leave it out")
+    return refs
+
+
+def _read_rules(paths):
+    rules, ids = [], set()
+    for path in paths:
+        for rule in records(_read(path), "rules"):
+            ident = label(rule.get("id"), "requirement ID")
+            if ident in ids:
+                raise ValueError("duplicate requirement ID in supplied rules")
+            ids.add(ident)
+            rules.append(dict(rule, approved=False))
+    return rules
+
+
+def _draft(args):
+    history = load_histories(args.index, for_suggestions=args.suggest, require_bulk_order=args.all_turns)
+    turns = history["turns"]
+    if args.turn:
+        by_token = {token(t): t for t in turns}
+        if len(by_token) != len(turns) or any(key not in by_token for key in args.turn):
+            raise ValueError("ambiguous or stale token, run prepare list again")
+        turns = [by_token[key] for key in args.turn]
+    if not turns:
+        raise ValueError("select at least one available turn")
+    refs = [{"id": f"U{n}", "thread": t["thread"], "turn": t["id"], "branch": t["branch"],
+             "revision": t["revision"], "source_version": t["source"]}
+            for n, t in enumerate(turns, 1)]
+    at = args.at or candidate_time(turns[-1])
+    if not at:
+        raise ValueError("no reliable turn end, use --at with a documented offset timestamp")
+    if args.rules:
+        rules = _read_rules(args.rules)
+    else:
+        rules = proposals(turns, args.suggest, history["gaps"])
+    row = {"id": args.id, "task": args.task or args.id, "kind": "candidate", "at": at,
+           "turns": refs, "source": refs[-1]["id"], "requirements": rules,
+           "versions": _maps(args), "corrections": [], "observations": {}}
+    if args.test or args.assertion:
+        match = re.fullmatch(r"U([1-9][0-9]*):([1-9][0-9]*)", args.test or "")
+        if not match or not args.assertion:
+            raise ValueError("provide --test U2:2 together with --assertion SCOPE")
+        num, pos = map(int, match.groups())
+        if num > len(turns) or pos > len(turns[num - 1]["items"]):
+            raise ValueError("unknown command position")
+        item = turns[num - 1]["items"][pos - 1]
+        if item["type"] != "commandExecution" or not item["complete"]:
+            raise ValueError("select a complete command event")
+        row["test"] = {"source": f"U{num}", "item": item["id"], "assertion": args.assertion}
+    data = {"format": "review-1", "entries": [row]}
+    link, = select(history, data)["candidates"]
+    gaps = history["gaps"] + link["gaps"]
+    gaps.extend(f"{s} no mapping selected" for s in "BTDN" if s not in row["versions"])
+    result = {"id": row["id"], "candidate_at": at, "clauses": len(rules), "gaps": gaps,
+              "turns": [{"alias": ref["id"], "token": token(t)} for ref, t in zip(refs, turns)],
+              "git_candidates": commits(args.repo, strict_instant(at).timestamp(), gaps),
+              "next": "Edit the private draft. Check all clauses, withdrawals, versions and time. "
+                      "Then preview with prepare approve."}
+    _save(args, data)
+    return result
+
+
+def _entries(path):
+    data = _read(path)
+    if not isinstance(data, dict) or data.get("format") != "review-1":
+        raise ValueError("expected a review-1 draft")
+    if not records(data.get("entries"), "entries"):
+        raise ValueError("no entries to prepare")
+    return data
+
+
+def _approve(args):
+    if (args.confirm is None) != (args.out is None):
+        raise ValueError("preview first, then use both --confirm ID and --out NEW_FILE")
+    entries = []
+    for path in args.input:
+        for entry in _entries(path)["entries"]:
+            if entry.get("kind") != "candidate" or entry.get("observations") or "approval" in entry:
+                raise ValueError("approval requires a candidate draft without observations")
+            for ref in records(entry.get("turns"), "turns"):
+                if not all(k in ref for k in ("revision", "source_version", "branch")):
+                    raise ValueError("refresh the draft to pin turn revisions")
+            rules = records(entry.get("requirements"), "requirements")
+            if not rules:
+                raise ValueError("transcribe the effective requirements before approval")
+            for rule in rules:
+                if not isinstance(rule.get("field"), str) or not rule["field"].strip():
+                    raise ValueError("replace or remove every empty manual clause")
+                if rule.get("until") is not None:
+                    # A retired criterion needs provenance, not a runnable checker.
+                    rule["approved"] = True
+                    continue
+                op = rule.get("check")
+                if op not in (*CHECKS, "manual"):
+                    raise ValueError("choose integer_equals, sequence_equals, json_equals or manual")
+                if op != "manual" and not valid_expected(rule):
+                    raise ValueError("invalid expected value for the selected check")
+                rule["approved"] = True
+            entry["kind"] = "delivery"
+            entry["approval"] = approval(entry)
+            entries.append(entry)
+    data = {"format": "review-1", "preparation": PREPARED, "entries": entries}
+    check = review(args, data)
+    cases = {row["id"]: row for row in check["cases"]}
+    gaps = list(check["gaps"])
+    preview = []
+    for number, entry in enumerate(entries, 1):
+        case = cases[entry["id"]]
+        # Point to the private file by position. Never include message text,
+        # transcribed values or user-assigned identifiers in an error.
+        if not case["source"]:
+            raise ValueError(f"entry {number} needs an explicit delivery source as its last turn")
+        for pos, ref in enumerate(case["turns"], 1):
+            if not ref["revision"]:
+                raise ValueError(f"entry {number}, turn {pos} is unavailable at the handoff, "
+                                 "check the date and run prepare list to refresh the draft")
+        if case["pending"]:
+            pos = next(i for i, rule in enumerate(entry["requirements"], 1)
+                       if rule["id"] == case["pending"][0])
+            raise ValueError(f"entry {number}, clause {pos} needs review, "
+                             "check the complete user instruction, withdrawal order and "
+                             "timing against the delivery response")
+        gaps.extend(f"{entry['id']} {gap}" for gap in case["gaps"])
+        preview.append({"id": entry["id"], "at": entry["at"], "versions": case["versions"],
+                        "requirements": [r if args.include_text else
+                                         {k: r[k] for k in ("id", "from", "until", "check") if k in r}
+                                         for r in entry["requirements"]]})
+    confirmation = digest([data, check])
+    if args.confirm is not None:
+        if confirmation != args.confirm:
+            raise ValueError("changed approval preview, inspect the candidate again")
+        _save(args, data)
+    return {"entries": preview, "confirmation": confirmation, "saved": args.confirm is not None,
+            "gaps": gaps, "next": ("Use prepare template to collect independent D and N checks."
+                                    if args.confirm else
+                                    "Inspect the private draft and source. Confirm the deliveries and "
+                                    "all clauses with --confirm ID --out NEW_FILE.")}
+
+
+def _observation_records(paths):
+    for path in paths:
+        supplied = _read(path)
+        if not isinstance(supplied, dict) or supplied.get("format") != OBSERVATIONS:
+            raise ValueError("expected a prepared observation template")
+        seen = set()
+        for row in records(supplied.get("records"), "observation records"):
+            key = label(row.get("entry"), "entry"), label(row.get("stage"), "stage")
+            if key in seen:
+                raise ValueError("duplicate observation request in template")
+            seen.add(key)
+            yield key, row
+
+
+def _observation_rows(args):
+    data = _entries(args.input)
+    validate(data, required=True)
+    selected = snapshot_paths(args.snapshot)
+    requests, entries, gaps = {}, {}, []
+    for entry in data["entries"]:
+        ident = entry["id"]
+        if ident in entries:
+            raise ValueError("duplicate entry ID")
+        entries[ident] = entry
+        versions = mappings(args.repo, entry, selected)["versions"]
+        for stage in ("D", "N"):
+            if stage in entry.get("observations", {}):
+                continue
+            if not versions[stage]:
+                gaps.append(f"{ident} {stage} no exact version available for an independent check")
+                continue
+            version = versions[stage]
+            requests[ident, stage] = {"entry": ident, "stage": stage, "version": version,
+                                      "binding": binding(entry, stage, version)}
+    if args.action == "template":
+        rows = [dict(row, checker=None, environment=None, output_json=None)
+                for row in requests.values()]
+        _save(args, {"format": OBSERVATIONS, "records": rows})
+        guidance = "Fill independent results, then import with prepare observe."
+        if not rows:
+            guidance = "No checks to import. Run stillonpar audit on the input review."
+            if gaps:
+                guidance += " Recover missing versions in a new draft if evidence becomes available."
+        return {"requests": len(rows), "gaps": gaps, "next": guidance}
+
+    count = 0
+    for key, row in _observation_records(args.observations):
+        expected = requests.get(key)
+        if not expected or any(row.get(k) != v for k, v in expected.items()):
+            raise ValueError("duplicate, misplaced or stale observation, refresh the template")
+        encoding = "raw_json"
+        if "output" in row:
+            if "output_json" in row or not isinstance(row["output"], dict):
+                raise ValueError("use either a structured output object or a raw output_json string")
+            row["output_json"] = json.dumps(row.pop("output"), allow_nan=False)
+            encoding = "structured"
+        if set(row) != set(expected) | {"checker", "environment", "output_json"}:
+            raise ValueError("preserve the observation template fields")
+        # Copies may leave the same request blank. Validate every binding,
+        # then accept only one filled result per entry and stage across files.
+        if all(row[k] is None for k in ("checker", "environment", "output_json")):
+            continue
+        observations = entries[key[0]].setdefault("observations", {})
+        if key[1] in observations:
+            raise ValueError("duplicate observation for the same entry and stage")
+        for field in ("checker", "environment"):
+            if unreported(label(row[field], field)):
+                raise ValueError(f"provide the actual {field} or leave the observation unfilled")
+        if not isinstance(row["output_json"], str):
+            raise ValueError("output_json must be the raw JSON result as a string")
+        evidence = {k: v for k, v in row.items() if k not in ("entry", "stage")}
+        evidence["encoding"] = encoding
+        evidence["seal"] = digest(evidence)
+        observations[key[1]] = evidence
+        count += 1
+    if not count:
+        raise ValueError("no new observations supplied")
+    validate(data, required=True)
+    _save(args, data)
+    return {"imported": count, "gaps": gaps, "next": "Run stillonpar audit on the new file."}
+
+
+def _render(data):
+    lines = []
+    for row in data.get("turns", []):
+        if "alias" in row:
+            lines.append(f"{row['alias']}  {row['token']}")
+            continue
+        lines.append(f"{row['token']}  {row['session']}  {row['candidate_at'] or '?'}  "
+                     f"{row['status']}  instructions={row['instructions']}  responses={row['responses']}"
+                     + ("  archived" if row["archived"] else ""))
+        for cmd in row["commands"]:
+            lines.append(f"  command at position {cmd['position']}  exit={cmd['exit']}")
+        for item in row.get("preview", []):
+            lines.append(f"  {item['position']}  {item['type']}  {item['body']}")
+    for candidate in data.get("git_candidates", []):
+        lines.append(f"Git candidate  {candidate['id']}  offset seconds={candidate['offset_seconds']}")
+    if "clauses" in data:
+        lines.append(f"Draft  {data['id']}  {data['candidate_at']}  clauses={data['clauses']}")
+    for row in data.get("entries", []):
+        lines.append(f"Delivery  {row['id']}  {row['at']}")
+        lines.extend(f"  {stage}  {v or '?'}" for stage, v in row["versions"].items())
+        lines.extend("  " + json.dumps(r, ensure_ascii=False) for r in row["requirements"])
+    for field in ("confirmation", "requests", "imported"):
+        if field in data:
+            lines.append(f"{field.capitalize()}  {data[field]}")
+    lines.extend(f"Gap  {gap}" for gap in data["gaps"])
+    lines.append(data["next"])
+    return "\n".join(map(safe, lines))
+
+
+def _run(args):
+    handlers = {"list": _listing, "draft": _draft, "approve": _approve,
+                "template": _observation_rows, "observe": _observation_rows}
+    return handlers[args.action](args), _render
+
+
+def register(sub):
+    parser = sub.add_parser("prepare", help="Select local turns, confirm requirements and import checks.")
+    commands = parser.add_subparsers(dest="action", required=True)
+
+    def command(name, help_text):
+        p = commands.add_parser(name, help=help_text, description=help_text)
+        p.set_defaults(handler=_run, since=None, until=None, timezone="UTC")
+        p.add_argument("--format", choices=("text", "json"), default="text")
+        p.add_argument("--repo", type=Path, required=name != "list", help="Local Git checkout")
+        if name in ("list", "draft", "approve"):
+            p.add_argument("--index", action="append", type=Path, required=True,
+                           help="Selected page index or rollout.jsonl. Repeat for multiple sessions.")
+        if name != "list":
+            p.add_argument("--snapshot", type=Path, action="append", help="Allow a saved snapshot")
+            p.add_argument("--out", type=Path, required=name != "approve",
+                           help="New private file outside the checkout")
+        if name in ("template", "observe"):
+            p.add_argument("--input", type=Path, required=True, help="Approved review")
+        return p
+
+    listing = command("list", "Find turn tokens in selected sources. Dates filter candidate ends only.")
+    listing.add_argument("--since", help="First local candidate date")
+    listing.add_argument("--until", help="Exclusive local candidate date")
+    listing.add_argument("--timezone", default="UTC", help="IANA zone for the dates")
+    listing.add_argument("--contains", help="Local substring filter on displayable messages")
+    listing.add_argument("--include-text", action="store_true", help="Show pre-sanitized previews")
+    draft = command("draft", "Build an editable candidate. Last selected turn is the proposed source.")
+    choose = draft.add_mutually_exclusive_group(required=True)
+    choose.add_argument("--turn", action="append",
+                        help="Repeat chronologically, with the delivery source last even if it overlaps.")
+    choose.add_argument("--all-turns", action="store_true", help="Use all turns from all selected files")
+    draft.add_argument("--id", default="delivery-1", help="Unique delivery ID")
+    draft.add_argument("--task", help="Reuse a task ID for rework")
+    draft.add_argument("--at", help="Time with offset. Default candidate is final turn end.")
+    draft.add_argument("--map", dest="mapping", action="append", default=[],
+                       help="B, T, D or N followed by = and a full ID, snapshot ID or START..END")
+    draft.add_argument("--test", help="Turn alias and command position such as U2:2")
+    draft.add_argument("--assertion", help="Self-check scope")
+    rules = draft.add_mutually_exclusive_group()
+    rules.add_argument("--rules", type=Path, action="append",
+                       help="Transcribed JSON clause array. Repeat to combine files with distinct clause IDs.")
+    rules.add_argument("--suggest", action="store_true", help="Copy tentative literal rules to the private draft")
+    approve = command("approve", "Preview declarations. Confirm only after inspecting every draft.")
+    approve.add_argument("--input", type=Path, action="append", required=True, help="Repeat for a batch")
+    approve.add_argument("--include-text", action="store_true", help="Show transcribed fields and values")
+    approve.add_argument("--confirm", help="Exact preview ID, confirms deliveries and scope")
+    command("template", "Write one empty observation request per exact unobserved D or N.")
+    observe = command("observe", "Add independent results from the filled private template.")
+    observe.add_argument("--observations", type=Path, action="append", required=True,
+                         help="Prepared template. Repeat for separate results from the same review.")

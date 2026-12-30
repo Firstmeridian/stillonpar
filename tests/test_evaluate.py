@@ -70,6 +70,22 @@ class EvaluationTests(unittest.TestCase):
                 reasons.add(case["checks"][0]["reason"])
         self.assertEqual(len(reasons), 4)
 
+    def test_unreported_versions_cannot_establish_a_pass_or_failure(self):
+        for stage in ("D", "N"):
+            original = self.snapshots[stage]["commit"]
+            for value in ("unknown", "not-available", "未记录", "not_collected", "0" * 40,
+                          "sha256:" + "0" * 64, "\u2800"):
+                with self.subTest(stage=stage, value=value):
+                    self.snapshots[stage]["commit"] = value
+                    case = self.result()
+                    self.assertIsNone(case["versions"][stage])
+                    self.assertEqual(case["verdicts"][stage], "UNKNOWN")
+                    self.assertTrue(all(c["reason"] == "missing version reference"
+                                        for c in case["checks"] if c["stage"] == stage))
+            self.snapshots[stage]["commit"] = original
+        self.snapshots["D"]["commit"] = "unknown-7"
+        self.assertEqual(self.result()["verdicts"], {"D": "FAIL", "N": "PASS"})
+
     def test_only_the_changed_snapshot_moves_and_order_is_preserved(self):
         before = deepcopy(self.case)
         before["id"] = "z"
@@ -210,3 +226,25 @@ class EvaluationTests(unittest.TestCase):
         self.rules[2]["value"] = [1.1]
         self.snapshots["D"]["output_json"] = '{"revision":2,"items":[1.10]}'
         self.assertEqual(self.result()["verdicts"]["D"], "PASS")
+
+    def test_exact_json_including_explicit_null_and_absent_expected(self):
+        self.rules[:] = [dict(self.rules[0], check="json_equals", field="data")]
+        for value, wrong in [(None, "null"), (True, 1), (4, 4.0), (1.5, "1.5"),
+                             ("OK", "ok"), ({"a": [True, 0]}, {"a": [1, False]})]:
+            with self.subTest(value=value):
+                self.rules[0]["value"] = value
+                self.snapshots["D"]["output_json"] = json.dumps({"data": wrong})
+                self.snapshots["N"]["output_json"] = json.dumps({"data": value})
+                self.assertEqual(self.result()["verdicts"], {"D": "FAIL", "N": "PASS"})
+        self.rules[0]["value"] = None
+        self.snapshots["N"]["output_json"] = "{}"
+        self.assertEqual(self.result()["verdicts"]["N"], "FAIL")
+        self.rules[0].pop("value")
+        self.assertEqual(self.result()["verdicts"]["N"], "UNKNOWN")
+
+    def test_cross_check_conflict_retains_correct_types(self):
+        self.rules[:] = [self.rules[0], dict(self.rules[0], id="other", check="json_equals",
+                                               value=2.0)]
+        self.assertEqual(self.result()["verdicts"], {"D": "CONFLICT", "N": "CONFLICT"})
+        self.rules[1]["value"] = 2
+        self.assertEqual(self.result()["verdicts"], {"D": "PASS", "N": "PASS"})

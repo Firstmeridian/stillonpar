@@ -1,0 +1,26 @@
+{
+  "format": "probe-frame-1",
+  "start": "2026-01-01T00:00:00Z",
+  "seed": "pilot-73",
+  "per_stratum": 1,
+  "families": [{
+    "id": "F01", "task": "P01.fixed-1", "criterion": "C01-v2", "valid_days": 7,
+    "role": "worker", "dimension": "change", "grader": "checks-4",
+    "signals": [
+      {"at": "2026-01-01T00:00:00Z", "change": "PASS_TO_FAIL",
+       "review_at": "2026-01-02T00:00:00Z", "repeat_at": "2026-01-03T00:00:00Z", "confirmed": true},
+      {"at": "2026-01-08T00:00:00Z", "change": "STABLE_PASS"},
+      {"at": "2026-01-29T00:00:00Z", "change": "FAIL_TO_PASS"},
+      {"at": "2026-02-01T00:00:00Z", "change": "PASS_TO_FAIL",
+       "review_at": "2026-02-01T01:00:00Z", "repeat_at": "2026-02-01T02:00:00Z", "confirmed": true}
+    ]
+  }],
+  "deliveries": [
+    {"id": "D01", "family": "F01", "version": "V01", "at": "2026-01-02T12:00:00Z"},
+    {"id": "D02", "family": "F01", "version": "V02", "at": "2026-01-04T00:00:00Z"},
+    {"id": "D03", "family": "F01", "version": "V03", "at": "2026-01-09T00:00:00Z"},
+    {"id": "D04", "family": "F01", "version": "V04", "at": "2026-01-11T00:00:00Z"},
+    {"id": "D05", "family": "F01", "version": "V05", "at": "2026-01-31T00:00:00Z"},
+    {"id": "D06", "family": "F01", "version": "V06", "at": "2026-02-03T00:00:00Z"}
+  ]
+}

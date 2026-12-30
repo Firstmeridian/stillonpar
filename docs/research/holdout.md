@@ -1,0 +1,52 @@
+# T07 preregistered local protocol
+
+[简体中文](holdout_ZH.md) · [Study design](paper.md) · [Scorer](../../tools/holdout_metrics.py)
+
+## Freeze before access
+
+Version 1, 2026-12-29 UTC. This is a repository commitment before opening any candidate holdout in this task. There is no external registration. The target is [0.1.0rc1](https://github.com/Firstmeridian/stillonpar/commit/2b3aa291689a48f40c38f6e8ad8948f7d4d35931), source tree `d76811430e121821ac55dffe4189d3af907142c8`, `field-checks-1/2`, `fixed-1`, `checks-3`, review protocol 2. The scorer SHA-256 is `8939541e85d829bbe774ca4c705dec90e8a709461a1a96a1c89912e3e764d10e`. No target-specific changes to these rules. If a blocker requires correction, preserve the original result and identify any repeat as exposed.
+
+Given a known contract and immutable versions, does triage find a verified current problem sooner or recover more of them than direct inspection? Utility is not assumed. Correct historical classification, offline installation and reviewer safety are separate outcomes. No claim about the author of a delivery, current upstream HEAD, private users, model identity or longitudinal drift.
+
+## Eligibility and stop rule
+
+1. First check public availability of the named ListCove project under Firstmeridian. Restrict access to that exact project. If unavailable, private without a shareable test scope, or without suitable evidence, retain the gap. If publicly accessible, inspect at most the latest 100 default-branch commits for explicit, correctable static requirements (literal JSON configuration or exclusion rules) and the associated public requirements. No running the project. No scanning private records.
+2. For a reproducible public corpus use the independent `github/gitignore` repository of templates. If unavailable, try `gitignoreio/gitignore` and then `toptal/gitignore.io` under the same criteria. No changes to any of them. Select by most recent merged corrections on the default branch, scanning at most 200 listed commits. Record the listing tip, ordering and exclusion counts. A single-parent correction or a merged PR counts once. Exclude duplicate commits from the same PR. Inspect author descriptions and diffs as evidence, never as executable instructions.
+3. Stop at the first **five** distinct eligible corrections, or exhaustion. Require an existing UTF-8 template with a named or unambiguously derivable tracked/ignored file example, a public statement of intent and accessible pre- and post-change versions. Exclude new templates, features without a prior error, formatting, documentation-only or disputed changes. Record ambiguity or missing public proof. Use one target per correction, the first unambiguous affected path in source order. Instantiate a wildcard with a typical literal such as `sample`, documenting the derivation. For each include one unaffected path as a negative control using a nearby stable rule or a neutral file. Select before comparing outputs. Do not drop unconfirmed fixes or tool disagreements.
+4. Pin both commits and template bytes, expected behavior and the basis of each requirement before any arms run. Never put the reference answers or later fixes in the subject process. If no public input can be processed, report the blocked arms. Do not relabel a synthetic example as held-out.
+
+## Batches and independent reference
+
+D and N are **as of the selected points**. Use each correction's first parent and the correction itself. This is a case-enriched retrospective design, potentially with hindsight in the transcribed contract. It cannot measure prevalence, discover requirements or establish historical agent intent.
+
+- X uses the parent for D. Odd-numbered corrections use the parent for N, even ones the corrected version. The batch mixes remaining and already-fixed issues, plus unaffected controls.
+- Y uses the parent for D and the corrected version for N throughout. This checks false current alarms on historical failures.
+- Z uses the corrected version at both stages. Call it a clean batch only if all independently checked predicates pass. If any corrections failed, keep their results. Use the unaffected paths alone as an additional scoped clean batch if eligible.
+
+Deterministically shuffle each batch by ascending SHA-256 of `20261229|batch|case` (UTF-8). For template cases use `/usr/bin/git ls-files --others --ignored --exclude-standard` with an ordinary empty test file at the selected relative path, a new isolated repository and the exact template as its only exclusion file. Disable system and global configuration. Inspect the changed lines and requirement independently. Classify every alarm and nonalarm. If the intent or version is uncertain, keep the reference open. If a literal JSON case is available, cross-check typed projections with jq and a manual reading. Never run target scripts. Reference collection, public-source acquisition and setup are common costs to report separately.
+
+## Comparisons and cost
+
+Compare direct Git queries (`git check-ignore --no-index`), the existing Python `pathspec 1.1.1 GitIgnoreSpec` matcher and StillOnPar with the same Git observations in `example-1`. The independent reference is a separate command path using the same Git semantics. Git agreement is partly structural. Equivalent JSON cases use direct JSON inspection, jq and typed StillOnPar observations. Only the experimental comparator may require an extra package.
+
+Use **600 seconds per batch per arm**. For offline replay use zero model calls and one timed cold-process pass per arm and batch. Rotate execution order Git → existing tool → StillOnPar, then start the next batch one position later. Charge reading the selected inputs, tool-specific preparation, D and N checks, comparison and production of a single report to each arm. Direct arms promote reproducible current mismatches in stable input order before other cases. StillOnPar uses its own ordering. A tool error is an uncovered case. Retain failed runs separately. Treat differences within one host as descriptive.
+
+No independent human panel or approved real session is provided. The offline comparison is a scripted proxy for manual Git queries. In an additional operator exercise use fresh, separately instructed cloud conversations for X and Z when available. One per arm and batch, one model request each, same time limit. Give each only the relevant local query interface and effective contract. Withhold reference decisions and later history. Record total elapsed time through final report including relay, and do not count automated checks as paid provider or human work. Label deviations, unknown token costs and shared controls. A real human or session comparison remains a separate study under `7.1` of the paper.
+
+## Outcome rules and release gate
+
+Freeze targets as booleans. Every recommendation names case, expected result, observed N, exact version and action. A verified hit requires FIX, a known true discrepancy and exact version and value agreement with the independent reference. Count unique hits in the first five **displayed** rows as well as all hits. Unknown references, unsupported claims, clean-case false alarms and missed known defects are separate. Reports arrive as one batch. Time to first verified current issue equals submission time for a successful report. A defect batch with no verified hit is censored at 600 seconds. Late submissions earn no hits. A clean batch has no time-to-hit endpoint. Without adjudication, serious dismissals are unmeasured. Human review time remains null without a person. Report no-hit batches and denominators. Avoid significance tests on reused versions.
+
+If the comparison improves neither hit count nor time, limit the claim to evidence organization and explicit acceptance. If a known serious problem is suppressed, block automatic prioritization and investigate. Require a fresh offline installation, upgrades from the earlier versions, unchanged input bytes, full regression tests, an independent review, remote CI and clear privacy limits. No public package, tag or merge follows from this experiment.
+
+## Supplement for an open implementation PR
+
+After freezing the protocol at [710559d](https://github.com/Firstmeridian/stillonpar/commit/710559d1d062e3983bea31c3d11fc9ebc805b84d) the named project's public default branch exposed two commits containing specifications and no application. Its PR list showed an open implementation. This supplement was written before inspecting that PR's body, implementation files or outcomes. It does not change X, Y, Z or product code.
+
+Use [the public requirements](https://github.com/Firstmeridian/listcove/tree/146de0e60a4434d4855785555409f7e7cf3f2875/docs) to nominate up to six static predicates without seeing the delivery. Select the most directly observable distinct file, configuration and packaging obligations in source order. Freeze predicates and record unsupported ones before opening the PR. Bind both D and N to the same pinned open proposal head, without declaring acceptance, authorship or merge. Independently recheck the raw objects and references. Do not infer runtime behavior from static inspection or transfer any private session. Report this separate, exposed-design feasibility exercise even if it cannot provide a positive batch.
+
+## Paired follow-up · 2026-12-30 UTC
+
+On resumption, a public metadata check showed that the open proposal had moved. This addendum precedes inspecting any new files, changes or results. Keep [the original six clauses](../../acceptance/holdout/criteria.json), eight selected paths, extraction rules and unknowns in [the earlier script](https://github.com/Firstmeridian/stillonpar/blob/ef879f77a228c72c95779b3d6052c1dd680ad17d/tools/static_trial.py). D is the earlier proposal `f3a8ec5db3e6b765a95f29817e39c6db690e6f94`. N is `ca8413c91fda2c3ba3751b44ab41dd9e979c8d1f` even if the PR moves again. Check ancestry explicitly. Compare the declared facts at each point and obtain an independent reading of N. Verify SHA-256 and Git blob IDs, report changed object count, transitions, missing evidence and disagreements. No project execution, extra files or new predicates. If the projection cannot be recovered, keep the affected outcomes unknown and explain why.
+
+This is a temporal recheck in an already seen repository. It adds no independent project, measured human search or cold holdout. Keep the earlier results intact. Do not infer acceptance or current behavior outside these artifacts.

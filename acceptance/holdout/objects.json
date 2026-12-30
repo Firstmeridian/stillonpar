@@ -1,0 +1,42 @@
+[
+  {
+    "path": "LICENSE",
+    "blob": "a1bcf808201430954e1e99be2e0fcda2ccfcb049",
+    "sha256": "152b2917df0c6a2f46734d053c735421617f6b395e0ce9e0d8649f21a41d320d"
+  },
+  {
+    "path": "Cargo.toml",
+    "blob": "deeeb06b7e9569c60c7e55a6259ff6d314bf3601",
+    "sha256": "6c55d6bee2fbecf8f24e439e39ed2a255dafe939fbd4ce798c761b6cea89c00c"
+  },
+  {
+    "path": "Cargo.lock",
+    "blob": "d10becf14edbd53f988da840c2d41f681c025d7b",
+    "sha256": "94d395487624b9d97609ec28f51e2faeb36d3f6221c92f091091dcdce1954a08"
+  },
+  {
+    "path": "package-lock.json",
+    "blob": "9435a1daa8c71ebff14ab26cfe1c44666a79aef5",
+    "sha256": "0441e51ea35abb0e377a632387b5e03850d498a05499ef5dc80b29247a79c20f"
+  },
+  {
+    "path": "package.json",
+    "blob": "67f3c2f10a215ff786052033bd0f60d48ab97379",
+    "sha256": "5c957225b3bcd5604d96cba4a71c00badcfd426f2d2651fde04a66a5b82ccdfa"
+  },
+  {
+    "path": "rust-toolchain.toml",
+    "blob": "07bbb783deee9b78aea61edc4d75ed2e63342464",
+    "sha256": "7b16a1848c7f6d33fa6f19eb638f590069b46300c8e247c59802b858b4c48cf9"
+  },
+  {
+    "path": ".nvmrc",
+    "blob": "d24adf64a0e5f07d9ad88170b671f4cf8313039e",
+    "sha256": "e0a62e13470199467d2410d16633b0a3438dd08104b6718461419482e280b331"
+  },
+  {
+    "path": "src-tauri/Cargo.toml",
+    "blob": "476b2d68aee21e8b811e2b55e3b073fa96f8bb28",
+    "sha256": "f170cf2bcac551d320b5974a069075d563a88c9119636e85f95dcec745823f4f"
+  }
+]

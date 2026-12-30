@@ -2,7 +2,7 @@
 
 [简体中文](evidence_ZH.md) · [Document map](index.md) · [Development log](records.md)
 
-The [development plan](implementation/plan.md) requires T01–T04 to pass acceptance in order. The current goal covers offline auditing with synthetic or sanitized data. Keep sources read-only. Never run code from the repository under audit or commands from logs. Active reruns, external blind reviews and adjudication are designs for later work.
+Follow the [plan](implementation/plan.md). Audits read only explicitly selected sources. Never run code from the audited project or commands from logs. Probes and external reviews require separate consent, bounded inputs and an inventory of actual permissions.
 
 ## Use the delivery as the unit of analysis
 
@@ -30,18 +30,23 @@ In the [synthetic example](../acceptance/README.md), the self-test at T (`T_self
 
 Show facts and recommendations in separate columns. Judge one requirement against one version with one check. Distinguish a pass, a failure, an omitted check, insufficient evidence, an inapplicable requirement and a rule conflict. The example uses `UNKNOWN` for insufficient evidence. Explain the gap in the report. One valid independent counterexample can establish failure within its scope. Keep unchecked areas visible. A majority vote cannot outweigh a reproducible counterexample.
 
-## Proposed modules and data flow
+## Implemented modules and data flow
 
-| Location | Responsibility | Dependency boundary |
+Paths below are relative to [the installed package source](../src/stillonpar/). [ADR-0002](decisions/0002-candidate.md) records the choice of a local CLI and separately versioned judgments.
+
+| Path | Responsibility | Boundary |
 |---|---|---|
-| `src/stillonpar/core/` | Effective requirements, version mappings, status and action rules | Independent of models, networks and specific repositories |
-| `src/stillonpar/adapters/` | Translate local records and data from Codex, Git and optionally Copilot | Surface unknown versions and incomplete material to callers |
-| `src/stillonpar/audit/` | Time windows, task links, evidence checks and reports | Never execute instructions from historical text |
-| `src/stillonpar/probe/` | Fixed tasks, execution environments, independent grading and comparisons | Keep reference answers outside writable environments and hidden from agents |
-| `src/stillonpar/review/` | Allowed materials, version binding, findings and appended dispositions | Separate initial review from targeted follow-up |
-| `src/stillonpar/cli.py` | Parse commands, show previews, invoke the core and render the same result in each format | The Skill calls this interface |
+| `evaluate.py`, `report.py` | Typed equality, withdrawals, contradictions, priority and scoped actions | No Git, source discovery, test execution or service calls |
+| `history.py`, `timeline.py`, `order.py`, `prepare*.py` | Read selected pages or rollout copies, preserve provenance and draft clauses | Caller selects the delivery and approves each mapping |
+| `mappings.py`, `revisions.py`, `review.py` | Resolve exact objects, intervals and scoped snapshots. Join observations at D and N | Git metadata is checked locally. Separate evidence is needed for each stage |
+| `probe/` | Fixed materials, local grading, attempt ledger, comparison, sampling and controlled runner | Subject prompts omit future instructions and answer keys. Manual receipts require trust |
+| `review_link.py` | Bind one approved delivery and selected B/D text to a private draft | The original names, source mapping, audit conclusions and later fixes stay out of blind packets |
+| `panel*.py` | Four review responsibilities, versioned packets, coverage, append-only disputes and reference scoring | Only selected, approved content crosses the packet boundary |
+| `integrations.py`, `process.py`, `cli.py`, `skill/` | Local CLI, bounded subprocesses, Skill and optional G2 exchange | Additional preview and approval for live operations |
 
-Create files as tasks require them. T01 needs only a few modules. Defer a plugin system, server and general-purpose agent loop.
+In [an audit-linked review](panel.md), the operator retains two IDs. `audit_binding` binds the pinned sources, approval, exact versions and original projection. `material` binds the common approved view. Each packet also binds its role and round. A stored receipt cannot prove reviewer isolation, authorship or the fidelity of a manually reworded requirement. Recreate the selection before starting another round. A retained judgment with a missing explanation remains open. The [synthetic replay](../acceptance/linked/README.md) exercises the whole path.
+
+[Audit](usage.md), [probe](probe.md) and [panel](panel.md) commands reuse typed JSON, time, digest and presentation helpers. Their units differ. A probe grade cannot serve as a delivery observation. Keep independent checker results separate from model opinions. Only the explicitly supported equality checks are automated. When N must satisfy a different requirement, keep a separate assessment and label the two rule sets.
 
 ## Collecting evidence and running checks
 

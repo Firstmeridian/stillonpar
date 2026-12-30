@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 
+from . import integrations, panel, prepare, probe
 from .evaluate import evaluate, loads
 from .mappings import mapping_report, render_mappings, render_snapshot, snapshot
 from .timeline import render_timeline, timeline
@@ -23,11 +24,46 @@ def history_options(command, *, required):
     command.add_argument("--timezone", default="UTC", help="IANA name, default UTC")
 
 
+class _SingleValue(argparse.Action):
+    """Make accidentally repeated sources and permissions fail before any I/O."""
+    def __call__(self, parser, namespace, values, option_string=None):
+        supplied = vars(namespace).setdefault("_supplied", set())
+        if self.dest in supplied:
+            raise argparse.ArgumentError(self, "supply this option only once")
+        supplied.add(self.dest)
+        setattr(namespace, self.dest, values)
+
+
+class _Parser(argparse.ArgumentParser):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Inherited by subcommands. Repeatable arguments opt in with action="append".
+        self.register("action", None, _SingleValue)
+
+    def parse_args(self, *args, **kwargs):
+        result = super().parse_args(*args, **kwargs)
+        vars(result).pop("_supplied", None)
+        return result
+
+
+class _Version(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        from importlib.metadata import PackageNotFoundError, version
+        try:
+            release = version("stillonpar")
+        except PackageNotFoundError:
+            release = "source"
+        print(f"stillonpar {release}")
+        parser.exit()
+
+
 def parser():
-    root = argparse.ArgumentParser(prog="stillonpar", description="Audit a local delivery offline.")
+    root = _Parser(prog="stillonpar", description="Audit deliveries and repeat fixed evaluations.")
+    root.add_argument("--version", action=_Version, nargs=0, help="Show installed distribution version.")
     sub = root.add_subparsers(dest="command", required=True)
     audit = sub.add_parser("audit", help="Compare delivered and current observations.")
-    audit.add_argument("--input", type=Path, required=True, help="Explicit JSON evidence file")
+    audit.add_argument("--input", type=Path, action="append", required=True,
+                       help="Explicit JSON evidence file. Repeat for separate example-1 contracts.")
     history_options(audit, required=False)
     audit.add_argument("--repo", type=Path, help="Git checkout root for review-1")
     audit.add_argument("--snapshot", type=Path, action="append", help="Allow a saved snapshot.")
@@ -50,23 +86,35 @@ def parser():
     snap.add_argument("--out", type=Path, help="New file outside the target repository")
     snap.add_argument("--confirm", help="ID printed by preview")
     output_format(snap)
+    probe.register(sub)
+    panel.register(sub)
+    prepare.register(sub)
+    integrations.register(sub)
     return root
 
 
 def run(args):
+    if hasattr(args, "handler"):
+        return args.handler(args)
     if args.command == "history":
         return timeline(args), render_timeline
     if args.command == "snapshot":
         return snapshot(args), render_snapshot
-    data = loads(args.input.read_text(encoding="utf-8"))
     if args.command == "versions":
-        return mapping_report(args, data), render_mappings
+        return mapping_report(args, loads(args.input.read_text(encoding="utf-8"))), render_mappings
+    data = loads(args.input[0].read_text(encoding="utf-8"))
     if isinstance(data, dict) and data.get("format") == "review-1":
+        if len(args.input) != 1:
+            raise ValueError("use one review-1 document with multiple entries")
         return review(args, data), render
     if args.repo or args.snapshot or args.index or args.since or args.until or args.timezone != "UTC":
         raise ValueError("repository, history and time options require review-1")
-    result = report(evaluate(data))
-    return result, render
+    cases = evaluate(data)
+    for path in args.input[1:]:
+        cases.extend(evaluate(loads(path.read_text(encoding="utf-8"))))
+    if len({case["id"] for case in cases}) != len(cases):
+        raise ValueError("duplicate case ID across input contracts")
+    return report(cases), render
 
 
 def main(argv=None):

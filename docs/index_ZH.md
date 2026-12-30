@@ -2,19 +2,24 @@
 
 [English](index.md) · [StillOnPar](../README_ZH.md)
 
-`dev/audit-t01-t04` 分支已实现 T01–T04 的审计功能。先读[使用说明](usage_ZH.md)和[示例报告](../acceptance/example.txt)。复现离线测试时，先看[最新交接](records_ZH.md)，再按 [WSL 指南](implementation/wsl_ZH.md)操作。也可选用[本地 Codex 目标](implementation/goal_ZH.md)。本轮复验不含 T05 或后续任务。
+先读[使用说明](usage_ZH.md)、[样例](../acceptance/example.txt)和[记录](records_ZH.md)。独立复核可用 [WSL 指南](implementation/wsl_ZH.md)和[审计复验](implementation/goal_ZH.md)。范围见[候选版计划](implementation/plan_ZH.md)。
+
+当前候选版的范围、证据和恢复入口见[交接](handoff_ZH.md)。已为获准编辑者备好[双语 Page 更新稿](page_ZH.md)，尚未确认发布。
 
 ## 需要查阅和更新的文档
 
 | 需要回答的问题 | 主记录 | 何时更新 |
 |---|---|---|
 | 如何运行审计和解读结果？ | [使用说明](usage_ZH.md) · [示例报告](../acceptance/example.txt) | 输入、命令选项、输出或限制变化 |
+| 如何从保存的历史开始？ | [证据准备](prepare_ZH.md) | 来源支持、核准、Git 选择或观察值导入变化 |
+| 怎样测量退化？ | [固定复测](probe_ZH.md) · [抽样与随访](sampling_ZH.md) | 任务、基线、比较、评分或抽样规则变化 |
+| 怎样邀请或评估审查者？ | [审查流程](panel_ZH.md) · [Skill 与适配器](integrations_ZH.md) | 材料、权限、职责、异议或兼容性变化 |
 | 项目叫什么？ | [命名决议](decisions/0001-name_ZH.md) | 决议变化时新建后继决议，并标注承接关系 |
 | 做什么，怎样验收？ | [产品需求](spec_ZH.md) | 产品范围、约束、验收条件变化 |
-| 证据如何解释？ | [证据与架构](evidence_ZH.md) | 格式、状态、判据、权限或适配行为变化 |
+| 证据如何解释？ | [证据与架构](evidence_ZH.md) · [版本绑定决议](decisions/0002-candidate_ZH.md) | 格式、状态、判据、权限或适配行为变化 |
 | 开发顺序和投入如何安排？ | [开发计划](implementation/plan_ZH.md) | 调整依赖、取舍、估算或里程碑 |
 | 怎样准备本地仓库？ | [WSL Ubuntu 环境准备](implementation/wsl_ZH.md) | 前置条件、准备命令或本地检查变化 |
-| 怎样独立复验 T01–T04？ | [Codex CLI 目标](implementation/goal_ZH.md) | 目标范围、任务顺序、必需的检查或停止条件变化 |
+| 怎样独立复验候选版？ | [Codex CLI 目标](implementation/goal_ZH.md) | 目标范围、任务顺序、必需的检查或停止条件变化 |
 | T01 具体要做什么？ | [第一项任务](implementation/first-task_ZH.md) | 首项变更或验收完成。保留原始目标 |
 | 如何开发和交接？ | [工作流](workflow_ZH.md) · [开发约束译本](../AGENTS_ZH.md) | 工作习惯或硬约束变化 |
 | 任务真实进度与问题在哪里？ | [开发记录](records_ZH.md) | 每次交接、缺陷、争议与验证结果 |
@@ -27,4 +32,10 @@
 
 项目 Page 用于双语浏览、查看示例和讨论，仓库文档保留与代码版本一起核验的细节。
 
-代码位于 [src/stillonpar](../src/stillonpar/)，另有[打包配置](../pyproject.toml)、[测试](../tests/)和 [wheel 验证脚本](../tools/verify.py)。面向用户的 Skill 计划另行交付。
+代码位于 [src/stillonpar](../src/stillonpar/)，另有[打包配置](../pyproject.toml)、[测试](../tests/)和 [wheel 验证脚本](../tools/verify.py)。wheel 包含 [Codex Skill](integrations_ZH.md)。替换安装前请核对[升级行为](implementation/upgrade_ZH.md)。
+
+## 研究初稿
+
+[方法论文](research/paper_ZH.md)定义实验单元、错误成本及候选意见裁决对照，明确区分证据截止点与后续计划。
+
+请结合[裁决试验](research/adjudication_ZH.md)、[预先登记的留出方案](research/holdout_ZH.md)和[结果](research/results_ZH.md)阅读。保留的首次测量和后续重放回答不同问题。

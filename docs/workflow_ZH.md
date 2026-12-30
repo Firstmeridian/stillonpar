@@ -2,9 +2,9 @@
 
 [English](workflow.md) · [文档地图](index_ZH.md) · [开发记录](records_ZH.md)
 
-## 独立复验 T01–T04
+## 独立复验候选版
 
-代码已在 `dev/audit-t01-t04` 分支实现。保持 `main` 不变。先读 [AGENTS.md](../AGENTS.md)、[开发记录](records_ZH.md)和[验收计划](implementation/plan_ZH.md#t01)。按 [WSL 指南](implementation/wsl_ZH.md)克隆到新目录，准备虚拟环境并运行 `python3 tools/verify.py`。也可选用[单行 Codex 目标](implementation/goal_ZH.md)。
+使用[交接记录](records_ZH.md)指定的版本，遵循 [AGENTS.md](../AGENTS.md) 和[验收计划](implementation/plan_ZH.md#t01)。按 [WSL 指南](implementation/wsl_ZH.md)准备干净环境。每次变更后执行 `python3 tools/verify.py`。
 
 验证脚本检查文档和样例，重新构建 wheel，在源码树外用标准库 `unittest` 测试安装产物。临时仓库使用系统 Git，JavaScript 样例使用 Node.js。手工检查时可对照[使用说明](usage_ZH.md)和[示例报告](../acceptance/example.txt)。
 
@@ -14,8 +14,14 @@
 | T02 Codex 历史导入 | 用合成导出样例检验完整、截断、未知、归档和重复记录，核对跨日及跨会话的测试与修改顺序 |
 | T03 Git 与交付还原 | 在临时仓库中核对精确提交、区间与主动留存的快照。缺失的交付保持未知，保留更正记录，确认被审工作树和索引未变 |
 | T04 历史复核 | 运行 Python 和 JavaScript 演示，对照生效要求、已撤回要求、测试后修改、后续修复、缺证和未交付的处置 |
+| S01 持续集成 | 核对当前 PR 头部提交的 Python 3.11–3.15 任务。检查两种发行包的测试，含安装后的 CLI 和双语文档 |
+| S02 材料准备 | [选择来源](prepare_ZH.md)，更正一次有意设置的错配，核对缺失与过晚证据仍可见。真实与模拟环境分开记 |
+| T05 复测与抽查 | [复测](probe_ZH.md)全部角色。复核原始、追加和重评结果。在随访期限前后[核对结局](sampling_ZH.md) |
+| T06 独立审查 | [预览材料](panel_ZH.md)、隔离角色、追加一次改判。分别测试 [Skill 与适配器](integrations_ZH.md) |
+| R01 研究 | 复查[引文](research/validation_ZH.md)与[四组对照](research/adjudication_ZH.md)。明确标出未实施的研究 |
+| T07 留出与发布 | 使用完整本地历史复跑[升级](implementation/upgrade_ZH.md)，用留存输入复核[试验结果](research/results_ZH.md)，标注已接触的材料 |
 
-保留首跑和重试结果。若检查受阻，记录原因及下一步可复现操作，继续完成独立检查。若复现了缺陷，在单独的本地分支按下文修复。改动后重跑全套验证，留下差异供复核。只使用合成数据。不访问私人日志，不通过产品发起外部审查或模型调用，不推送、不打标签、不发布。T04 后停止。T05–T07 留待后续工作。
+保留首跑与重试，记录阻塞并继续可独立完成的工作。PR #1 已完成 T01–T04 里程碑。本轮候选版还覆盖 CI、证据准备、复测、独立审查、验证和方法论文。CI 备好工具后离线测试。真实服务及获准公开材料另行明确授权试验。先冻结规则再选留出。以 PR 交付，未经另行授权不发布、不打标签、不合并候选版。
 
 ## 本地修复或后续任务的步骤
 
@@ -44,7 +50,7 @@
 
 仓库变动先更新[开发记录](records_ZH.md)和必要的规范，用户可见的行为变化再更新两个 README 与[变更记录](../CHANGELOG_ZH.md)。每条记录写明日期、状态、用户可感知的变化（中英各一句）、证据链接或测试标识、仍未覆盖的范围。涉及私有工作时仅保留脱敏事实。不得把个人交付证据写入公共仓库。
 
-项目 Page 用中英文概述已确认的变化、来源和下一步。Page 和 Git 目前没有自动同步。
+项目 Page 用中英文概述已确认的变化、来源和下一步。Page 和 Git 目前没有自动同步。[Page 更新稿](page_ZH.md)与[交接](handoff_ZH.md)保持一致，线上是否更新单独核对。
 
 ## 首次公开发布前
 

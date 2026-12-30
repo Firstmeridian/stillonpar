@@ -2,9 +2,9 @@
 
 [简体中文](workflow_ZH.md) · [Document map](index.md) · [Development log](records.md)
 
-## Independently verify T01–T04
+## Independently verify a candidate
 
-The implementation is on `dev/audit-t01-t04`. Keep `main` unchanged. Review [AGENTS.md](../AGENTS.md), the [development log](records.md) and [acceptance plan](implementation/plan.md#t01). Follow the [WSL guide](implementation/wsl.md) to clone into a new directory, prepare the virtual environment and run `python3 tools/verify.py`. The [one-line Codex goal](implementation/goal.md) is optional.
+Use the checkout for the milestone in [the handoff](records.md). Follow [AGENTS.md](../AGENTS.md) and the [acceptance plan](implementation/plan.md#t01). The [WSL guide](implementation/wsl.md) covers a clean environment. Run `python3 tools/verify.py` after each change.
 
 The verifier checks the documents and fixtures, builds a fresh wheel and tests it outside the source tree with standard-library `unittest`. It uses system Git for temporary repositories and Node.js for JavaScript examples. Use the [usage guide](usage.md) and [sample report](../acceptance/example.txt) for manual inspection.
 
@@ -14,8 +14,14 @@ The verifier checks the documents and fixtures, builds a fresh wheel and tests i
 | T02 · Codex import | Test synthetic exports with complete, truncated, unknown, archived and duplicate records. Check the order of tests and edits across days and sessions. |
 | T03 · Git reconstruction | Check exact commits, ranges and opt-in snapshots in temporary repositories. Keep missing deliveries unknown, retain corrections and verify that the source working tree and index are unchanged. |
 | T04 · Historical review | Run the Python and JavaScript demos. Compare actions for active and withdrawn requirements, edits after tests, later fixes, missing evidence and undelivered work. |
+| S01 · CI | Check Python 3.11–3.15 jobs for the current PR head. Inspect both distribution checks, including installed CLI and paired documentation. |
+| S02 · Preparation | [Select sources](prepare.md), correct an intentional mismatch and verify missing and late evidence stays visible. Record real and simulated settings separately. |
+| T05 · Repeat and sample | [Probe](probe.md) all roles. Replay originals, retries and regrades. [Check follow-up](sampling.md) before and after the outcome horizon. |
+| T06 · Independent reviews | [Preview packets](panel.md), separate the roles and append a reversal. Test [Skill and adapter](integrations.md) separately. |
+| R01 · Research | Recheck [cited sources](research/validation.md) and [the four-arm pilot](research/adjudication.md). Keep unexecuted parts of the study explicit. |
+| T07 · Holdout and release | Repeat [upgrades](implementation/upgrade.md) with full local history. Recheck [study results](research/results.md) using retained inputs, noting any previously seen data. |
 
-Keep the first run and any retries. If a check is blocked, record the reason and the next reproducible step, then finish independent checks. For a reproduced defect, work on a separate local branch and follow the steps below. Rerun the full verifier after changes and leave the diff for review. Use synthetic data only. Do not access private logs, run external reviews or models through the product, push, tag or publish. Stop after T04. T05–T07 remain future work.
+Keep first failures and retries, record blockers and continue independent work. PR #1 closed the T01–T04 milestone. The current candidate also covers CI, evidence preparation, probes, independent reviews, validation and the methods paper. Keep CI offline after installing tools. Use separate, explicitly authorized trials for services and approved public materials. Freeze rules before selecting holdouts. Deliver through a pull request. Do not release, tag or merge the candidate without separate authorization.
 
 ## For a local fix or a future task
 
@@ -44,7 +50,7 @@ Keep each development document in English (`*.md`) and Simplified Chinese (`*_ZH
 
 Update the [development log](records.md) and affected specifications first. For changes users can see, update both READMEs and the [changelog](../CHANGELOG.md). Each log entry should include the date, status, one sentence in each language about the effect on users, a test ID or evidence link and remaining gaps. Keep only sanitized facts about private work. Personal delivery evidence stays out of the public repository.
 
-The project Page summarizes confirmed changes, sources and next steps in both languages. The Page and Git do not sync automatically.
+The project Page summarizes confirmed changes, sources and next steps in both languages. The Page and Git do not sync automatically. Keep [copy for the Page](page.md) aligned with the [handoff](handoff.md) and confirm the actual Page separately.
 
 ## Before the first public release
 

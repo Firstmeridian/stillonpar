@@ -28,6 +28,12 @@ def action(case):
     return "PASS"
 
 
+def rule_version(rules):
+    # Existing approvals and evidence bundles keep their original rule binding.
+    return ("field-checks-2" if any(isinstance(r, dict) and r.get("check") == "json_equals"
+                                    for r in rules) else "field-checks-1")
+
+
 def report(cases, **metadata):
     for case in cases:
         case["action"] = action(case)
@@ -39,7 +45,8 @@ def report(cases, **metadata):
                 target += " including order and duplicates"
             case["recommendation"] = "Fix " + target
     ordered = sorted(cases, key=lambda c: list(ACTIONS).index(c["action"]))
-    return {"format": "stillonpar-report-1", "rules": "field-checks-1",
+    version = rule_version(c for case in cases for c in case["checks"])
+    return {"format": "stillonpar-report-1", "rules": version,
             "counts": dict(Counter(c["action"] for c in ordered)),
             "cases": ordered, **metadata}
 

@@ -1,0 +1,137 @@
+{
+  "format": "template-pairs-1",
+  "source": "github/gitignore",
+  "tip": "2dd7806f98e9d52e8568c52afe126c0721f38dcf",
+  "pairs": [
+    {
+      "pr": 4960,
+      "template": "Haskell.gitignore",
+      "targets": [
+        [
+          "Main.p_o",
+          true
+        ],
+        [
+          "Main.hs",
+          false
+        ]
+      ],
+      "points": [
+        {
+          "version": "c60333ee22c38588326350a7aec36d21130e3f0f",
+          "blob": "4c9e245b5d804bf398f9e0eb6c9366774cb404d3",
+          "sha256": "4e2c01e708551c842fc55d1b2cd9f3b629f743989cd9ec91d16b6ebb01ff0b63"
+        },
+        {
+          "version": "2dd7806f98e9d52e8568c52afe126c0721f38dcf",
+          "blob": "21a1134ded9c67c6319bac7664fe2d3a8fd27b22",
+          "sha256": "ee7b0f896a1078ec98702bc8d208b340fb5b271ddb1e44145da67c2a813bc944"
+        }
+      ]
+    },
+    {
+      "pr": 4959,
+      "template": "C.gitignore",
+      "targets": [
+        [
+          "dkms.conf",
+          false
+        ],
+        [
+          "Module.symvers",
+          true
+        ]
+      ],
+      "points": [
+        {
+          "version": "19517445a4cc0d56dcd3778d7e14aa01263d72e3",
+          "blob": "845cda6a8ad2cf85773c304781e907b86c4f5259",
+          "sha256": "1d12c3e3e1d5a30836fc5c5349701638765cd2601a356f2117104e15c555780d"
+        },
+        {
+          "version": "9c75eb945806546d359c1a7b4fa32f949f65da76",
+          "blob": "29c6485821df19a06dff568528461c8e4caff05e",
+          "sha256": "421411a0a2a3a017f2d16967d44e0921da6cbbdf980dd08dabd8afd16342361c"
+        }
+      ]
+    },
+    {
+      "pr": 4957,
+      "template": "Rails.gitignore",
+      "targets": [
+        [
+          ".rspec",
+          false
+        ],
+        [
+          "sample.rbc",
+          true
+        ]
+      ],
+      "points": [
+        {
+          "version": "daddfe224d8a370ccd1cf153fab31c28fab239e8",
+          "blob": "c55bb7132e09a1ace72c955f02a78926072ef7a5",
+          "sha256": "f2cd60aec23682be64a933624e094f91ddccc61cc12d18ea5f064cb65ba56345"
+        },
+        {
+          "version": "19517445a4cc0d56dcd3778d7e14aa01263d72e3",
+          "blob": "d7af9738edddc925b77751d2e024245613968fae",
+          "sha256": "37c6be29dfa814732f782ac172a3f6214e383f46b0d11d37a87492eebb1a3b89"
+        }
+      ]
+    },
+    {
+      "pr": 4961,
+      "template": "OCaml.gitignore",
+      "targets": [
+        [
+          "parser.conflicts",
+          true
+        ],
+        [
+          "parser.mly",
+          false
+        ]
+      ],
+      "points": [
+        {
+          "version": "34e7fdd2349595fbbdfa2fb4958a1bd2fb0d9303",
+          "blob": "250caf74e778a92661199914aeabd326efdc79a5",
+          "sha256": "0c3a921ce8e5205048e7565e544c4d1e58993b91099ee1a3b31c9a1dc411e174"
+        },
+        {
+          "version": "daddfe224d8a370ccd1cf153fab31c28fab239e8",
+          "blob": "23823e1888ba0e5b971b8c57ea13e5d97fd120e3",
+          "sha256": "f29b9c7c4734ded507973b19ee2d372de69222e5f3c191629712c0e5370cef03"
+        }
+      ]
+    },
+    {
+      "pr": 4954,
+      "template": "Global/Syncthing.gitignore",
+      "targets": [
+        [
+          ".stfolder/syncthing-folder-a1b2c3.txt",
+          true
+        ],
+        [
+          ".stignore",
+          false
+        ]
+      ],
+      "points": [
+        {
+          "version": "792c27d2f0fafe92b6f3ff2fd95f61a54a354989",
+          "blob": "9a2e7c908c1949ec8445592b1f7b8d6c9e3f3538",
+          "sha256": "442fb3a49c39e8266306de97cdac6996ce3d2624f26a96ded43aa74b21b772f1"
+        },
+        {
+          "version": "34e7fdd2349595fbbdfa2fb4958a1bd2fb0d9303",
+          "blob": "6645fe9258583dcf7955ccb60ee27ecda7b98dee",
+          "sha256": "b09dd6435cc40cd52629525cddf17dd85595f49d4d0ba77f62d49ac0d00bde18"
+        }
+      ]
+    }
+  ]
+}

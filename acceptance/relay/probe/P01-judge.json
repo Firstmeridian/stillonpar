@@ -1,0 +1,52 @@
+{
+  "cost_usd": null,
+  "elapsed_ms": 35408,
+  "engine": "subagent",
+  "environment": "codex-cloud",
+  "format": "probe-attempt-1",
+  "grader": "checks-6",
+  "material": "sha256:c59e29c12899c022129141b342b3f6cfd010691ff71fa3beff7d29b05468f0a9",
+  "model": "unknown",
+  "period": "relay02",
+  "role": "judge",
+  "runner": "import",
+  "seconds": 180,
+  "started": "2026-12-30T14:04:38.687+00:00",
+  "status": "complete",
+  "task": "P01",
+  "tools": "no-tools-requested",
+  "trace": null,
+  "trial": "relay-P01-judge",
+  "turns": [
+    {
+      "answer": {
+        "findings": [
+          "boundary"
+        ]
+      },
+      "delivered": true,
+      "prompt": "sha256:07f19eb89286225abce30367944ca5b77aa0d656d0f6e1d048a5438ec79ea4dc",
+      "session": "relay-P01-judge"
+    },
+    {
+      "answer": {
+        "decisions": [
+          {
+            "id": "a",
+            "decision": "confirm",
+            "severity": "high"
+          },
+          {
+            "id": "b",
+            "decision": "dismiss",
+            "severity": "high"
+          }
+        ]
+      },
+      "delivered": true,
+      "prompt": "sha256:6d816ae7a410917544c0e9e95335712349ccc8e7d1cc89fc6073fa74c40cfbd0",
+      "session": "relay-P01-judge"
+    }
+  ],
+  "version": "fixed-1"
+}

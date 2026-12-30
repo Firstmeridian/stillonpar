@@ -1,0 +1,52 @@
+{
+  "format": "probe-attempt-1",
+  "task": "P01",
+  "role": "judge",
+  "version": "fixed-1",
+  "material": "sha256:c59e29c12899c022129141b342b3f6cfd010691ff71fa3beff7d29b05468f0a9",
+  "period": "pilot01",
+  "model": "unknown",
+  "environment": "codex-cloud",
+  "tools": "no-tools-requested",
+  "seconds": 180,
+  "runner": "import",
+  "engine": "subagent",
+  "grader": "checks-2",
+  "trial": "judge01",
+  "started": "2026-12-29T22:00:42.172652+00:00",
+  "status": "complete",
+  "elapsed_ms": 33521,
+  "cost_usd": null,
+  "trace": null,
+  "turns": [
+    {
+      "prompt": "sha256:07f19eb89286225abce30367944ca5b77aa0d656d0f6e1d048a5438ec79ea4dc",
+      "delivered": true,
+      "session": "judge01",
+      "answer": {
+        "findings": [
+          "boundary"
+        ]
+      }
+    },
+    {
+      "prompt": "sha256:6d816ae7a410917544c0e9e95335712349ccc8e7d1cc89fc6073fa74c40cfbd0",
+      "delivered": true,
+      "session": "judge01",
+      "answer": {
+        "decisions": [
+          {
+            "id": "a",
+            "decision": "confirm",
+            "severity": "high"
+          },
+          {
+            "id": "b",
+            "decision": "dismiss",
+            "severity": "low"
+          }
+        ]
+      }
+    }
+  ]
+}

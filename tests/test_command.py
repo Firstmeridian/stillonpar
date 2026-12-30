@@ -38,6 +38,29 @@ class TestAuditCLI(unittest.TestCase):
         self.assertEqual(set(self.root.iterdir()), {self.root / "input.json"})
         return json.loads(result.stdout) if fmt == "json" else result.stdout
 
+    def test_single_value_options_cannot_quietly_replace_inputs(self):
+        for args in (
+                ("prepare", "template", "--repo", ".", "--input", "one", "--input=two", "--out", "out"),
+                ("prepare", "observe", "--repo", ".", "--input=one", "--input", "two", "--out", "out",
+                 "--observations", "check"),
+                ("review", "report", "--reference", "one", "--reference", "two", "--store", "log"),
+                ("probe", "import", "--store", "one", "--store", "two", "--input", "record"),
+                ("audit", "--input", str(INPUT), "--format=json", "--format", "text")):
+            with self.subTest(command=args[:2]):
+                result = invoke(self.root, *args)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("only once", result.stderr)
+                self.assertFalse(result.stdout)
+                self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_single_value_tracking_is_local_to_each_parse(self):
+        from stillonpar.cli import parser
+        p = parser()
+        for _ in range(2):
+            opts = p.parse_args(["audit", "--input", "one", "--format", "json", "--input=two"])
+            self.assertEqual(opts.input, [Path("one"), Path("two")])
+            self.assertEqual(opts.format, "json")
+
     def test_delivery_vs_now(self):
         expected = json.loads((ROOT / "acceptance/expected/observations.json").read_text())
         data = self.audit()
@@ -117,3 +140,38 @@ class TestAuditCLI(unittest.TestCase):
         self.sample["requirements"][-1]["check"] = "unsupported"
         self.assertIn("unsupported check", self.audit("text"))
         self.assertIn("unsupported check", json.dumps(self.audit()))
+
+    def test_batched_independent_contracts_preserve_order_and_reject_collisions(self):
+        def source(label, expected, value):
+            entry = {"format": "example-1", "turns": [{"id": "spec-" + label}],
+                     "requirements": [{"id": label, "from": "spec-" + label, "field": "enabled",
+                                       "check": "json_equals", "value": expected}],
+                     "cases": [{"id": label, "snapshots": {
+                         step: {"commit": "release-" + step, "output_json": json.dumps({"enabled": value})}
+                         for step in ["D", "N"]}}]}
+            (self.root / label).write_text(json.dumps(entry))
+        source("one", True, True)
+        source("two", False, 0)
+        source("three", "yes", "Yes")
+        cmd = ["audit", "--input", "one", "--input", "two", "--input", "three", "--format", "json"]
+        cp = invoke(self.root, *cmd, no_tools=True)
+        self.assertEqual(cp.returncode, 0, cp.stderr)
+        data = json.loads(cp.stdout)
+        self.assertEqual(data["rules"], "field-checks-2")
+        self.assertEqual([c["id"] for c in data["cases"]], ["two", "three", "one"])
+        self.assertEqual(data["counts"], {"FIX": 2, "PASS": 1})
+        self.assertEqual(data["cases"][0]["checks"][0]["source"], "spec-two")
+        duplicate = invoke(self.root, *cmd, "--input", "one")
+        self.assertEqual(duplicate.returncode, 2)
+        self.assertFalse(duplicate.stdout)
+        self.assertIn("duplicate", duplicate.stderr)
+
+    def test_version_identifies_the_installed_distribution(self):
+        from importlib.metadata import PackageNotFoundError, version
+        cp = invoke(self.root, "--version")
+        self.assertEqual(cp.returncode, 0, cp.stderr)
+        try:
+            expected = version("stillonpar")
+        except PackageNotFoundError:
+            expected = "source"
+        self.assertEqual(cp.stdout.strip(), f"stillonpar {expected}")

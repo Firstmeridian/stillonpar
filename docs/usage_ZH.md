@@ -2,11 +2,14 @@
 
 [English](usage.md) · [安装](../README_ZH.md) · [实际输出](../acceptance/example.txt) · [证据约定](evidence_ZH.md)
 
+单值选项只填写一次。如果后一个选项会覆盖前一个值，CLI 将在读写证据前停止。多个会话可重复使用 `--index`。用[证据准备流程](prepare_ZH.md)合并规则、核准条目与分开的观察结果。命令只接收一份 `review-1` 时，把所有相关条目放在同一文档中。
+
 ## 从合成案例开始
 
-按 README 安装 CLI。前两条命令在 StillOnPar 仓库内执行，其余命令在新建的临时示例目录中执行。将语言改为 `--language javascript` 即可用 Node.js 生成同一组场景。
+按 README 安装 CLI。在 StillOnPar 仓库根目录开始，全程使用同一个 shell。进入临时示例目录前先保存仓库路径。将语言改为 `--language javascript` 即可用 Node.js 生成同一组场景。
 
 ```bash
+checkout="$PWD"
 work="$(mktemp -d)"
 python3 acceptance/demo.py "$work/sample" --language python
 cd "$work/sample"
@@ -21,7 +24,9 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 
 示例脚本先核对 Git 中的字节，再运行自身预置的合成程序采集观察值。审计程序不启动这些程序。它核对本地对象标识并比较提供的记录，结论的可靠性仍取决于观察值的采集者和采集方式。
 
-## 四个命令
+## 审计命令
+
+首次审计可跟随[准备指南](prepare_ZH.md)。`prepare` 列出所选会话、拟定条款、要求人工核准并导入独立观察。下文的手工约定也适用于已有记录。
 
 | 命令 | 必要输入 | 行为 |
 |---|---|---|
@@ -38,7 +43,7 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 
 以[示例索引](../acceptance/synthetic/codex/index.json)为模板。这是 StillOnPar 为已保存的 [Codex App Server](https://developers.openai.com/codex/app-server/) `thread/turns/list` 返回体定义的封装。每页单独保存在索引同目录文件中，省略 JSON-RPC 外层。每个线程和排序方向使用一个索引。保留实际来源版本、线程 ID、游标和请求、返回中的 `itemsView`。需要时添加 `archived` 布尔值或 `branch` 分支标识。只使用明确选择且已脱敏的本地副本。
 
-兼容性参照是合成的 `codex-cli 0.172.0-alpha.2` 样例，其他版本会标注提示。程序不登录账号、不自动扫描历史，不假设原始 rollout 或 `history.jsonl` 遵循此格式。同一记录重复出现时保留各来源位置，内容不同的修订单独提示。未知、截断或只有摘要的内容会限制验收覆盖。默认不显示原文或命令正文。`--include-text` 仅供已经脱敏的导出使用，简单的显示过滤无法保证移除所有敏感材料。
+兼容性参照是 `codex-cli 0.172.0-alpha.2`，本地 App Server 试验使用合成输入。其他版本会提示差异。试验性 rollout 适配器允许每个 `--index` 指定一个带 `session_meta` 头的未压缩 `.jsonl` 文件。请先看[来源限制](prepare_ZH.md)。审计不登录账号、不自动扫描历史，仅有命令记录的 `history.jsonl` 不足以审计。同一记录重复出现时保留各来源位置，内容不同的修订单独提示。未知、截断或只有摘要的内容会限制验收覆盖。默认不显示原文或命令正文。`--include-text` 仅供已经脱敏的导出使用，简单的显示过滤无法保证移除所有敏感材料。
 
 ### 2. 标注工作与核准要求
 
@@ -47,13 +52,13 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 | 字段 | 含义 |
 |---|---|
 | `id`、`task`、`kind` | 唯一事件 ID、稳定任务 ID 与类型。类型可为 `delivery`、`candidate`、`not_delivered`、`cancelled` 或 `interrupted`。返工复用任务 ID。只有显式交付计入交付数。 |
-| `at` | 带时区偏移的 ISO 8601 事件时间。按 `--timezone`（默认 UTC）从 `--since` 当日开始，到 `--until` 当日之前结束。关联的早期要求和后续工作保留为上下文。 |
-| `turns` 与 `source` | 按时间排列的 `{id, thread, turn}` 列表。每个 `id` 只在本项内充当别名。必要时用历史 JSON 中的 `branch` 或 `revision` 区分歧义。列表应以 `source` 指向的回合结束。仅时间相近时只能列为候选。 |
+| `at` | 填写带时区偏移的时间，例如 `2026-12-29T00:01:10.123456+08:00`，UTC 可用 `Z`。时区偏移的小时和分钟须在有效范围内，精度最高到微秒。映射更正也采用相同检查。按 `--timezone`（默认 UTC）从 `--since` 当日开始，到 `--until` 当日之前结束。关联的早期要求和后续工作保留为上下文。 |
+| `turns` 与 `source` | 辅助回合按开始时间排列，使用 `{id, thread, turn}`。会话重叠时交付回合可能开始得更早。若缺少回合结束时间，须明确提供交付时点。有完整的最终回复，且时间在辅助回合开始后、交付时点以内，即可证明重叠。辅助回合的开始时间只精确到秒时，可用可靠的结束时间或有时间记录的完整事件来限定开始时间的上界。不能用最终回复推算其他条目的时间。每个 `id` 只在本项内充当别名。必要时用历史 JSON 中的 `branch` 或 `revision` 区分歧义。列表应以 `source` 指向的回合结束。仅时间相近时只能列为候选。 |
 | `requirements` | 人工转写的条款，含 ID、`from` 别名、可选的后续撤回别名 `until`、`field`、`check`、`value` 及 `approved`。先核对来源和撤回记录，再将 `approved` 设置为 JSON 布尔值 true。 |
 | `test` | 可选的 `{source, item, assertion}` 标明历史命令与声明的覆盖范围。退出码无法替代独立检查。 |
 | `versions` | 分别标注 B、T、D、N。各版本按下节方式填写。 |
 | `corrections` | 按时间追加 `{stage, ref, at, reason}` 更正映射。报告保留前后映射。保留原文件以便溯源。 |
-| `observations` | D、N 各自接受 `{version, checker, environment, output_json}`。填写带版本的检查器说明、实际运行环境和字符串形式的原始 JSON 输出。版本必须与生效映射完全一致。 |
+| `observations` | D、N 各自接受 `{version, checker, environment, output_json}`。填写带版本的检查器说明、实际运行环境和字符串形式的原始 JSON 输出。版本必须与生效映射完全一致。用占位值代替检查器或环境时，该阶段保持未知。填准备好的模板时，若信息不全，先将三个结果字段都保留为 null。 |
 
 以下是一条已核准的要求。
 
@@ -61,13 +66,13 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 {"id":"R3","from":"U2","approved":true,"field":"tags","check":"sequence_equals","value":["a","a","B"]}
 ```
 
-判据针对字面顶层字段，比较整数（`integer_equals`）或有序 JSON 数组（`sequence_equals`），区分布尔值与整数。未知判据、缺失或未核准的指令形成证据缺口。对同一字段的矛盾要求会被标记，其他字段上已确认的失败仍有效。D 和 N 都使用交付时的有效要求。若当前规范已改变，请另外按现行要求进行一次明确标识的检查并保留两份报告。
+判据针对字面顶层字段，比较整数（`integer_equals`）、有序 JSON 数组（`sequence_equals`）或指定类型的 JSON 值（`json_equals`）。显式 `null` 要求字段存在，省略预期的 `value` 无效。类型须准确一致，对象忽略键顺序，数组保留顺序、大小写与重复次数。未知判据、缺失或未核准的指令形成证据缺口。对同一字段的矛盾要求会被标记，其他字段上已确认的失败仍有效。D 和 N 都使用交付时的有效要求。若当前规范已改变，请另外按现行要求进行一次明确标识的检查并保留两份报告。
 
 精简的 `example-1` [观察文件](../acceptance/synthetic/evidence.json)含预先转写的回合、要求和案例，使用给定版本标识，不访问 Git。`review-1` 增加了人工核准、来源关联、版本核对和证据出处。
 
 ### 3. 绑定版本
 
-精确提交用 `{"kind":"commit","id":"FULL_OBJECT_ID"}`，祖先区间用 `{"kind":"range","start":"FULL_ID","end":"FULL_ID"}`，证据缺口用 `{"kind":"unknown","reason":"lost workspace edits"}`。将占位符换成本地不可变对象的完整 ID。区间、含未保存改动的提交、缺失对象或不可核验的快照，都无法给出精确版本。N 是指定的复查版本，不自动取今天的 HEAD。
+精确提交用 `{"kind":"commit","id":"FULL_OBJECT_ID"}`，祖先区间用 `{"kind":"range","start":"FULL_ID","end":"FULL_ID"}`，证据缺口用 `{"kind":"unknown","reason":"lost workspace edits"}`。将占位符换成本地不可变对象的完整 ID。区间、含未保存改动的提交、缺失的提交对象或不可核验的快照，都无法给出精确版本。这里核对的是提交身份。部分克隆可能存在该提交，但缺少被引用的目录树或文件对象。请在与该提交一致的完整检出上获取独立观察值，文件缺失时记录证据缺口。N 是指定的复查版本，不自动取今天的 HEAD。
 
 如需保留未提交内容，先预览。核对范围后，在第二条命令前把 `ID` 设为预览返回的完整 `sha256:...` 标识。
 
@@ -79,12 +84,25 @@ stillonpar versions --repo repo --input review.json --snapshot capture.json
 
 使用这份快照时，在对应阶段填写 `{"kind":"snapshot","id":"sha256:..."}`，另行提供与之绑定的观察值，并传入 `--snapshot capture.json`。示例初始文件中尚无快照映射。审计程序忽略映射中内嵌的文件路径。
 
-保存内容包括所选文件路径、基准 Git blob 标识、暂存和工作区文件字节。私有快照保存在仓库外，用完后可自行删除。若预览已过期或两次扫描结果不同，保存会取消。两次扫描无法原子冻结整个文件系统。仅支持已有提交的普通 Git 仓库和选定的常规文件。快照不支持关联 worktree、split index、计划添加占位项、符号链接、子模块或冲突项。范围外文件均未验证。
+保存内容包括所选文件路径、基准 Git blob 标识、暂存和工作区文件字节。私有快照保存在仓库外，用完后可自行删除。若预览已过期或两次扫描结果不同，保存会取消。两次扫描无法原子冻结整个文件系统。仅支持已有提交的普通 Git 仓库和选定的常规文件。快照不支持关联 worktree、split index、计划添加占位项、符号链接、子模块或冲突项。所选索引项若标记为 `skip-worktree` 或 `assume-unchanged`，命令会拒绝采集，需另行核实状态。早期快照没有记录这两个标记。范围外文件均未验证。
 
 ## 解读结论
 
 `stillonpar-report-1` 分开呈现事实与建议。`FIX` 表示当前存在反例。`NOT_REPRODUCED` 表示保留历史失败，同一案例在复查时通过。`RECOVER` 提示补证，`CONFLICT` 要求先解决判据矛盾，`NOT_DELIVERED` 单独列出未交付的情形。`PASS` 只对本次输入成立。版本明确但没有独立检查时可标为 `UNCHECKED`，证据缺失或无法信任时为 `UNKNOWN`。未交付任务不适用当前检查。即使某条通过，也应查看总体和各项证据缺口。
 
-报告可能包含参与比较的值、标识符、文件名和填写的理由。分享前请检查。当前预览不提供服务级退化估计、模型路由识别、主动复测或自动审查者。
+报告可能包含参与比较的值、标识符、文件名和填写的理由。分享前请检查。不估计服务级质量或推断模型路由。[固定复测](probe_ZH.md)与[独立审查](panel_ZH.md)需单独运行。
 
 已声明的交付在声明时须有可用的完整答复（最终答复或未标阶段），仅有进度说明无法定位 D。无时间的条目以回合终点为上界，缺失、矛盾或晚于交付时需补证。完整时间线仍保留。不支持解析时数值会悄然改变的 JSON 小数。
+
+## 无会话记录时比较指定观测
+
+`example-1` 可用于转录后的约定，包括不归因于任何智能体的公开规范。把每份带日期的来源用短别名列入 `turns`，另存来源映射。此格式的 `commit` 是用户提供的版本标识。请使用可区分且可追溯的标识。即使存在输出，`unknown`、`not_collected`、`N/A` 和全零对象 ID 等占位值都不能支持判定。审计不核实该版本是否存在，也不证明是谁交付。需要核对 Git 与 Codex 历史时用一份含多条记录的 `review-1`。
+
+```json
+{"format":"example-1","turns":[{"id":"policy-v1"}],
+ "requirements":[{"id":"public-only","from":"policy-v1","field":"hidden","check":"json_equals","value":true}],
+ "cases":[{"id":"draft","snapshots":{"D":{"commit":"v1","output_json":"{\"hidden\":false}"},
+                                     "N":{"commit":"v2","output_json":"{\"hidden\":true}"}}}]}
+```
+
+保存为 `policy.json`。运行 `stillonpar audit --input policy.json --input "$checkout/acceptance/synthetic/evidence.json" --format json`。重复输入各用各自条款，案例 ID 不得重复。合并报告优先列当前失败项。此处草稿为历史失败、N 已修复。用到 `json_equals` 时报告标为 `field-checks-2`，其他比较保留 `field-checks-1`。用 `stillonpar --version` 核对安装版本。

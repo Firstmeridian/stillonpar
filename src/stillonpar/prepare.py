@@ -8,7 +8,6 @@ import tempfile
 from .evaluate import CHECKS, loads, valid_expected
 from .history import load_histories
 from .mappings import mappings, snapshot_paths
-from .order import bounds, turn_end_us
 from .prepare_bindings import PREPARED, OBSERVATIONS, approval, binding, digest, validate
 from .prepare_candidates import candidate_time, commits, describe, proposals, token
 from .report import safe
@@ -82,21 +81,8 @@ def _maps(args):
     return refs
 
 
-def _check_bulk_source(turns):
-    """A display order across sessions cannot resolve competing turn ends."""
-    source = turns[-1]
-    earliest = turn_end_us(source)
-    for turn in turns[:-1]:
-        if (turn["thread"], turn["branch"]) == (source["thread"], source["branch"]):
-            continue
-        latest = bounds(turn, "completed_at")[1] if turn_end_us(turn) is not None else None
-        if earliest is None or latest is None or latest >= earliest:
-            raise ValueError("ambiguous handoff across sessions, repeat --turn TOKEN "
-                             "with the delivery source last")
-
-
 def _draft(args):
-    history = load_histories(args.index, for_suggestions=args.suggest)
+    history = load_histories(args.index, for_suggestions=args.suggest, require_bulk_order=args.all_turns)
     turns = history["turns"]
     if args.turn:
         by_token = {token(t): t for t in turns}
@@ -105,8 +91,6 @@ def _draft(args):
         turns = [by_token[key] for key in args.turn]
     if not turns:
         raise ValueError("select at least one available turn")
-    if args.all_turns:
-        _check_bulk_source(turns)
     refs = [{"id": f"U{n}", "thread": t["thread"], "turn": t["id"], "branch": t["branch"],
              "revision": t["revision"], "source_version": t["source"]}
             for n, t in enumerate(turns, 1)]

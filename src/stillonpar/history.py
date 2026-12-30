@@ -4,9 +4,10 @@ import hashlib
 import json
 import re
 from collections.abc import Iterable
+from itertools import pairwise
 from pathlib import Path
 
-from .order import bounds, consistent_item, consistent_turn, edit_after
+from .order import bounds, consistent_item, consistent_turn, edit_after, turn_end_us
 from .evaluate import loads
 
 _SOURCE = "codex-cli 0.172.0-alpha.2"
@@ -191,7 +192,7 @@ def _cursor(value):
     return value
 
 
-def _read_index(index, ordinal, gaps, text_mode):
+def _read_index(index, ordinal, gaps, text_mode, order_gaps):
     if index.suffix == ".jsonl":
         from .prepare_rollout import read_rollout
         return read_rollout(index, ordinal, gaps, text_mode)
@@ -260,7 +261,7 @@ def _read_index(index, ordinal, gaps, text_mode):
             turns.reverse()
         response = following, tuple(turn["revision"] for turn in turns)
         if cursors.setdefault(cursor, response) != response:
-            gaps.append(f"{where} inconsistent pagination")
+            order_gaps.append(f"{where} inconsistent pagination")
         by_cursor.setdefault(cursor, []).extend(turns)
 
     # Use the forward chain, independent of the order of files in the index.
@@ -272,7 +273,7 @@ def _read_index(index, ordinal, gaps, text_mode):
         if cursor is None:
             break
     if cursor is not None or len(seen) != len(cursors) or not seen:
-        gaps.append(f"index {ordinal} missing, disconnected or cyclic pages")
+        order_gaps.append(f"index {ordinal} missing, disconnected or cyclic pages")
         chain.extend(c for c in cursors if c not in seen)
     if direction == "desc":
         chain.reverse()
@@ -282,28 +283,54 @@ def _read_index(index, ordinal, gaps, text_mode):
     return result
 
 
-def _sort_keys(turns):
-    # Keep cursor order when the next turn has only a whole-second start
-    # compatible with the preceding precise time. These keys are display only.
-    dated, previous = [], None
-    for turn in turns:
-        when, latest = bounds(turn, "started_at")
-        if when is None:
-            when, latest = bounds(turn, "completed_at")
-        if when is not None:
-            if previous is not None and when < previous <= latest:
-                when = previous
-            previous = when
-        dated.append((when, turn))
+def _cursor_order(parents, gaps):
+    """Visit predecessors first, dropping only edges that close a cycle."""
+    # Use an explicit stack so long sessions do not exhaust the recursion limit.
+    active, done = set(), set()
+    for root in parents:
+        stack = [root]
+        while stack:
+            node = stack.pop()
+            if node in done:
+                continue
+            if node in active:
+                active.remove(node)
+                done.add(node)
+                yield node
+                continue
+            active.add(node)
+            stack.append(node)
+            for parent in tuple(parents[node]):
+                if parent in active:
+                    gaps.append(f"conflicting cursor order for thread {node[0]} turn {node[2]}")
+                    del parents[node][parent]
+                else:
+                    stack.append(parent)
 
-    # Walk back from the next dated turn. A negative position keeps its undated
-    # predecessors ahead of every copy of that turn, even across partial imports.
-    anchor, position = None, 0
-    for when, turn in reversed(dated):
-        if when is not None and when != anchor:
-            anchor, position = when, 0
-        yield (anchor is None, anchor, position), turn
-        position -= 1
+
+def _sort_keys(parents, gaps):
+    """Merge cursor constraints for display only. Never change event times."""
+    keys, earliest = {}, {}
+    for node in _cursor_order(parents, gaps):
+        when, latest = node[-2:]
+        previous = max((earliest[p] for p in parents[node] if earliest[p] is not None),
+                       default=None)
+        if when is not None and previous is not None and when < previous:
+            if previous <= latest:
+                when = previous
+            else:
+                gaps.append(f"cursor order conflicts with times for thread {node[0]} turn {node[2]}")
+        earliest[node] = previous if when is None else when
+        keys[node] = when is None, when, 0
+
+    # Count backwards from the earliest dated successor across all selected
+    # indexes. A shared turn can have several successors or predecessors.
+    for node in reversed(keys):
+        missing, anchor, position = keys[node]
+        for parent in parents[node]:
+            if parent[-2] is None or keys[parent][1] == anchor:
+                keys[parent] = min(keys[parent], (missing, anchor, position - 1))
+    return keys
 
 
 def full_sources(turn):
@@ -312,24 +339,65 @@ def full_sources(turn):
             if loc["full_request"] and not loc["page_truncated"]}
 
 
-def load_histories(indexes: Iterable[Path], *, include_text=False, for_suggestions=False) -> dict:
+def _check_bulk_source(nodes, groups, parents, order_gaps):
+    """The chosen last turn needs cursor evidence or a strictly later end."""
+    if len(nodes) < 2:
+        return
+    message = "ambiguous handoff, repeat --turn TOKEN with the delivery source last"
+    if order_gaps:
+        raise ValueError(message)
+    source = nodes[-1]
+    earlier, stack = set(), [source]
+    while stack:
+        for parent in parents[stack.pop()]:
+            if parent not in earlier:
+                earlier.add(parent)
+                stack.append(parent)
+    earliest_end = turn_end_us(groups[source][0])
+    for node in nodes[:-1]:
+        if node in earlier:
+            continue
+        turn = groups[node][0]
+        if (earliest_end is None or turn_end_us(turn) is None
+                or bounds(turn, "completed_at")[1] >= earliest_end):
+            raise ValueError(message)
+
+
+def load_histories(indexes: Iterable[Path], *, include_text=False, for_suggestions=False,
+                   require_bulk_order=False) -> dict:
     """Merge explicitly selected exports. A completed turn makes no delivery claim."""
     text_mode = "suggest" if for_suggestions else "preview" if include_text else None
-    gaps, revisions, turns, occurrences = [], {}, [], []
+    gaps, order_gaps, revisions, parents, groups = [], [], {}, {}, {}
     for ordinal, index in enumerate(indexes, 1):
-        occurrences.extend(_sort_keys(_read_index(index, ordinal, gaps, text_mode)))
-    occurrences.sort(key=lambda pair: pair[0])
-    for _, turn in occurrences:
-        key = turn["thread"], turn["branch"], turn["id"]
-        previous = revisions.setdefault(key, {})
-        revision = turn["revision"]
-        if revision in previous:
-            previous[revision]["locations"].extend(turn["locations"])
-            continue
-        if previous:
-            gaps.append(f"multiple revisions for thread {key[0]} turn {key[2]}")
-        previous[revision] = turn
-        turns.append(turn)
+        chain = {}
+        for turn in _read_index(index, ordinal, gaps, text_mode, order_gaps):
+            key = turn["thread"], turn["branch"], turn["id"]
+            # Revisions with the same time bounds share a cursor position,
+            # but retain independent evidence and locations.
+            when, latest = bounds(turn, "started_at")
+            if when is None:
+                when, latest = bounds(turn, "completed_at")
+            node = (*key, when, latest)
+            parents.setdefault(node, {})
+            chain[node] = None  # repeated pages contribute locations only
+            previous = revisions.setdefault(key, {})
+            revision = turn["revision"]
+            if revision in previous:
+                previous[revision]["locations"].extend(turn["locations"])
+                continue
+            if previous:
+                gaps.append(f"multiple revisions for thread {key[0]} turn {key[2]}")
+            previous[revision] = turn
+            groups.setdefault(node, []).append(turn)
+        for earlier, later in pairwise(chain):
+            parents[later][earlier] = None
+
+    keys = _sort_keys(parents, order_gaps)
+    gaps.extend(order_gaps)
+    nodes = sorted(groups, key=keys.get)
+    if require_bulk_order:
+        _check_bulk_source(nodes, groups, parents, order_gaps)
+    turns = [turn for node in nodes for turn in groups[node]]
 
     for turn in turns:
         locations = turn["locations"]

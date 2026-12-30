@@ -19,7 +19,8 @@ PREVIEW = {
     "endpoint": "Temporary HTTP fixture on 127.0.0.1 only",
     "client": f"Trusted codex-cli {VERSION} on PATH and this candidate installed",
     "scope": "Three isolated conversations, up to six CLI turns. P02 worker and P01 judge. "
-             "Fresh homes, no credentials, synthetic usage and replies, no ledger.",
+             "Re-import only the new rollout from each temporary home. "
+             "No credentials, synthetic usage and replies, no ledger.",
     "limits": "Uses the installed runner's turn loop with a local test provider. "
               "Does not test login, live inference or enforce host network isolation.",
     "next": "Inspect the script and use --run on a clean Linux test host.",
@@ -44,6 +45,27 @@ def verify_request(items, prompts, prior):
             or (prior and msg["receipt"] == json.loads(prior[0])["receipt"])):
         raise ValueError("unexpected prompt or receipt")
     return request
+
+
+def check_recording(path, expected, session):
+    """Compare the ephemeral client recording against both sides of the exchange."""
+    from stillonpar.history import load_histories
+    from stillonpar.probe.records import digest
+
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("expected a client recording")
+    before = path.read_bytes()
+    header = json.loads(before.splitlines()[0])
+    history = load_histories([path], include_text=True)
+    turns = history["turns"]
+    items = [i for t in turns for i in t["items"]]
+    if (before != path.read_bytes() or header["payload"].get("history_mode") != "paginated"
+            or len(turns) != 2 or any(not t["complete"] or digest(t["thread"]) != session for t in turns)
+            or any([i["type"] for i in t["items"]] != ["userMessage", "agentMessage"] for t in turns)
+            or not all(i["complete"] for i in items) or [i.get("text") for i in items] != expected):
+        raise ValueError("installed reader did not reproduce the generated conversation")
+    return dict(history_mode="paginated", turns=len(turns), messages=len(items),
+                projection_gaps=len(history["gaps"]), bytes_unchanged=True)
 
 
 class Fixture(BaseHTTPRequestHandler):
@@ -134,7 +156,11 @@ def exercise(binary, task, role, stale=False):
                 or result.get("usage_basis") != "thread_total"
                 or (usage.get("input_tokens"), usage.get("output_tokens")) != (214, 26)):
             raise ValueError("unexpected client history, protocol or usage result")
-        return dict(task=task, role=role, stale_receipt=stale, status=result["status"],
+        paths = list(home.glob("sessions/*/*/*/rollout-*.jsonl"))
+        if len(paths) != 1 or not paths[0].resolve().is_relative_to(home):
+            raise ValueError("expected one local recording")
+        recording = check_recording(paths[0], server.history, turns[0]["session"])
+        return dict(task=task, role=role, stale_receipt=stale, status=result["status"], recording=recording,
                     exact_resume=True, delivered=[t["delivered"] for t in turns],
                     apply_patch_advertised=server.patch_advertised, simulated_usage=usage)
 

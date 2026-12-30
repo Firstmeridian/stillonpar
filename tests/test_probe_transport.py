@@ -1,9 +1,11 @@
 """Offline unit controls for the optional real-client, simulated-response trial."""
 import json
 import os
+from pathlib import Path
 import runpy
 import subprocess
 import sys
+import tempfile
 import unittest
 
 from test_command import ROOT
@@ -21,6 +23,33 @@ class TransportTrial(unittest.TestCase):
         self.assertEqual(preview["mode"], "preview")
         self.assertIn("127.0.0.1", preview["endpoint"])
         self.assertFalse(preview["real_inference"])
+        self.assertIn("rollout", preview["scope"])
+
+    def test_real_client_check_requires_both_rounds_in_the_selected_recording(self):
+        from stillonpar.probe.records import digest
+        check = runpy.run_path(str(SCRIPT))["check_recording"]
+        meta = dict(id="local", cli_version="0.172.0-alpha.2", history_mode="paginated")
+        rows = [dict(type="session_meta", payload=meta)]
+        texts = ["prompt", "PRIVATE_FIRST", "changed", "PRIVATE_SECOND"]
+        for n in (0, 1):
+            for event in (dict(type="task_started", turn_id=str(n), started_at=n),
+                          dict(type="user_message", message=texts[2*n]),
+                          dict(type="agent_message", message=texts[2*n+1]),
+                          dict(type="task_complete", turn_id=str(n), completed_at=n)):
+                rows.append(dict(type="event_msg", payload=event))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "recording.jsonl"
+            lines = [json.dumps(dict(row, ordinal=i)) + "\n" for i, row in enumerate(rows)]
+            path.write_text("".join(lines))
+            result = check(path, texts, digest("local"))
+            self.assertNotIn("PRIVATE", str(result))
+            self.assertEqual(result["messages"], 4)
+            for wanted, session in ((texts[::-1], "local"), (texts, "different")):
+                with self.assertRaises(ValueError):
+                    check(path, wanted, digest(session))
+            path.write_text("".join(lines[:3] + lines[4:]))
+            with self.assertRaises(ValueError):
+                check(path, texts, digest("local"))
 
     def test_require_exact_history_and_hide_future_instructions(self):
         verify = runpy.run_path(str(SCRIPT))["verify_request"]

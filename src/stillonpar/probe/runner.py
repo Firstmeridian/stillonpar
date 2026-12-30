@@ -32,6 +32,7 @@ ENVELOPE = ('Answer the prompt without tools. Return exactly one JSON object wit
 # A valid turn has one thread. Keep even a flood of contradictory starts inside
 # the 1 MiB trial limit, explicitly marking lost ownership if the cap is reached.
 MAX_SESSIONS = 1024
+EVENT_PROTOCOL = "exec-json-2"
 
 
 def _environment(root):
@@ -152,6 +153,7 @@ def _observe(output, receipt, session, turn):
     """Keep observed threads and usage even when the stream cannot certify delivery."""
     current = None
     sessions = set()
+    pending, finished = {}, set()
     answer = None
     failure = None
     completed = False
@@ -189,6 +191,19 @@ def _observe(output, receipt, session, turn):
                     or not _consistent(item, kind == "item.completed")):
                 state = "invalid"
                 continue
+            # The CLI can emit only the completed item. When it also reports
+            # progress, a different final message cannot close that item.
+            key = item.get("id")
+            if (not isinstance(key, str) or not key.strip() or key in finished
+                    or (kind == "item.started" and key in pending)
+                    or pending.get(key, item["type"]) != item["type"]):
+                state = "invalid"
+                continue
+            if kind == "item.completed":
+                pending.pop(key, None)
+                finished.add(key)
+            else:
+                pending[key] = item["type"]
             if item["type"] == "agent_message" and kind == "item.completed":
                 if item.get("phase") == "commentary":
                     continue
@@ -197,7 +212,7 @@ def _observe(output, receipt, session, turn):
                     state = "invalid"
                     continue
                 answer = item["text"]
-        elif kind == "turn.completed" and state == "turn":
+        elif kind == "turn.completed" and state == "turn" and not pending:
             state = "done"
         else:
             state = "invalid"
@@ -224,6 +239,7 @@ def preview(args):
     plan = dict(material=material, model=identifier(args.model), period=identifier(args.period),
                 environment=identifier(args.environment), calls=len(material["prompts"]),
                 seconds=args.seconds, grader=CURRENT, settings=SETTINGS, executable=binary.name,
+                event_protocol=EVENT_PROTOCOL,
                 executable_sha256=sha, instructions=ENVELOPE, cost_usd=None,
                 directories="Empty temporary workspace and existing Codex login directory. "
                             "Codex may persist multi-turn sessions there. Use a dedicated login.",
@@ -284,7 +300,7 @@ def run(args):
                         args.seconds, "codex", "unknown", "minimal-read-only")
         seed.update(status="interrupted", turns=[], started=now(), preview=args.confirm,
                     executable_sha256=plan["executable_sha256"],
-                    runner_profile=digest([SETTINGS, ENVELOPE, _environment(Path("."))]))
+                    runner_profile=digest([EVENT_PROTOCOL, SETTINGS, ENVELOPE, _environment(Path("."))]))
         result = {"turns": [], "telemetry": {}, "status": "environment_error"}
         with ledger(args.store, create=True) as log:
             log.record(seed, start=True)

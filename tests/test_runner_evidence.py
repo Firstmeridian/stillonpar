@@ -140,6 +140,30 @@ class RunnerEvidence(unittest.TestCase):
                     if supplied == OTHER:
                         self.assertEqual(trial["turns"][0]["additional_sessions"], [records.digest(OTHER)])
 
+    def test_incomplete_or_contradictory_message_lifecycle(self):
+        def event(kind, key, message="agent_message"):
+            return dict(type="item." + kind, item=dict(type=message, id=key))
+
+        for events, expected in (
+                ([event("started", "i1"), event("updated", "i1")], "PASS"),
+                ([event("completed", "r", "reasoning")], "PASS"),
+                ([event("started", "other")], "protocol_error"),
+                ([event("started", "i1", "reasoning")], "protocol_error"),
+                ([event("started", "i1"), event("started", "i1")], "protocol_error"),
+                ([event("completed", "i1", "reasoning")], "protocol_error"),
+                ([event("updated", "unclosed")], "protocol_error")):
+            with self.subTest(events=events):
+                step = stream()
+                step["events"][2:2] = events
+                result, _ = self.attempt(step)
+                self.assertEqual(result["outcome"], expected)
+        for bad in (None, 3, " "):
+            with self.subTest(bad=bad):
+                step = stream()
+                step["events"][2]["item"]["id"] = bad
+                result, _ = self.attempt(step)
+                self.assertEqual(result["outcome"], "protocol_error")
+
     def test_cache_writes_are_observed_only_when_reported(self):
         step = stream(exit=7, diagnostic="HTTP 429")
         step["events"][-1]["usage"].update(cache_write_input_tokens=3, cached_input_tokens=9,

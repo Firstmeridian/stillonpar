@@ -8,6 +8,13 @@
       "role": "worker",
       "stale_receipt": false,
       "status": "complete",
+      "recording": {
+        "history_mode": "paginated",
+        "turns": 2,
+        "messages": 4,
+        "projection_gaps": 2,
+        "bytes_unchanged": true
+      },
       "exact_resume": true,
       "delivered": [
         true,
@@ -29,6 +36,13 @@
       "role": "judge",
       "stale_receipt": false,
       "status": "complete",
+      "recording": {
+        "history_mode": "paginated",
+        "turns": 2,
+        "messages": 4,
+        "projection_gaps": 2,
+        "bytes_unchanged": true
+      },
       "exact_resume": true,
       "delivered": [
         true,
@@ -50,6 +64,13 @@
       "role": "worker",
       "stale_receipt": true,
       "status": "protocol_error",
+      "recording": {
+        "history_mode": "paginated",
+        "turns": 2,
+        "messages": 4,
+        "projection_gaps": 2,
+        "bytes_unchanged": true
+      },
       "exact_resume": true,
       "delivered": [
         true,

@@ -39,7 +39,7 @@ receipt = message["receipt"]
 reply = {"expression":"json.dumps(dict(version=1,tags=tags))" if second else
          "json.dumps(dict(version=1,tags=list(dict.fromkeys(tags))))"}
 #inject
-emit("item.completed", item=dict(type="agent_message",
+emit("item.completed", item=dict(type="agent_message", id="i2",
     text=json.dumps(dict(receipt=receipt, answer=reply))))
 # The pinned CLI emits thread totals on resume, including the first turn.
 emit("turn.completed", usage=dict(input_tokens=46 if second else 23, output_tokens=30 if second else 15))
@@ -114,7 +114,7 @@ class ControlledTests(unittest.TestCase):
 
     def test_oversized_or_commentary_only_reply_cannot_complete(self):
         for change in ("reply['irrelevant']='x'*540000",
-                       '''emit("item.completed",item={"type":"agent_message","phase":"commentary",
+                       '''emit("item.completed",item={"type":"agent_message","id":"i1","phase":"commentary",
     "text":json.dumps(dict(receipt=receipt,answer=reply))})
 emit("turn.completed",usage={})
 sys.exit(0)'''):
@@ -141,7 +141,7 @@ sys.exit(0)'''):
         self.assertEqual(result["outcome"], "environment_error")
 
     def test_two_final_replies_are_not_a_single_success(self):
-        self.edit('emit("item.completed",item=dict(type="agent_message",phase="final_answer",'
+        self.edit('emit("item.completed",item=dict(type="agent_message",id="i1",phase="final_answer",'
                   'text=json.dumps(dict(receipt=receipt,answer={"expression":"False"}))))')
         result = self.call("--confirm", self.call()["id"])
         self.assertEqual(result["outcome"], "protocol_error")
@@ -154,6 +154,7 @@ sys.exit(0)'''):
 
     def test_controlled_condition_includes_launcher_and_profile(self):
         plan = self.call()
+        self.assertEqual(plan["event_protocol"], "exec-json-2")
         result = self.call("--confirm", plan["id"])
         self.assertEqual(result["executable_sha256"], plan["executable_sha256"])
         self.assertTrue(result["runner_profile"].startswith("sha256:"))

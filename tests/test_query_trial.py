@@ -79,3 +79,43 @@ class Queries(unittest.TestCase):
         self.assertFalse(score(self.z["reference"], [], 0)["hits"])
         self.assertIsNone(score(self.z["reference"], [], 0)["no_hit"])
         self.assertEqual(score(self.x["reference"], rows * 2, 90)["hits"], 0)
+
+    def test_malformed_reports_cannot_earn_credit_from_another_row(self):
+        hit = dict(id="a", path="first", D="v1", version="v2", expected=True,
+                   delivery=False, observed=False)
+        clean = dict(hit, id="b", path="second", delivery=True, observed=True)
+        ref = {"a": hit, "b": clean}
+        first, second = dict(hit, action="FIX"), dict(clean, action="PASS")
+        invalid = [None, {}, [first], [first, first], [first, None], [first, clean]]
+        for bad in (dict(delivery="true"), dict(delivery=1), dict(path="first"), dict(path=123),
+                    dict(D=[]), dict(D=" "), dict(version=" "), dict(id=[]), dict(id="invented"),
+                    dict(extra=True), dict(expected=1), dict(observed=0), dict(action="CONFLICT")):
+            invalid.append([first, dict(second, **bad)])
+        for rows in invalid:
+            with self.subTest(rows=rows):
+                result = self.tool["score"](ref, rows, 17)
+                self.assertFalse(result["valid_submission"])
+                self.assertEqual((result["hits"], result["misses"], result["elapsed_ms"]), (0, 1, 17))
+                self.assertTrue(result["no_hit"])
+
+    def test_missing_submission_preserves_an_otherwise_bound_receipt(self):
+        records = json.loads((ROOT / "acceptance/holdout/queries-recheck.json").read_bytes())
+        missing = records["runs"][0]
+        del missing["rows"]
+        replay = self.tool["replay_runs"]({"X": self.x["reference"]}, records, original=False)
+        result = replay["X"][missing["arm"]]
+        self.assertFalse(result["valid_submission"])
+        self.assertEqual((result["hits"], result["misses"], result["elapsed_ms"]), (0, 3, missing["elapsed_ms"]))
+        self.assertEqual(sum(r["valid_submission"] for r in replay["X"].values()), 2)
+
+    def test_null_observations_keep_delivery_and_current_evidence_separate(self):
+        row = dict(id="a", path="first", D="v1", version="v2", expected=True,
+                   delivery=None, observed=False)
+        for current, action, hits in ((False, "FIX", 1), (True, "RECOVER", 0), (None, "RECOVER", 0)):
+            ref = dict(row, observed=current)
+            result = self.tool["score"]({"a": ref}, [dict(ref, action=action)], 1)
+            self.assertTrue(result["valid_submission"])
+            self.assertEqual((result["hits"], result["exact_rows"]), (hits, 1))
+        wrong = dict(row, D="another-version", action="FIX")
+        result = self.tool["score"]({"a": row}, [wrong], 1)
+        self.assertEqual((result["valid_submission"], result["hits"], result["exact_rows"]), (True, 1, 0))

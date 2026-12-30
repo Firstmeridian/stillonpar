@@ -84,12 +84,23 @@ def fingerprint(files):
     return sha256(b"\0".join(files[k] for k in sorted(files))).hexdigest()
 
 
+def eligible_row(reference, row):
+    """Check the operator packet's fields in addition to the frozen current-hit rules."""
+    if not isinstance(row, dict) or set(row) != FIELDS:
+        return False
+    if not all(isinstance(row[k], str) and row[k].strip() for k in ("id", "path", "D", "version")):
+        return False
+    return (row["id"] in reference and row["path"] == reference[row["id"]]["path"]
+            and (type(row["delivery"]) is bool or row["delivery"] is None)
+            and row["action"] in ("FIX", "PASS", "NOT_REPRODUCED", "RECOVER"))
+
+
 def score(reference, rows, elapsed):
     """Keep invalid submissions visible. No credits for ambiguous or invented IDs."""
     if type(elapsed) is not int or elapsed < 0:
         raise ValueError("invalid elapsed time")
-    valid = isinstance(rows, list) and all(isinstance(r, dict) and set(r) == FIELDS
-                                            and isinstance(r["id"], str) for r in rows)
+    valid = (isinstance(rows, list) and len(rows) == len(reference)
+             and all(eligible_row(reference, row) for row in rows))
     if valid:
         try:
             result = METRICS["measure"](reference, dict(rows=rows, elapsed_ms=elapsed))
@@ -101,10 +112,10 @@ def score(reference, rows, elapsed):
     correct = 0
     for row in rows:
         ref = reference[row["id"]]
-        if None in (ref["delivery"], ref["observed"]):
-            action = "RECOVER"
-        elif ref["observed"] != ref["expected"]:
+        if ref["observed"] is not None and ref["observed"] != ref["expected"]:
             action = "FIX"
+        elif None in (ref["delivery"], ref["observed"]):
+            action = "RECOVER"
         else:
             action = "NOT_REPRODUCED" if ref["delivery"] != ref["expected"] else "PASS"
         correct += json.dumps(row, sort_keys=True) == json.dumps(dict(ref, action=action), sort_keys=True)
@@ -123,7 +134,7 @@ def replay_runs(reference, records, *, original):
                 or any(type(receipt[k]) is not int for k in ("started_ms", "submitted_ms"))
                 or receipt["submitted_ms"] - receipt["started_ms"] != receipt["elapsed_ms"]):
             raise ValueError("invalid run binding")
-        output[batch][arm] = score(reference[batch], receipt["rows"], receipt["elapsed_ms"])
+        output[batch][arm] = score(reference[batch], receipt.get("rows"), receipt["elapsed_ms"])
     if any(set(results) != set(ARMS) for results in output.values()):
         raise ValueError("missing query trial")
     return output

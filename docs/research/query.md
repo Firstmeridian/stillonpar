@@ -46,3 +46,9 @@ Repeat X once with three new agents in the same dispatch order. Generate with `p
 | StillOnPar + Git | 46,846 | 3/3 | 3 | 0 / 0 | 10/10 |
 
 All three recovered the four revised targets, preserved the targets after three annotation withdrawals and kept the other three requirements. Each identified two corrected historical issues and five passes. Zero positive batches without a hit. No unsupported alarms. The StillOnPar operator reported correcting a check of an omitted `actual` field on success before submission. That time is included. No report was edited. We did not measure every keystroke, independent model identity, human effort or severe dismissals. Same cap, different actual time, single attempt per cell and shared inputs. The observations do not establish savings or superiority. Run `python3 -I tools/query_trial.py` for all nine scores.
+
+## Additional report checks · 2026-12-30 UTC
+
+An offline control earned a hit despite a text value in the delivery observation. A missing report also interrupted replay. The [replay tool](../../tools/query_trial.py) now checks the submitted rows before applying the frozen metrics. Each case must appear once with its assigned path, the requested fields, nonblank version strings, a boolean target and one of the four permitted actions. Each observation must be a boolean or `null`. A missing, incomplete or malformed report earns zero hits. Its elapsed time stays in the record.
+
+A missing D observation still allows a verified current hit when N shows a mismatch. A wrong D version prevents an exact row match. A wrong N version also prevents a verified hit. All nine retained reports passed the added checks. The original inputs, scores and times are unchanged, including the shared false alarm in X.

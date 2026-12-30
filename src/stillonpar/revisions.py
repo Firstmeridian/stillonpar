@@ -14,6 +14,8 @@ import tempfile
 _FORMAT = "stillonpar-snapshot-1"
 _OID = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 _MODES = {"100644", "100755"}
+_FILE_LIMIT = 256 * 1024
+_SIDE_LIMIT = 1024 * 1024
 
 
 def _git(repo, *args):
@@ -139,7 +141,7 @@ def _working(repo, name):
         os.close(parent)
 
 
-def _check_ancestors(repo, names, base, *, check_index):
+def _check_ancestors(repo, names, base, *, check_index, reject_links=False):
     # A gitlink can exist without a .git marker in the working directory.
     # Query only metadata. A staged gitlink and a deleted one both matter.
     parents = {str(p) for name in names for p in Path(name).parents if p.parts}
@@ -151,8 +153,12 @@ def _check_ancestors(repo, names, base, *, check_index):
         commands.append(("ls-files", "--stage", "-z"))
     for command in commands:
         for row in _git(repo, *command, "--", *sorted(parents)).split(b"\0"):
-            if row.startswith(b"160000 ") and row.partition(b"\t")[2] in paths:
+            if row.partition(b"\t")[2] not in paths:
+                continue
+            if row.startswith(b"160000 "):
                 raise ValueError("files inside submodules are outside the selected project")
+            if reject_links and row.startswith(b"120000 "):
+                raise ValueError("select files outside symbolic links")
 
 
 def _ordinary_index(repo):
@@ -270,6 +276,13 @@ def capture(repo: Path, scope: list[str], preview_id: str, destination: Path) ->
 
 
 def _resolve_snapshot(repo, ref):
+    snapshot = _verified_snapshot(repo, ref)
+    return {"kind": "snapshot", "id": ref["id"], "base": snapshot["base"],
+            "scope": [item["path"] for item in snapshot["files"]]}
+
+
+def _verified_snapshot(repo, ref):
+    """Return the same content checked against the selected digest and local base."""
     try:
         if not re.fullmatch(r"sha256:[0-9a-f]{64}", ref["id"]):
             raise ValueError
@@ -296,6 +309,61 @@ def _resolve_snapshot(repo, ref):
             working = _layer_meta(item["working"])
             if not (item["base"] or index or working):
                 raise ValueError
-        return {"kind": "snapshot", "id": ref["id"], "base": base, "scope": paths}
+        return snapshot
     except (KeyError, OSError, RecursionError, TypeError, ValueError):
-        return _unknown("snapshot missing, changed or unverifiable")
+        raise ValueError("snapshot missing, changed or unverifiable") from None
+
+
+def _commit_bytes(repo, version, name):
+    entry = _entry(repo, name, version)
+    if entry is None:
+        return None
+    # Check the object before buffering it. A missing blob is an error even
+    # when its tree entry and the containing commit are both available.
+    size = int(_git(repo, "cat-file", "-s", entry["id"]))
+    if size > _FILE_LIMIT:
+        raise ValueError("select files of at most 256 KiB each")
+    data = _git(repo, "cat-file", "blob", entry["id"])
+    if len(data) != size:
+        raise ValueError("incomplete local Git object")
+    return data
+
+
+def selected_text(repo: Path, version: str, paths: list[str],
+                  snapshots: dict[str, Path]) -> dict[str, str | None]:
+    """Read explicit files at one exact version. Only a known absence yields None."""
+    names = _scope(paths)
+    if len(names) > 32 or not all(name.isprintable() for name in names):
+        raise ValueError("select at most 32 files with printable names")
+    captured = None
+    if isinstance(version, str) and version.startswith("sha256:"):
+        snapshot = _verified_snapshot(repo, {"id": version, "path": snapshots.get(version)})
+        captured = {item["path"]: item["working"] for item in snapshot["files"]}
+        if set(names).difference(captured):
+            raise ValueError("file outside the selected snapshot scope")
+    else:
+        _commit(repo, version)
+        _check_ancestors(repo, names, version, check_index=False, reject_links=True)
+
+    result = {}
+    total = 0
+    for name in names:
+        if captured is None:
+            raw = _commit_bytes(repo, version, name)
+        else:
+            layer = captured[name]
+            raw = base64.b64decode(layer["data"], validate=True) if layer else None
+        if raw is None:
+            result[name] = None
+            continue
+        total += len(raw)
+        if len(raw) > _FILE_LIMIT or total > _SIDE_LIMIT:
+            raise ValueError("select at most 256 KiB per file and 1 MiB per version")
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            raise ValueError("select UTF-8 text files only") from None
+        if not all(c.isprintable() or c in "\r\n\t" for c in text):
+            raise ValueError("select text files without unsupported control characters")
+        result[name] = text
+    return result

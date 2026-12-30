@@ -50,30 +50,37 @@ class InterchangeTests(unittest.TestCase):
 
     def test_reader_checks_the_receipt_grades_panel_and_each_file(self):
         def run(cli, mode, action, *args):
-            nonlocal calls
             data = deepcopy(self.baseline)
             if mode == "review":
                 data = deepcopy(self.panel)
                 if fault == "panel":
                     data["notes"].pop()
             elif action == "regrade":
-                calls += 1
-                if calls == 1:
+                grader = args[args.index("--grader") + 1]
+                count = 0 if grader in calls else 9
+                calls.append(grader)
+                if count:
                     for n in range(9):
-                        (probe / f"grade-{n}").write_bytes(b"grade")
+                        (probe / f"{grader}-{n}").write_bytes(b"grade")
                     if fault == "replace":
                         original.write_bytes(b"edited")
-                if calls == 2 and fault == "extra":
+                    if fault == "replace-grade" and grader == "checks-8":
+                        (probe / "checks-7-0").write_bytes(b"edited")
+                if len(calls) == 2 and fault == "extra":
                     (probe / "duplicate").write_bytes(b"grade")
-                data = {"grader": "checks-7", "appended": 9 if calls == 1 or fault == "repeat" else 0}
+                data = {"grader": grader, "appended": 9 if fault == "repeat" else count}
             elif calls:
+                if action == "report":
+                    grader = args[args.index("--grader") + 1]
                 for row in data["attempts"]:
-                    row["available"].append("checks-7")
+                    row["available"].extend(sorted(set(calls)))
                     if action == "report":
-                        row["evaluated_with"] = "checks-7"
+                        row["evaluated_with"] = grader
                 if action == "report":
                     del data["receipt"]
-                    if fault == "new":
+                    if (fault == "new" or (fault == "latest" and grader == "checks-8")
+                            or (fault == "prior" and grader == "checks-7"
+                                and "checks-8" in calls)):
                         data["attempts"][-1]["outcome"] = "PASS"
                 elif fault == "receipt":
                     data["receipt"] = "sha256:" + "b" * 64
@@ -83,9 +90,10 @@ class InterchangeTests(unittest.TestCase):
                 original.write_bytes(b"edited")
             return json.dumps(data).encode()
 
-        for fault in (None, "read", "panel", "replace", "extra", "repeat", "new", "receipt", "old"):
+        for fault in (None, "read", "panel", "replace", "extra", "repeat", "new", "receipt", "old",
+                      "latest", "replace-grade", "prior"):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
-                calls = 0
+                calls = []
                 root = Path(tmp)
                 probe = root / "probe"
                 probe.mkdir()
@@ -97,7 +105,7 @@ class InterchangeTests(unittest.TestCase):
                         self.tool["read_copy"](*args)
                 else:
                     self.tool["read_copy"](*args)
-                    self.assertEqual(calls, 2)
+                    self.assertEqual(calls, ["checks-7", "checks-7", "checks-8", "checks-8"])
 
     def test_two_paths_to_one_python_minor_are_insufficient(self):
         versions = self.tool["interpreters"]

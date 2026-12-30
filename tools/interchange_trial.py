@@ -13,7 +13,7 @@ import tempfile
 FIXTURES = Path(__file__).resolve().parents[1] / "acceptance"
 CASES = [(task, role) for task in ("P01", "P02", "P03") for role in ("judge", "reviewer", "worker")]
 PERIOD = ("--period", "relay02")
-GRADE = "checks-7"
+GRADES = ("checks-7", "checks-8")
 
 
 def require(ok, message):
@@ -86,29 +86,35 @@ def read_copy(run, cli, root, baseline, panel, original):
         return json.loads(run(cli, "review", "report", "--store", folder / "store",
                               "--reference", folder / "ref.json", "--format", "json"))
 
-    def regrade(count):
-        same(probe(run, cli, root, "regrade", "--grader", GRADE),
-             {"grader": GRADE, "appended": count}, "regrade count")
+    def regrade(grader, count):
+        same(probe(run, cli, root, "regrade", "--grader", grader),
+             {"grader": grader, "appended": count}, "regrade count")
 
     same(probe(run, cli, root, "baseline", *PERIOD), baseline, "frozen baseline")
     same(review(), panel, "panel report")
     require(snapshot(root) == original, "Reopening changed the evidence")
 
-    regrade(len(CASES))
-    updated = snapshot(root)
-    added = updated.keys() - original.keys()
-    require(original.items() <= updated.items() and len(added) == len(CASES)
-            and all(p.parent == Path("probe") for p in added), "Regrading replaced evidence")
-    regrade(0)
-    # On these nine controls checks-7 preserves every checks-6 result.
-    rows = [dict(r, available=[*r["available"], GRADE]) for r in baseline["attempts"]]
-    same(probe(run, cli, root, "baseline", *PERIOD), dict(baseline, attempts=rows),
-         "original grades or receipt")
-    expected = dict(baseline, attempts=[dict(r, evaluated_with=GRADE) for r in rows])
-    del expected["receipt"]
-    same(probe(run, cli, root, "report", *PERIOD, "--grader", GRADE), expected, "new grades")
-    same(review(), panel, "reopened panel report")
-    require(snapshot(root) == updated, "Repeat regrade or report changed evidence")
+    previous = original
+    for i, grader in enumerate(GRADES, 1):
+        regrade(grader, len(CASES))
+        updated = snapshot(root)
+        added = updated.keys() - previous.keys()
+        require(previous.items() <= updated.items() and len(added) == len(CASES)
+                and all(p.parent == Path("probe") for p in added), "Regrading replaced evidence")
+        regrade(grader, 0)
+        # On these nine controls both later graders preserve every checks-6 result.
+        available = GRADES[:i]
+        rows = [dict(r, available=[*r["available"], *available]) for r in baseline["attempts"]]
+        same(probe(run, cli, root, "baseline", *PERIOD), dict(baseline, attempts=rows),
+             "original grades or receipt")
+        for selected in available:
+            expected = dict(baseline, attempts=[dict(r, evaluated_with=selected) for r in rows])
+            del expected["receipt"]
+            same(probe(run, cli, root, "report", *PERIOD, "--grader", selected), expected,
+                 f"{selected} grades")
+        same(review(), panel, "reopened panel report")
+        require(snapshot(root) == updated, "Repeat regrade or report changed evidence")
+        previous = updated
 
 
 def version(run, path):
@@ -155,7 +161,7 @@ def verify(work, wheel, paths):
                 copy = shutil.copytree(root, Path(tmp) / "copy")
                 read_copy(run, binary, copy, baseline, panel, original)
                 require(snapshot(root) == original, "Writer evidence changed")
-            print(f"{writer} -> {reader} retained evidence. {GRADE} appended 9 then 0.", flush=True)
+            print(f"{writer} -> {reader} retained evidence. {', '.join(GRADES)} each appended 9 then 0.", flush=True)
     print(f"Verified {len(installed) ** 2} writer/reader pairs including same-version controls.")
 
 

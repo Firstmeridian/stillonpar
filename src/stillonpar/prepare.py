@@ -12,7 +12,7 @@ from .prepare_bindings import PREPARED, OBSERVATIONS, approval, binding, digest,
 from .prepare_candidates import candidate_time, commits, describe, proposals, token
 from .report import safe
 from .review import review
-from .timeline import instant, label, records, select, window
+from .timeline import label, records, select, strict_instant, window
 
 
 def _read(path):
@@ -54,7 +54,7 @@ def _listing(args):
                                      for i in turn["items"]):
             continue
         rows.append(describe(turn, args.include_text))
-    anchor = max((instant(r["candidate_at"]).timestamp() for r in rows
+    anchor = max((strict_instant(r["candidate_at"]).timestamp() for r in rows
                   if r["candidate_at"]), default=None)
     return {"turns": rows, "gaps": history["gaps"],
             "git_candidates": commits(args.repo, anchor, history["gaps"]),
@@ -121,7 +121,7 @@ def _draft(args):
     gaps.extend(f"{s} no mapping selected" for s in "BTDN" if s not in row["versions"])
     result = {"id": row["id"], "candidate_at": at, "clauses": len(rules), "gaps": gaps,
               "turns": [{"alias": ref["id"], "token": token(t)} for ref, t in zip(refs, turns)],
-              "git_candidates": commits(args.repo, instant(at).timestamp(), gaps),
+              "git_candidates": commits(args.repo, strict_instant(at).timestamp(), gaps),
               "next": "Edit the private draft. Check all clauses, withdrawals, versions and time. "
                       "Then preview with prepare approve."}
     _save(args, data)

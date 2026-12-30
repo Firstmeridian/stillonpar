@@ -3,13 +3,13 @@
 Only explicit event_msg boundaries and messages count. ResponseItem copies can
 also contain injected context. They cannot serve as independent user requests.
 """
-from datetime import datetime
 import hashlib
 import re
 import shlex
 
 from .evaluate import loads
 from .order import epoch_us
+from .timeline import strict_instant
 
 
 _TYPED = {"UserMessage": "userMessage", "AgentMessage": "agentMessage",
@@ -24,15 +24,7 @@ def _recorded_us(record):
     """Use the envelope as a conservative bound when the event has no exact time."""
     if "timestamp" not in record:
         return None
-    raw = record["timestamp"]
-    # fromisoformat silently discards further fractional digits. A later event
-    # must not move to the cutoff just because the clock has finer precision.
-    if not isinstance(raw, str) or re.search(r"[.,]\d{6}\d*[1-9]", raw):
-        raise ValueError
-    when = datetime.fromisoformat(raw)
-    if when.tzinfo is None:
-        raise ValueError
-    return epoch_us(when)
+    return epoch_us(strict_instant(record["timestamp"]))
 
 
 def _item(event, line, recorded_ms):

@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 from .revisions import capture, preview, resolve
-from .timeline import instant, label, records
+from .timeline import label, records, strict_instant
 from .report import ref_label, safe
 
 
@@ -44,7 +44,7 @@ def mappings(repo: Path, entry, snapshots):
         stage = label(correction.get("stage"), "correction stage")
         if stage not in current or "ref" not in correction:
             raise ValueError("correction requires a valid stage and replacement ref")
-        when = instant(correction.get("at"))
+        when = strict_instant(correction.get("at"))
         if last and when < last:
             raise ValueError("mapping corrections must be chronological")
         last = when

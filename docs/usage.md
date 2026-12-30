@@ -49,7 +49,7 @@ The generated `review.json` is the complete editable example. Its top level is `
 | Field | Meaning |
 |---|---|
 | `id`, `task`, `kind` | Unique event ID, stable task ID, and `delivery`, `candidate`, `not_delivered`, `cancelled` or `interrupted`. Reuse a task ID for rework. Only explicit deliveries count. |
-| `at` | ISO 8601 event time with offset. The window runs from `--since` inclusive to `--until` exclusive in `--timezone` (default UTC). Linked earlier and later events remain context. |
+| `at` | Supply an offset timestamp such as `2026-12-29T00:01:10.123456+08:00` or use `Z` for UTC. Offsets require hours and minutes in range. Preserve at most microseconds of precision. The same checks apply to mapping corrections. The window runs from `--since` inclusive to `--until` exclusive in `--timezone` (default UTC). Linked earlier and later events remain context. |
 | `turns` and `source` | List supporting turns in start order as `{id, thread, turn}`. When sessions overlap, the delivery turn may have started earlier. Each `id` is an alias within this entry. Add `branch` or `revision` from the history JSON to disambiguate. End with the turn identified by `source`. Timing alone supports only a candidate. |
 | `requirements` | Human-transcribed clauses with an ID, `from` alias, optional later `until` alias for withdrawal, `field`, `check`, `value` and `approved`. Review the exact source and withdrawal, then set `approved` to the JSON boolean true. |
 | `test` | Optional `{source, item, assertion}` identifies one historical command and its claimed scope. The exit code cannot replace an independent check. |

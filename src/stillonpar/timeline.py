@@ -17,10 +17,21 @@ def label(value, name):
 
 
 def instant(value):
+    """Original decoder retained for reading existing trial events."""
     parsed = datetime.fromisoformat(label(value, "timestamp"))
     if parsed.tzinfo is None:
         raise ValueError("include a time zone offset in the timestamp")
     return parsed
+
+
+def strict_instant(value):
+    """Reject offsets that roll over and fractions that move a cutoff on parsing."""
+    if not isinstance(value, str) or not re.fullmatch(
+            r"\d{4}-\d\d-\d\d[Tt ]\d\d:\d\d(?::\d\d(?:[.,]\d{1,6}0*)?)?"
+            r"(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)", value, re.ASCII):
+        raise ValueError("expected an ISO timestamp with a valid time zone offset "
+                         "and at most microsecond precision")
+    return instant(value)
 
 
 def records(value, name):
@@ -41,7 +52,7 @@ def window(since=None, until=None, timezone="UTC"):
 
     def includes(stamp):
         try:
-            day = instant(stamp).astimezone(zone).date()
+            day = strict_instant(stamp).astimezone(zone).date()
         except OverflowError as exc:
             raise ValueError("timestamp outside the supported range") from exc
         return first <= day and (end is None or day < end)
@@ -75,7 +86,7 @@ def bind(entry, by_turn):
     visible = []
     previous_start = None
     session_starts = {}
-    cutoff = epoch_us(instant(entry["at"]))
+    cutoff = epoch_us(strict_instant(entry["at"]))
     selected = set()
     for ref in records(entry.get("turns", []), "turns"):
         alias = label(ref.get("id"), "turn alias")

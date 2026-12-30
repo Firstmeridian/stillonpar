@@ -61,6 +61,29 @@ class TimelineTests(unittest.TestCase):
         self.entries[0]["at"] = "2026-12-29T00:01:10"
         self.assertEqual(self.history().returncode, 2)
 
+    def test_offsets_cannot_roll_over_or_lose_a_fraction_before_a_cutoff(self):
+        for suffix in ("+00:60", "-01:75", "+24:00", "+05:00:60", ".1234567Z"):
+            with self.subTest(suffix=suffix):
+                self.entries[0]["at"] = "2026-12-29T00:01:10" + suffix
+                self.assertEqual(self.history().returncode, 2)
+        for suffix in ("-03:30", "+0545", ".123456000Z", "+00:00"):
+            with self.subTest(suffix=suffix):
+                self.entries[0]["at"] = "2026-12-29T00:01:10" + suffix
+                self.assertEqual(self.history().returncode, 0)
+
+    def test_same_time_rules_for_receipts_and_rollout_lines(self):
+        from stillonpar.prepare_rollout import _recorded_us
+        from stillonpar import timeline
+        for stamp in ("1970-01-01T00:00:00+01:60", "1970-01-01T00:00:00.0000009Z",
+                      "1970-01-01T00:00:00-0080", "1970-01-01?00:00:00Z"):
+            with self.subTest(stamp=stamp):
+                with self.assertRaises(ValueError):
+                    _recorded_us({"timestamp": stamp})
+                with self.assertRaises(ValueError):
+                    timeline.strict_instant(stamp)
+        self.assertEqual(_recorded_us({"timestamp": "1970-01-01T08:00:00.0000010+08:00"}), 1)
+        self.assertIsNone(_recorded_us({}))
+
     def test_no_guessing_and_display_opt_in(self):
         bare = invoke(self.root, "history", "--index", "first/index.json", "--format", "json")
         self.assertEqual(json.loads(bare.stdout)["links"], [])

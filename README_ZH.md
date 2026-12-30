@@ -55,6 +55,8 @@ python acceptance/panel_demo.py "$work/review" > "$work/review.json"
 
 对照[终端示例](acceptance/example.txt)。审计将 `catalog` 放在首位，另列未交付的 `draft`。P03 没有交付计数，但准确说明了阻塞。缺少 pilot02 时，比较不能得出趋势。审查报告同时保留严重问题的误驳和后续更正。
 
+若要从核准到审查走完一次真实命令流程，运行 `python -I acceptance/linked/replay.py`。[留存练习](acceptance/linked/README_ZH.md)使用四个单独的云端会话，外部席位由本地会话代行。回放不调用模型。
+
 ## 使用自己的证据
 
 1. [选择获准文件并核准草稿](docs/prepare_ZH.md)。选择已保存的分页索引或支持的 rollout 副本，确认撤回和版本映射。报告问题时请勿附带个人会话或密钥。
@@ -65,6 +67,6 @@ python acceptance/panel_demo.py "$work/review" > "$work/review.json"
 
 [首次留出验证](docs/research/results_ZH.md)中，三种方法都找到了全部三个已知当前缺陷，StillOnPar 比直接查询慢。在两项合成交付上，[分阶段裁决](docs/research/adjudication_ZH.md)与单审打平。这些结果支持范围明确的检查，也说明了进一步推广结论的限制。
 
-先读 [AGENTS.md](AGENTS.md) 和[工作流](docs/workflow_ZH.md)。准备 pip 23+、setuptools 77+、wheel、Git、时区数据与 Node.js，运行 `python3 tools/verify.py`。另见[升级](docs/implementation/upgrade_ZH.md)、[验证记录](docs/records_ZH.md)与[变更日志](CHANGELOG_ZH.md)。候选版从分支获取，尚未上传 PyPI、创建标签或正式发布。
+先读 [AGENTS.md](AGENTS.md) 和[工作流](docs/workflow_ZH.md)。准备 pip 23+、setuptools 77+、wheel、Git、时区数据与 Node.js，运行 `python3 tools/verify.py`。另见[候选版交接](docs/handoff_ZH.md)、[升级](docs/implementation/upgrade_ZH.md)、[验证记录](docs/records_ZH.md)与[变更日志](CHANGELOG_ZH.md)。候选版从分支获取，尚未上传 PyPI、创建标签或正式发布。
 
 [Apache-2.0](LICENSE) · [公开样例出处](acceptance/holdout/README_ZH.md)

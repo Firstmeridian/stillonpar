@@ -4,6 +4,8 @@
 
 先读[使用说明](usage_ZH.md)、[样例](../acceptance/example.txt)和[记录](records_ZH.md)。独立复核可用 [WSL 指南](implementation/wsl_ZH.md)和[审计复验](implementation/goal_ZH.md)。范围见[候选版计划](implementation/plan_ZH.md)。
 
+当前候选版的范围、证据和恢复入口见[交接](handoff_ZH.md)。已为获准编辑者备好[双语 Page 更新稿](page_ZH.md)，尚未确认发布。
+
 ## 需要查阅和更新的文档
 
 | 需要回答的问题 | 主记录 | 何时更新 |

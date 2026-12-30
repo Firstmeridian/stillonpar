@@ -50,7 +50,7 @@ Keep each development document in English (`*.md`) and Simplified Chinese (`*_ZH
 
 Update the [development log](records.md) and affected specifications first. For changes users can see, update both READMEs and the [changelog](../CHANGELOG.md). Each log entry should include the date, status, one sentence in each language about the effect on users, a test ID or evidence link and remaining gaps. Keep only sanitized facts about private work. Personal delivery evidence stays out of the public repository.
 
-The project Page summarizes confirmed changes, sources and next steps in both languages. The Page and Git do not sync automatically.
+The project Page summarizes confirmed changes, sources and next steps in both languages. The Page and Git do not sync automatically. Keep [copy for the Page](page.md) aligned with the [handoff](handoff.md) and confirm the actual Page separately.
 
 ## Before the first public release
 

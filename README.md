@@ -55,6 +55,8 @@ python acceptance/panel_demo.py "$work/review" > "$work/review.json"
 
 Compare the [terminal example](acceptance/example.txt). The audit leads with `catalog` and lists the unfinished `draft` separately. P03 reports an accurate block despite failing to deliver a count. The comparison lacks pilot02 and cannot establish a trend. The review keeps both a mistaken serious dismissal and its later correction.
 
+To trace one case through the actual approval and review commands, run `python -I acceptance/linked/replay.py`. The [recorded exercise](acceptance/linked/README.md) uses four separate cloud conversations. Replay contacts no model. The external seat was a local substitute.
+
 ## Use your own evidence
 
 1. [Select allowed files and approve a draft](docs/prepare.md). Choose a saved page index or supported rollout copy. Confirm withdrawals and version mappings. Never send a session or key with a bug report.
@@ -65,6 +67,6 @@ Compare the [terminal example](acceptance/example.txt). The audit leads with `ca
 
 In the [first holdout](docs/research/results.md) all three methods found all three known current defects. StillOnPar took longer than the direct queries. [Staged adjudication](docs/research/adjudication.md) tied single review on two synthetic deliveries. These results support scoped checks and expose limits on stronger claims.
 
-Read [AGENTS.md](AGENTS.md) and [the workflow](docs/workflow.md). Run `python3 tools/verify.py` with pip 23+, setuptools 77+, wheel, Git, time zone data and Node.js. See [upgrades](docs/implementation/upgrade.md), [verification history](docs/records.md) and the [changelog](CHANGELOG.md). The candidate is available from the branch. No PyPI upload, tag or official release has been made.
+Read [AGENTS.md](AGENTS.md) and [the workflow](docs/workflow.md). Run `python3 tools/verify.py` with pip 23+, setuptools 77+, wheel, Git, time zone data and Node.js. See [the candidate handoff](docs/handoff.md), [upgrades](docs/implementation/upgrade.md), [verification history](docs/records.md) and the [changelog](CHANGELOG.md). The candidate is available from the branch. No PyPI upload, tag or official release has been made.
 
 [Apache-2.0](LICENSE) · [Public fixture attribution](acceptance/holdout/README.md)

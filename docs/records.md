@@ -2,6 +2,8 @@
 
 [简体中文](records_ZH.md) · [Document map](index.md) · [Workflow](workflow.md)
 
+See the [current handoff](handoff.md) for the candidate, reproduction commands and outstanding checks. The original status table below is historical. The [paper](research/paper.md) at `91cd078` incorporates the linked exercise without adding to the holdout. [Page copy](page.md) is prepared. The restricted environment did not permit a live Page update.
+
 ## Original handoff · 2026-12-30
 
 See the table and evidence below for each milestone. No release has been published.

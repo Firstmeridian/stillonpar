@@ -8,7 +8,7 @@
 
 StillOnPar is a tool for continuous evaluation and retrospective auditing of AI coding agents. It helps developers detect regressions, audit past deliveries and assess reviewer reliability. It is independently designed, with Codex as the first target. The name and positioning were agreed on December 30, 2026. The original task estimates below are planning assumptions. We did not measure actual person-days.
 
-**Current scope** · S00 completed with the merge of PR #1. PR #2 covers CI, evidence collection, T05–T07 and the R01 paper. Offline engineering checks and limited pilots support evaluation of the candidate. Live inference, real WSL and the prospective studies remain open. Use [the log](../records.md) for the verified scope and [the workflow](../workflow.md) for acceptance.
+**Current scope** · S00 completed with the merge of PR #1. PR #2 covers CI, evidence collection, T05–T07 and the R01 paper. Offline engineering checks and limited pilots support evaluation of the candidate. Live inference, real WSL and the prospective studies remain open. Use [the handoff](../handoff.md) and [the log](../records.md) for the verified scope and [the workflow](../workflow.md) for acceptance.
 
 ## 1. What decision should the first release support?
 

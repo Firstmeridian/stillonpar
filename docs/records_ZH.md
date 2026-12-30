@@ -2,6 +2,8 @@
 
 [English](records.md) · [文档地图](index_ZH.md) · [工作流](workflow_ZH.md)
 
+当前候选版、复现命令和待验证事项见[本轮交接](handoff_ZH.md)。下表保留初始状态。`91cd078` 的[论文](research/paper_ZH.md)已纳入关联练习，未将其计为新留出样本。[Page 更新稿](page_ZH.md)已备好，受限环境无法直接更新线上 Page。
+
 ## 初始交接 · 2026-12-30
 
 各工作包的结果与验证范围见下表。尚未发布。

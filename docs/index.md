@@ -4,6 +4,8 @@
 
 Start with [usage](usage.md), the [sample](../acceptance/example.txt) and [the log](records.md). The [WSL guide](implementation/wsl.md) and [audit replay](implementation/goal.md) support independent checks. See the [candidate plan](implementation/plan.md) for scope.
 
+For the current candidate, see [scope, evidence and recovery](handoff.md). The [bilingual Page draft](page.md) is ready for an authorized editor. Its publication has not been confirmed.
+
 ## What to read and update
 
 | Question | Primary reference | When to update it |

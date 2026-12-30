@@ -24,6 +24,28 @@ def history_options(command, *, required):
     command.add_argument("--timezone", default="UTC", help="IANA name, default UTC")
 
 
+class _SingleValue(argparse.Action):
+    """Make accidentally repeated sources and permissions fail before any I/O."""
+    def __call__(self, parser, namespace, values, option_string=None):
+        supplied = vars(namespace).setdefault("_supplied", set())
+        if self.dest in supplied:
+            raise argparse.ArgumentError(self, "supply this option only once")
+        supplied.add(self.dest)
+        setattr(namespace, self.dest, values)
+
+
+class _Parser(argparse.ArgumentParser):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Inherited by subcommands. Repeatable arguments opt in with action="append".
+        self.register("action", None, _SingleValue)
+
+    def parse_args(self, *args, **kwargs):
+        result = super().parse_args(*args, **kwargs)
+        vars(result).pop("_supplied", None)
+        return result
+
+
 class _Version(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
         from importlib.metadata import PackageNotFoundError, version
@@ -36,7 +58,7 @@ class _Version(argparse.Action):
 
 
 def parser():
-    root = argparse.ArgumentParser(prog="stillonpar", description="Audit deliveries and repeat fixed evaluations.")
+    root = _Parser(prog="stillonpar", description="Audit deliveries and repeat fixed evaluations.")
     root.add_argument("--version", action=_Version, nargs=0, help="Show installed distribution version.")
     sub = root.add_subparsers(dest="command", required=True)
     audit = sub.add_parser("audit", help="Compare delivered and current observations.")

@@ -38,6 +38,29 @@ class TestAuditCLI(unittest.TestCase):
         self.assertEqual(set(self.root.iterdir()), {self.root / "input.json"})
         return json.loads(result.stdout) if fmt == "json" else result.stdout
 
+    def test_single_value_options_cannot_quietly_replace_inputs(self):
+        for args in (
+                ("prepare", "template", "--repo", ".", "--input", "one", "--input=two", "--out", "out"),
+                ("prepare", "observe", "--repo", ".", "--input=one", "--input", "two", "--out", "out",
+                 "--observations", "check"),
+                ("review", "report", "--reference", "one", "--reference", "two", "--store", "log"),
+                ("probe", "import", "--store", "one", "--store", "two", "--input", "record"),
+                ("audit", "--input", str(INPUT), "--format=json", "--format", "text")):
+            with self.subTest(command=args[:2]):
+                result = invoke(self.root, *args)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("only once", result.stderr)
+                self.assertFalse(result.stdout)
+                self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_single_value_tracking_is_local_to_each_parse(self):
+        from stillonpar.cli import parser
+        p = parser()
+        for _ in range(2):
+            opts = p.parse_args(["audit", "--input", "one", "--format", "json", "--input=two"])
+            self.assertEqual(opts.input, [Path("one"), Path("two")])
+            self.assertEqual(opts.format, "json")
+
     def test_delivery_vs_now(self):
         expected = json.loads((ROOT / "acceptance/expected/observations.json").read_text())
         data = self.audit()

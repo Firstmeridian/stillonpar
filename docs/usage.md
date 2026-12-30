@@ -2,6 +2,8 @@
 
 [简体中文](usage_ZH.md) · [Installation](../README.md) · [Example output](../acceptance/example.txt) · [Contract](evidence.md)
 
+Supply single-value options only once. The CLI stops before reading or writing evidence if a later option would replace a previous value. Repeat `--index` for separate sessions. Use [preparation](prepare.md) to combine rules, approved entries and separate observations. When a command takes a single `review-1`, keep all relevant entries together in that document.
+
 ## Start with a synthetic case
 
 Install the CLI as described in the README. Run the first two commands below in the StillOnPar checkout. The remaining commands run inside the disposable example directory. Use `--language javascript` to generate the same scenarios in Node.js instead.

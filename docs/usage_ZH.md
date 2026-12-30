@@ -2,6 +2,8 @@
 
 [English](usage.md) · [安装](../README_ZH.md) · [实际输出](../acceptance/example.txt) · [证据约定](evidence_ZH.md)
 
+单值选项只填写一次。如果后一个选项会覆盖前一个值，CLI 将在读写证据前停止。多个会话可重复使用 `--index`。用[证据准备流程](prepare_ZH.md)合并规则、核准条目与分开的观察结果。命令只接收一份 `review-1` 时，把所有相关条目放在同一文档中。
+
 ## 从合成案例开始
 
 按 README 安装 CLI。前两条命令在 StillOnPar 仓库内执行，其余命令在新建的临时示例目录中执行。将语言改为 `--language javascript` 即可用 Node.js 生成同一组场景。

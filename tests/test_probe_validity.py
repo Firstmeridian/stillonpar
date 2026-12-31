@@ -1,12 +1,12 @@
 """An observed blocked task is distinct from a supported accuracy assessment."""
-from types import SimpleNamespace
 import unittest
 
-from stillonpar.probe import analysis, records, tasks
+from stillonpar.probe import records, tasks
+from probe_rehearsal import registered_window
 from test_probe_windows import run_record
 
 
-def window(change, task="P01", grader=None, extras=()):
+def window(change, task="P01", grader=None, extras=(), **options):
     periods = [f"p{i}" for i in range(16)]
     runs = {}
     for i, period in enumerate(periods):
@@ -16,10 +16,7 @@ def window(change, task="P01", grader=None, extras=()):
         change(trial, i)
         trial["grades"] = {trial["grader"]: records.assess(trial, trial["grader"])}
         runs[period] = trial
-    for i, extra in enumerate(extras):
-        runs[f"outside-{i}"] = extra
-    return analysis.compare(SimpleNamespace(runs=runs, frozen=periods[:8]),
-                            periods[:8], periods[8:], None)
+    return registered_window(list(runs.values()), extras, **options)
 
 
 class EvidenceValidity(unittest.TestCase):
@@ -93,7 +90,8 @@ class EvidenceValidity(unittest.TestCase):
                 elif i == 8:
                     run["started"] = f"3026-03-09T00:00:00.{micros:06d}Z"
             with self.subTest(micros=micros):
-                self.assertEqual(window(edit)["signals"][0]["status"], expected)
+                split = f"3026-03-09T00:00:00.{micros:06d}Z"
+                self.assertEqual(window(edit, split=split)["signals"][0]["status"], expected)
 
     def test_count_sessions_of_unfinished_turns_outside_selected_periods(self):
         bad = run_record("P01", "worker", 20)
@@ -122,7 +120,8 @@ class EvidenceValidity(unittest.TestCase):
         bad.update(origin="controlled", status="process_error")
         bad["turns"][0].update(sessions_incomplete=True)
         def mark(run, i):
-            run.update(origin="controlled", executable_sha256="2"*64, runner_profile="sha256:"+"1"*64)
+            run.update(origin="controlled", runner="codex", tools="minimal-read-only",
+                       executable_sha256="2"*64, runner_profile="sha256:"+"1"*64)
         self.assertEqual(window(mark)["signals"][0]["status"], "RECHECK_DECLINE")
         lost = window(mark, extras=[bad])
         self.assertEqual(lost["signals"][0]["status"], "INSUFFICIENT")

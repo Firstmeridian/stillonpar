@@ -244,6 +244,7 @@ def preview(args):
                 environment=identifier(args.environment), calls=len(material["prompts"]),
                 seconds=args.seconds, grader=CURRENT, settings=SETTINGS, executable=binary.name,
                 event_protocol=EVENT_PROTOCOL,
+                runner_profile=digest([EVENT_PROTOCOL, SETTINGS, ENVELOPE, _environment(Path("."))]),
                 executable_sha256=sha, instructions=ENVELOPE, cost_usd=None,
                 directories="Empty temporary workspace and existing Codex login directory. "
                             "Codex may persist multi-turn sessions there. Use a dedicated login.",
@@ -304,7 +305,7 @@ def run(args):
                         args.seconds, "codex", "unknown", "minimal-read-only")
         seed.update(status="interrupted", turns=[], started=now(), preview=args.confirm,
                     executable_sha256=plan["executable_sha256"],
-                    runner_profile=digest([EVENT_PROTOCOL, SETTINGS, ENVELOPE, _environment(Path("."))]))
+                    runner_profile=plan["runner_profile"])
         result = {"turns": [], "telemetry": {}, "status": "environment_error"}
         with ledger(args.store, create=True) as log:
             log.record(seed, start=True)

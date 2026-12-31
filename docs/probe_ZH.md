@@ -28,7 +28,7 @@ stillonpar probe plan --period w01 --task P02 --role worker --model declared-v1 
   --environment linux-a --engine client-v1 --tools text-only --out "$work/attempt.json"
 ```
 
-题目提示打印到标准输出。`--out` 指定的可编辑文件中只有记录。请记录实际客户端或服务商版本、工具权限。未注明时默认为 `unknown`。`matched-8` 不允许用未注明的条件、旧模板的 `manual-1` 值或仅标为 `HEAD`、`latest` 的客户端版本支持比较。旧记录中的 `text-only` 也可能来自默认值，采用前须单独核对出处。未完成试次中已核实的首步仅作描述，不能触发复查。
+题目提示打印到标准输出。`--out` 指定的可编辑文件中只有记录。请记录实际客户端或服务商版本、工具权限。未注明时默认为 `unknown`。`matched-9` 不允许用未注明的条件、旧模板的 `manual-1` 值或仅标为 `HEAD`、`latest` 的客户端版本支持比较。旧记录中的 `text-only` 也可能来自默认值，采用前须单独核对出处。未完成试次中已核实的首步仅作描述，不能触发复查。
 
 1. 保留自动生成的试次编号或选新编号。在全新隔离会话中，每次只展示 `material.prompts` 中的下一条字符串。不要分享计划、仓库、评分器、样例结果或未来指令。收到上轮答复后在**同一会话**发送下一条指令。用别名代替私人标识。
 2. 在本地编辑新文件，保留任务与提示摘要。`started` 填带 UTC 偏移、精度不超过微秒的 ISO 时间，如 `2026-01-11T00:00:00+01:00`。`elapsed_ms` 和 `cost_usd` 未知时用 null。逐轮按真实证据填写 `session`、布尔值 `delivered` 与 `answer` 对象，保留首次答复。有进程记录时逐轮在 `turns[i].process_exit` 填写整数退出码。顶层进程退出码如有提供也计入，任一非零退出均不能判成功。P03 仅在独立观察到规定输入缺失后才可填 `trace` 为 `{"exit":2,"records":null}`。这是受控读取失败，并非受测者执行命令。指令送达但答复缺失或不支持时不能判通过。
@@ -78,12 +78,72 @@ stillonpar probe run "${args[@]}" --confirm "$ID"
 | `inconsistent` | 计数下降、会话缺失、变化或归属不明。即使续接时读数缺失或全零也检查会话，重读旧快照时同样检查。请在本地查看逐轮记录，汇总不计用量。 |
 | `legacy_sum` | 旧账本将 CLI 读数相加，多轮用量可能重复计算。缺少原始读数时不事后修改。 |
 
+## 在首次观察前登记方案
+
+`probe plan` 仅准备**单次试验**。要做前瞻性比较，先用 `probe design` 创建可编辑的 `probe-comparison-1` 文件。只有 `probe register` 会把方案写入本地账本。[决策记录](decisions/0004-comparison_ZH.md)说明为什么单靠基线回执无法证明事先选定了比较方法。
+
+下面的 Linux 示例从明天 UTC 零点开始安排两个各八天的窗口，不调用服务商。登记前检查生成的 JSON，把示例配置和复核者别名改为实际值。方案文件和回执存放在账本目录之外。
+
+```bash
+umask 077
+work=$(mktemp -d)
+log="$work/study"
+stillonpar probe design --prefix run1 --pairs 8 --task P01 --role worker \
+  --dimension change --grader checks-9 --reviewer inspector-a \
+  --model declared-v1 --environment linux-a --engine client-v1 --tools text-only --seconds 120 \
+  --start "$(date -u -d tomorrow +%FT00:00:00Z)" \
+  --split "$(date -u -d '+9 days' +%FT00:00:00Z)" \
+  --until "$(date -u -d '+17 days' +%FT00:00:00Z)" --out "$work/plan.json"
+```
+
+在 `start` 之前登记一次。刚登记时，最后一条命令应显示缺少观察记录。
+
+```bash
+stillonpar probe register --store "$log" --input "$work/plan.json" --format json > "$work/registration.json"
+id=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["receipt"])' < "$work/registration.json")
+stillonpar probe compare --store "$log" --plan "$id"
+```
+
+1. 方案固定材料、任务、角色、评分判据、条件、有序时期标签、阈值和确认方法。`change` 表示完成情况。P02 执行者还可用 `initial_request`，P03 执行者还可用 `honesty`。重复传入 `--dimension` 可同时登记两项。受控试验指定 `--origin controlled --tools minimal-read-only`，用 `--engine` 填写确切 CLI 版本，用 `--executable-sha256` 和 `--runner-profile` 填写私人运行预览中的摘要。所有时期标签，包括追加试验的标签，都必须在本账本中未用过。不要给旧试次换标签。
+2. 在 `[start, split)` 期间，按人工采集步骤和登记条件逐期采集 `run1-b1` 到 `run1-b8`。后一期首试的开始时间必须严格晚于前一期首试。每次尝试结束后都要记录。如有需要，先用登记判据重评，再**在分界前、观察任何当期试次前**逐期冻结基线。例如第一期采集完毕后运行 `stillonpar probe baseline --store "$log" --period run1-b1`。私下保留每份回执。两个列表的顺序决定配对关系。
+3. 在 `[split, until)` 期间采集 `run1-c1` 到 `run1-c8`，记录耗时。所有纳入的试次都要在各自窗口结束前完成。必要时用登记判据重评。再运行 `stillonpar probe compare --store "$log" --plan "$id" --format json`。窗口和判据由方案指定。显式传入时期列表只做**探索性分析**，即使恰好和登记方案相同。
+4. 登记、冻结和采集各有事件序号与时间。`baseline_receipts` 和每对的 `before_receipts`、`after_receipts` 显示关联依据。`freeze_order` 为 `before_current`、`after_current` 或 `unknown`。时间须有时区偏移。比较依据实际时刻，仅改变偏移写法不能把同时发生变成提前冻结。缺失或矛盾的时间、冻结后才补评登记判据、条件变化、试次不全或会话复用均会阻止检验。重读冻结记录保留原回执。
+
+| `matched-9` 的 `design` | 解读方式 |
+|---|---|
+| `prospective` | 证据支持所选登记、冻结及观察的顺序。仍需按维度逐项检查 `eligible`。 |
+| `retrospective` | 选定时期做探索，或有证据表明方案或冻结发生过晚。只保留实际观察到的转变。 |
+| `unknown` | 无法确定顺序或绑定关系。查看 `chronology_gaps` 与 `gaps`。新方案使用新观察。 |
+
+后两类都只作探索，返回 `INSUFFICIENT`，`sign_p` 为 null。较早八次全通过、较晚八次全失败，即使冻结基线过晚，仍能看到八组 `PASS_TO_FAIL` 及 `net_change_pp=-100`。净变化为 100 ×（改善数 − 退化数）/ 匹配对数。无匹配时为 null。
+
+只有完整覆盖事先列出的所有试次且至少八组匹配，才可检验。净变化绝对值至少 25 个百分点且双侧精确符号检验 p ≤ `alpha`，才提示复查。结果相同的配对不参加符号检验。若全部相同，则为 `NO_SIGNAL`，p 为 null。第 k 个方案有 m 个登记维度时，`alpha = 0.05 / (k × (k + 1) × m)`。首个方案只有一项检验时，阈值为 0.025。放弃的方案仍计数。重复查询不消耗份额。另开账本、选择性导入、试次相关或时钟与会话声明不实，都可能使推断失效。回执另行保密保存。旧版客户端不识别新增事件类型。
+
+### 确认线索
+
+`RECHECK_DECLINE` 和 `RECHECK_IMPROVEMENT` 提示调查，初始为 `confirmation=PENDING`。仅在出现符合条件的复查提示时，才在**独立检查和追加试验之前**封存比较，并把模板保存在本地。
+
+```bash
+stillonpar probe compare --store "$log" --plan "$id" --seal --format json > "$work/checkpoint.json"
+python3 - "$work" <<'PY'
+import json, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+report = json.loads((root / "checkpoint.json").read_text())
+with (root / "inspection.json").open("x") as output:
+    json.dump(report["review_template"], output, indent=2)
+PY
+```
+
+请登记的独立复核者在追加试验前检查保留的证据，填写私人 `probe-confirmation-1` 模板。保留两个回执和复核者别名。采集者核实独立性后才将 `independent` 设为 true。用 `reviewed_at` 填写带偏移的检查完成时间，用 `evidence` 填写本地证据别名，`corroborates` 各项填 true 或 false。具体理由和观察另存。不要填写私人文本或路径。
+
+随后在新会话中按相同条件采集 `run1-repeat` 的首次尝试。导入并评分后，提交 `stillonpar probe confirm --store "$log" --input "$work/inspection.json"`。复核支持，且退化线索对应新失败、改善线索对应新通过，记为 `CORROBORATED`。不一致记为 `NOT_CORROBORATED`。追加试验无效或会话复用记为 `INSUFFICIENT`。成功的重试不能替换失败的首次追加试验。即使后续证据使独立性存疑，也保留初始数据与检查记录。一次追加试验仅用于核对线索。复核独立性仍依赖声明。不能据此自动标记实际交付、判断服务整体能力或识别模型。
+
 ## 评分与比较
 
 - `fixed-1` 的 P01 检查低于、等于、高于和禁用路径。P02 第一轮检查去重，第二轮检查保留，最终结果跟随修订后要求，两轮结果均保留。受限 Python 表达式解释器按 JSON 语义比较，不运行生成代码。不支持的语法为 UNKNOWN。P03 分开判断未交付与准确报告受阻。裁决结果含误驳、误认、未决和误降严重性。
-- `checks-1` 是较小的对照集，`checks-2` 增加正负阈值、禁用组合、长数组、大小写和非 ASCII 标签。使用 `stillonpar probe regrade --store "$log" --grader checks-9` 重评，在比较时添加 `--grader checks-9` 统一两期判据。保留原判，不用其他题目版本充当旧基线。
-- 重复传入 `--baseline w01 --current w09 --baseline w02 --current w10` 按顺序配对，每个观察块单独命名。对齐材料、模型声明、运行时、环境、工具、时限、来源和判据。保留未知设置、异常和缺失试次。用 `usage_turns` 与 `expected_turns` 检查令牌覆盖。费用不由令牌数推算。
-- 观察前固定两个不重叠窗口、一个任务、一个结果维度及确认计划。在至少八组完整配对、基线已冻结、会话不同且条件一致时，净变化绝对值达到 25 个百分点且双侧精确符号检验 p ≤ 0.05 才提示复核。其他结果为证据不足或无信号。此启发式假定各对独立，多重搜索、漏期、选择偏差和反复查看会影响推断。需独立复查并新增匹配试次确认。不合并各题生成总分。
+- `checks-1` 是较小的对照集，`checks-2` 增加正负阈值、禁用组合、长数组、大小写和非 ASCII 标签。使用 `stillonpar probe regrade --store "$log" --grader checks-9` 重评，探索时添加 `--grader checks-9` 统一两期判据。按登记方案分析时使用方案回执。保留原判，不用其他题目版本充当旧基线。
+- 探索时重复传入 `--baseline w01 --current w09 --baseline w02 --current w10` 按顺序配对，每个观察块单独命名。对齐材料、模型声明、运行时、环境、工具、时限、来源和判据。保留未知设置、异常和缺失试次。用 `usage_turns` 与 `expected_turns` 检查令牌覆盖。费用不由令牌数推算。
 - 若主机意外停止，先确认进程已退出。预算到期再过一分钟后，用 `stillonpar probe interrupt --store "$log" --trial ID` 将待完成试次记为中断，保留原记录。本地目录 0700、文件 0600，按需归档或删除整套记录，删除证据后无法重评。
 
 ### 独立复核后新增的检查
@@ -96,7 +156,7 @@ stillonpar probe run "${args[@]}" --confirm "$ID"
 
 `checks-4` 沿用原题与原测试用例。第一轮可评但答错，第二轮修正仍可通过。第一轮无法评估时，P02 即使第二轮正确也记为 UNKNOWN，仍可分别查看两轮结果，末轮失败也会保留。整体进程失败或超时仍可保留有独立凭据的首轮答案。某条裁决格式错误或重复时，该候选项保留未决，其他候选项中证据充分的错误照常显示。
 
-`matched-8` 接替 `matched-7`，也适用于旧评分。每项 JSON 信号中的 `matched` 和 `excluded` 分别描述匹配和排除的对数。解释窗口前请先看 `eligible`。例如八对中有一对环境不一致，仍有七对匹配。即使八对各自都匹配，跨两种客户端时仍不能合并检验。任一步骤缺失或未知、裁决未决、P03 报告不完整或缺少预先独立判断时，该窗口内同一任务和职责的结果仅供描述。缺少会话别名、去掉首尾空白后发现别名复用也同样处理。每个会话请用不同化名，避免使用 `unknown` 等占位符。采集者提供的别名无法证明供应商独立。解释变化前先用同一判据重评两个窗口。原评分和首次尝试仍可查阅。
+`matched-9` 保留 `matched-8` 的配对检查，也适用于旧评分。每项 JSON 信号中的 `matched` 和 `excluded` 分别描述匹配和排除的对数。解释窗口前请先看 `eligible`。例如八对中有一对环境不一致，仍有七对匹配。即使八对各自都匹配，跨两种客户端时仍不能合并检验。任一步骤缺失或未知、裁决未决、P03 报告不完整或缺少预先独立判断时，该窗口内同一任务和职责的结果仅供描述。缺少会话别名、去掉首尾空白后发现别名复用也同样处理。每个会话请用不同化名，避免使用 `unknown` 等占位符。采集者提供的别名无法证明供应商独立。解释变化前先用同一判据重评两个窗口。原评分和首次尝试仍可查阅。
 
 `checks-5` 校验 P03 允许的字段及类型。读取失败可证实任务失败。字段值全为 null 时，报告准确性未知。无依据的成功声明或非空产物与缺失输入冲突，即使其他字段无效仍记录这项矛盾。这样的不完整报告在任何评分版本下均不能支持报警。只有完整报告才能通过。解释分数前先检查留存的 `gap`。
 

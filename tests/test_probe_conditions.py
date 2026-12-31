@@ -46,7 +46,7 @@ class ComparisonConditions(unittest.TestCase):
 
     def test_one_known_client_preserves_eligibility_for_both_outcomes(self):
         result = window(lambda run, i: run.update(engine="client-2"), "P02")
-        self.assertEqual(result["comparison"], "matched-8")
+        self.assertEqual(result["comparison"], "matched-9")
         self.assertEqual({s["dimension"] for s in result["signals"]}, {"change", "initial_request"})
         for signal in result["signals"]:
             self.assertIs(signal["eligible"], True)

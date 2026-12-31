@@ -1,10 +1,10 @@
 """Paired window controls from independent release review, extended to all nine strata."""
 from copy import deepcopy
 from itertools import product
-from types import SimpleNamespace
 import unittest
 
-from stillonpar.probe import analysis, records, tasks
+from stillonpar.probe import records, tasks
+from probe_rehearsal import registered_window
 
 
 def run_record(task, role, i):
@@ -91,8 +91,8 @@ class ComparisonMatrix(unittest.TestCase):
             trial = runs["p12"]
             for label, modified in deviations(trial):
                 with self.subTest(task=task, role=role, label=label):
-                    log = SimpleNamespace(runs=dict(runs, p12=scored(modified)), frozen=periods[:8])
-                    result = analysis.compare(log, periods[:8], periods[8:], None)
+                    cases = dict(runs, p12=scored(modified))
+                    result = registered_window(list(cases.values()))
                     observed = [item["status"] for item in result["signals"]]
                     if label == "complete":
                         self.assertEqual(observed[-1], "RECHECK_DECLINE")

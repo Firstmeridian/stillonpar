@@ -3,12 +3,12 @@ from collections import Counter, defaultdict
 from datetime import timedelta
 import math
 
+from . import protocol
+from .protocol import CONDITIONS
 from .records import identifier, session_key
 from .tasks import dimensions, valid_report
 from ..timeline import strict_instant
 
-CONDITIONS = ("material", "version", "environment", "model", "runner", "engine", "tools",
-              "seconds", "origin", "executable_sha256", "runner_profile")
 USAGE_FIELDS = ("input_tokens", "output_tokens", "cached_input_tokens",
                 "reasoning_output_tokens", "cache_write_input_tokens")
 
@@ -74,11 +74,7 @@ def _pair(left, right):
     if left["origin"] == "controlled":
         required += ["executable_sha256", "runner_profile"]
     for key in required:
-        if key == "tools" and left[key].casefold() == "none":
-            continue
-        # The old manual template and moving selectors leave the client version unknown.
-        unversioned = key == "engine" and left[key].casefold() in ("manual-1", "head", "latest")
-        if (unversioned or not session_key(left[key])) and key not in differences:
+        if not protocol.known(key, left[key]) and key not in differences:
             differences.append(key)
     if differences:
         return {"change": "INCOMPARABLE", "differences": differences}
@@ -92,23 +88,28 @@ def _pair(left, right):
     return change
 
 
-def signal(changes, frozen, eligible=True):
+def _signal(changes, frozen, registration, dimension, eligible):
     """A two-sided conditional sign test for a single prespecified task and outcome."""
     counts = Counter(changes)
     worse, better = counts["PASS_TO_FAIL"], counts["FAIL_TO_PASS"]
     discordant = worse + better
     matched = discordant + counts["STABLE_PASS"] + counts["STABLE_FAIL"]
     p = None
-    eligible = eligible and matched >= 8 and matched == len(changes) and frozen
+    planned = bool(registration and dimension in registration["plan"]["dimensions"])
+    alpha = registration["alpha"] if planned else None
+    eligible = (planned and eligible and frozen and matched == len(changes)
+                and matched >= protocol.THRESHOLD["min_pairs"])
     if eligible and discordant:
         tail = sum(math.comb(discordant, i) for i in range(min(worse, better) + 1))
         p = min(1., (2 * tail) / (1 << discordant))
     status = "INSUFFICIENT"
     if eligible:
         status = "NO_SIGNAL"
-        if p is not None and p <= .05 and abs(worse - better) >= .25 * matched:
+        if (p is not None and p <= alpha
+                and 100 * abs(worse - better) >= protocol.THRESHOLD["min_net_pp"] * matched):
             status = "RECHECK_DECLINE" if worse > better else "RECHECK_IMPROVEMENT"
-    return {"status": status, "eligible": eligible,
+    return {"status": status, "eligible": eligible, "planned": planned, "alpha": alpha,
+            "net_change_pp": 100 * (better - worse) / matched if matched else None,
             "matched": matched, "excluded": len(changes) - matched,
             "changes": dict(counts), "discordant": discordant, "sign_p": p,
             "baseline_frozen": frozen}
@@ -135,19 +136,33 @@ def _complete(run, grader):
     return True
 
 
-def compare(log, baselines, currents, grader):
+def compare(log, baselines=None, currents=None, grader=None, *, plan=None, seal=False):
+    registration = None
+    if plan is not None:
+        if baselines is not None or currents is not None or grader is not None:
+            raise ValueError("--plan fixes both windows and grader, omit --baseline, --current and --grader")
+        registration = getattr(log, "registrations", {}).get(plan)
+        if not registration:
+            raise ValueError("no matching registered plan receipt in this store")
+        spec = registration["plan"]
+        baselines, currents, grader = spec["baseline"], spec["current"], spec["grader"]
+    elif seal or not baselines or not currents:
+        raise ValueError("use --plan for a registered comparison or --baseline and --current for exploration")
     if (len(baselines) != len(currents) or len(set(baselines + currents)) != 2 * len(currents)):
         raise ValueError("supply equal numbers of distinct baseline and current periods")
     if len(currents) > 1000:
         raise ValueError("compare at most 1000 periods per window")
     gaps, pairs, series = [], [], defaultdict(list)
-    periods = {}
-    for period in baselines + currents:
-        attempts = report(log, period, grader)["attempts"]
+    periods = {identifier(p): {} for p in baselines + currents}
+    for run in log.runs.values():
+        if run["period"] in periods and run["attempt"] == 1:
+            periods[run["period"]][run["task"], run["role"]] = summary(run, grader)
+    for period, attempts in periods.items():
         if not attempts:
             gaps.append(f"no records for {period}")
-        periods[period] = {(r["task"], r["role"]): r for r in attempts if r["attempt"] == 1}
     keys = sorted({key for period in periods.values() for key in period})
+    if registration:
+        keys = [(spec["task"], spec["role"])]
     frozen = all(label in log.frozen for label in baselines)
     if not frozen:
         gaps.append("unfrozen baseline, exploratory comparisons only")
@@ -166,6 +181,7 @@ def compare(log, baselines, currents, grader):
                 lost_ownership = True
         owners.update(seen)
     blocked = set()
+    observations = []
     for task, role in keys:
         outcomes = dimensions(task, role)
         settings = set()
@@ -175,6 +191,12 @@ def compare(log, baselines, currents, grader):
             # Within a comparable pair, both sides have the same settings.
             if pair["change"] not in ("MISSING", "INCOMPARABLE"):
                 settings.add(tuple(left[k] for k in (*CONDITIONS, "evaluated_with")))
+            if registration:
+                for side, attempt in (("before", left), ("after", right)):
+                    if attempt:
+                        receipts = log.trials[attempt["trial"]]
+                        pair[side + "_receipts"] = dict(start=receipts["start"], finish=receipts.get("finish"),
+                                                       grade=receipts["grades"].get(grader))
             pairs.append(dict(task=task, role=role, baseline=before, current=after,
                               before=left, after=right, **pair))
             for dimension in outcomes:
@@ -183,7 +205,15 @@ def compare(log, baselines, currents, grader):
         timed = [r for r in log.runs.values()
                  if r["period"] in periods and (r["task"], r["role"]) == (task, role)
                  and (r["attempt"] == 1 or r["period"] in baselines)]
+        observations.extend(timed)
         selected = [r for r in timed if r["attempt"] == 1]
+        if len(selected) != len(periods):
+            gaps.append(f"{task} {role} missing planned or selected first attempts")
+            blocked.add((task, role))
+        if registration and any(any(r.get(k) != v for k, v in spec["conditions"].items())
+                                for r in selected):
+            gaps.append(f"{task} {role} observations differ from registered conditions")
+            blocked.add((task, role))
         if lost_ownership and any(r["origin"] == "controlled" for r in selected):
             gaps.append(f"{task} {role} incomplete controlled session ownership")
             blocked.add((task, role))
@@ -213,8 +243,22 @@ def compare(log, baselines, currents, grader):
         if len(settings) > 1:
             gaps.append(f"{task} {role} mixes conditions across pairs")
             blocked.add((task, role))
-    return {"comparison": "matched-8", "pairs": pairs, "gaps": gaps, "signals": [
-        dict(task=t, role=r, dimension=d, **signal(changes, frozen, (t, r) not in blocked))
-        for (t, r, d), changes in series.items()],
-        "limits": "Per task only. Matched counts describe pairs. Only eligible windows support "
-                  "a sign test. Independent matched periods assumed. Confirm on new trials."}
+    evidence = protocol.chronology(log, baselines, currents, observations, registration)
+    gaps.extend(evidence["chronology_gaps"])
+    if len(baselines) < protocol.THRESHOLD["min_pairs"]:
+        gaps.append("fewer than eight planned or selected pairs")
+    signals = []
+    for (task, role, dimension), changes in series.items():
+        eligible = evidence["design"] == "prospective" and (task, role) not in blocked
+        signal = _signal(changes, frozen, registration, dimension, eligible)
+        if registration and not signal["planned"]:
+            gaps.append(f"{task} {role} {dimension} was not registered, descriptive only")
+        signals.append(dict(task=task, role=role, dimension=dimension, **signal))
+    result = dict(comparison=protocol.COMPARATOR, pairs=pairs, gaps=gaps, signals=signals,
+                  limits="Per task only. Matched counts are descriptive. Tests assume independent "
+                         "pairs. A recheck needs independent review and a fresh matched trial. "
+                         "No service-wide or model identity inference.", **evidence)
+    if registration:
+        from .confirmation import annotate
+        annotate(log, result, owners, lost_ownership, seal)
+    return result

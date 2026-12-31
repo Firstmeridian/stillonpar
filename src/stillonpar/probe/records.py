@@ -226,6 +226,12 @@ class Log:
         self.runs = {}
         self._earliest = {}
         self.receipts = {}
+        self.baselines = {}
+        self.trials = {}
+        self.registrations = {}
+        self.assignments = {}
+        self.checkpoints = {}
+        self.confirmations = {}
         self.frozen = self.receipts.keys()
         names = sorted(p.name for p in root.iterdir())
         for name in names:
@@ -233,10 +239,14 @@ class Log:
             if name != self.filename() or path.is_symlink() or not path.is_file():
                 raise ValueError("unexpected file or missing event in trial store")
             envelope = loads(path.read_text(encoding="ascii"))
-            if (not isinstance(envelope, dict) or envelope.get("previous") != self.previous
-                    or envelope.get("digest") != digest([self.previous, envelope.get("event")])):
+            if (not isinstance(envelope, dict) or set(envelope) != {"previous", "event", "digest"}
+                    or envelope["previous"] != self.previous
+                    or envelope["digest"] != digest([self.previous, envelope["event"]])):
                 raise ValueError("trial log integrity check failed")
-            self.apply(envelope["event"], replay=True)
+            try:
+                self.apply(envelope["event"], replay=True)
+            except (KeyError, TypeError, AttributeError, IndexError) as exc:
+                raise ValueError("invalid trial ledger event") from exc
             self.previous = envelope["digest"]
             self.size += 1
 
@@ -244,6 +254,8 @@ class Log:
         return f"{self.size + 1:08d}.json"
 
     def append(self, event):
+        from .protocol import bind
+        event = bind(self, event)
         self.apply(event)
         checksum = digest([self.previous, event])
         private_file(self.root / self.filename(), {"previous": self.previous, "event": event,
@@ -253,12 +265,25 @@ class Log:
 
     def apply(self, event, *, replay=False):
         kind = event["kind"]
+        entry = dict(receipt=digest([self.previous, event]), at=event.get("at"), sequence=self.size + 1)
+        if kind == "registration":
+            from .protocol import enroll
+            return enroll(self, event, entry)
+        if kind in ("checkpoint", "confirmation"):
+            from .confirmation import retain
+            return retain(self, event, entry)
+        for key in ("plan_receipt", "baseline_digest"):
+            if key in event:
+                entry[key] = event[key]
         if kind == "baseline":
             period = identifier(event["period"])
+            if period in self.frozen:
+                raise ValueError("duplicate baseline receipt")
             runs = [r for r in self.runs.values() if r["period"] == period]
             if not runs or any(r["status"] == "pending" for r in runs):
                 raise ValueError("no complete period to freeze")
-            self.receipts[period] = digest([self.previous, event])
+            self.receipts[period] = entry["receipt"]
+            self.baselines[period] = entry
             return
         trial = identifier(event["trial"])
         if kind in ("start", "import"):
@@ -283,18 +308,30 @@ class Log:
             self.runs[trial] = dict(record, attempt=len(earlier) + 1,
                                     origin="manual" if kind == "import" else "controlled",
                                     grades={})
+            self.trials[trial] = dict(start=entry, grades={})
             if kind == "start":
                 self.runs[trial]["status"] = "pending"
             else:
                 self.runs[trial]["grades"][record["grader"]] = event["grade"]
+                self.trials[trial]["finish"] = entry
+                self.trials[trial]["grades"][record["grader"]] = entry
             return
         run = self.runs[trial]
         if kind == "finish" and run["status"] == "pending":
+            if set(event["result"]).intersection({
+                    "trial", "period", "origin", "attempt", "task", "role", "started", "model",
+                    "environment", "seconds", "runner", "tools", "executable_sha256", "runner_profile",
+                    "material", "version", "grader", "grades"}):
+                raise ValueError("finish cannot replace the original trial binding")
             run.update(event["result"])
             validate(run, replay=replay)
             run["grades"][run["grader"]] = event["grade"]
-        elif kind == "regrade" and event["grader"] not in run["grades"]:
+            self.trials[trial]["finish"] = entry
+            self.trials[trial]["grades"][run["grader"]] = entry
+        elif (kind == "regrade" and event["grader"] in GRADERS
+              and event["grader"] not in run["grades"] and run["status"] != "pending"):
             run["grades"][event["grader"]] = event["grade"]
+            self.trials[trial]["grades"][event["grader"]] = entry
         else:
             raise ValueError("invalid or repeated trial transition")
 

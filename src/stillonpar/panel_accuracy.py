@@ -3,6 +3,7 @@
 from .labels import unreported
 from .panel_material import (INITIAL, SEVERITY, digest, fields, items, require,
                              require_explanation, slug, text)
+from .panel_results import inspected_pairs
 
 
 def reference_template(material_id, found):
@@ -90,19 +91,8 @@ def _reference(oracle, material, found):
 def _initial(role, result, found, issues, clean, matches):
     if not result:
         return None
-    inspected = result["inspected"]
     relevant = {ident: _pair(f) for ident, f in found.items() if f["role"] == role}
-    # Independent lists of clauses and files do not establish which combinations
-    # a partial review checked. Older replies only evidence the pairs they flagged.
-    if "pairs" in inspected:
-        pairs = {_pair(p) for p in inspected["pairs"]}
-        coverage = "declared_pairs"
-    elif result["status"] == "partial":
-        pairs = set(relevant.values())
-        coverage = "findings_only"
-    else:
-        pairs = None
-        coverage = "complete"
+    coverage, pairs = inspected_pairs(role, result, found)
 
     def covered(pair):
         return pairs is None or pair in pairs

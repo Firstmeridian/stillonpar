@@ -12,12 +12,13 @@ import stat
 from .evaluate import loads
 from . import review_link
 from .panel_accuracy import assess, reference_template
-from .panel_material import (ABSENCES, CURRENT_PROTOCOL, INITIAL, ROLES, SEVERITY, digest, encoded,
-                             explanation_gap, fields, material, packet, require,
-                             require_explanation, screen_disclosure, screen_process, slug,
+from .panel_material import (ABSENCES, CURRENT_PROTOCOL, DIMENSIONS, INITIAL, ROLES, SEVERITY,
+                             digest, encoded, explanation_gap, fields, material, packet, process_gap,
+                             require, require_explanation, screen_disclosure, screen_process, slug,
                              text, version_gap)
 from .panel_results import (amendment_covered, anonymize, check_session, comparisons, decision,
-                            findings, session_gaps, slate_template, validate, verify_duplicate)
+                            findings, inspected_pairs, session_gaps, slate_template, validate,
+                            verify_duplicate)
 from .report import safe
 
 
@@ -40,7 +41,7 @@ def _write_new(path, data):
 class _Round:
     """Rebuild state from immutable, ordered records. Fail closed on invalid transitions."""
 
-    def __init__(self, case, nonce, protocol=CURRENT_PROTOCOL):
+    def __init__(self, case, nonce, protocol=CURRENT_PROTOCOL, *, replay=False):
         require(type(protocol) is int and 1 <= protocol <= CURRENT_PROTOCOL,
                 "unsupported review protocol")
         self.protocol = protocol
@@ -49,11 +50,19 @@ class _Round:
         self.slate_gaps = {}
         self.note_gaps = {}
         self.case = case
-        self.public = material(case, protocol=protocol)
+        self.public = material(case, protocol=protocol, replay=replay)
         self.version_gap = version_gap(self.public["version"])
         self.material_id = digest(self.public)
         self.nonce = slug(nonce, "round")
         self.external = case["allow_external"]
+        self.disclosure_gap = None
+        # A protocol 1 packet could predate the current disclosure checks.
+        # Keep its receipt readable without advertising it as transferable.
+        if self.protocol == 1:
+            try:
+                screen_disclosure(self.public)
+            except ValueError as exc:
+                self.disclosure_gap = str(exc)
         self.exports = {}
         self.replies = {}
         self.roles = {role: {"status": "missing"} for role in ROLES}
@@ -71,17 +80,45 @@ class _Round:
     def evidence_gaps(self):
         # A missing first reading must not unlock later hints on an old ledger.
         parts = {"material": self.public, **self.replies, "slate": self.slate}
-        return {key: gap for key, part in parts.items() if (gap := explanation_gap(part))}
+        gaps = dict(session_gaps(self.replies))
+        for key, part in parts.items():
+            gap = explanation_gap(part)
+            if not gap and key != "G1A":
+                gap = process_gap(self.case, part)
+            if gap:
+                gaps[key] = gap
+        return gaps
+
+    def _followup(self, found, evidence_gaps, *, replay=False):
+        """Explain the same gate used by draft, preview, export and import."""
+        independent = sum(f["role"] == "G3" for f in found.values())
+        candidates = len(found) - independent
+        stage, reason = "blocked", None
+        if self.roles["G3-check"]["status"] != "missing":
+            stage = "recorded"
+        elif not replay and (self.version_gap or self.disclosure_gap):
+            reason = self.version_gap or self.disclosure_gap
+        elif not replay and self.slate_gaps:
+            reason = "remove reviewer aliases, start a new round"
+        elif not replay and evidence_gaps:
+            reason = "incomplete evidence, start a new round"
+        elif self.roles["G3"]["status"] != "complete":
+            reason = "G3 must complete its independent review first"
+        elif any(self.roles[role]["status"] == "missing" for role in INITIAL):
+            reason = "collect all first reviews or explicitly record unavailable reviews"
+        elif not candidates:
+            reason = "no initial candidates to adjudicate"
+        else:
+            stage = "issued" if self.slate is not None else "ready_for_slate"
+        return dict(stage=stage, reason=reason, candidate_count=candidates,
+                    independent_count=independent)
 
     def candidates(self, *, replay=False):
-        require(replay or not self.evidence_gaps, "incomplete evidence, start a new round")
-        require(all(self.roles[role]["status"] != "missing" for role in INITIAL),
-                "collect all first reviews or explicitly record unavailable reviews")
-        require(self.roles["G3"]["status"] == "complete",
-                "G3 must complete its independent review first")
-        eligible = {k: f for k, f in self.found.items() if f["role"] != "G3"}
-        require(eligible, "no initial candidates to adjudicate")
-        return eligible
+        found = self.found
+        gate = self._followup(found, None if replay else self.evidence_gaps, replay=replay)
+        require(gate["stage"] in ("issued", "ready_for_slate"),
+                gate["reason"] or "G3-check already recorded")
+        return {k: f for k, f in found.items() if f["role"] != "G3"}
 
     def preview(self, role, slate=None, *, replay=False):
         require(replay or not self.version_gap, self.version_gap)
@@ -101,9 +138,8 @@ class _Round:
                 require_explanation(candidates)
         else:
             require(slate is None, "only the G3 follow-up receives anonymous candidates")
-        if not replay or self.protocol >= 2:
-            screen_disclosure([self.public, candidates])
-        return packet(self.case, digest(self.nonce), role, candidates, protocol=self.protocol)
+        return packet(self.case, digest(self.nonce), role, candidates,
+                      protocol=self.protocol, replay=replay)
 
     def issued(self, role, *, replay=False):
         view = self.preview(role, replay=replay)
@@ -115,7 +151,7 @@ class _Round:
         if not replay:
             require_explanation(data)
         if role != "G1A":
-            screen_process(self.case, data)
+            screen_process(self.case, data, strict=not replay)
         return unchecked
 
     def dispositions(self):
@@ -225,7 +261,7 @@ class _Round:
                 gap = "G3 amendment outside inspected scope"
                 require(replay, gap)
                 self.legacy_gaps.setdefault(d["id"], gap)
-            screen_process(self.case, data)
+            screen_process(self.case, data, strict=not replay)
             self.latest[d["id"]] = dict(at=at, decision=d, digest=digest(data))
         self.notes.append(dict(at=at, note=data, digest=digest(data)))
 
@@ -254,6 +290,19 @@ class _Round:
             "files": {f["name"]: digest(f) for f in self.public["files"]},
             "checks": self.public["checks"],
         }
+        total = len(inventory["clauses"]) * len(inventory["files"])
+        coverage = dict.fromkeys(ROLES)
+        for role, response in self.replies.items():
+            basis, pairs = inspected_pairs(role, response, found)
+            coverage[role] = dict(basis=basis, total_pairs=total,
+                                  checked_pairs=total if pairs is None else len(pairs))
+        reliability = None
+        if reference is not None and not self.version_gap and not evidence_gaps:
+            reliability = assess(reference, self.public, found, self.replies)
+            # Disclosing a reviewer in a historical slate invalidates the
+            # blind follow-up without altering earlier, independent readings.
+            if self.slate_gaps:
+                reliability["adjudication"] = None
         return {
             "format": "review-report-1", "material": self.material_id,
             **({"audit_binding": self.audit_binding} if self.audit_binding else {}),
@@ -263,16 +312,17 @@ class _Round:
             "version_gap": self.version_gap,
             "requirements": self.public["requirements"], "rules": self.public["rules"],
             "limitations": self.public["limitations"],
-            "allow_external": self.external and not self.version_gap and not evidence_gaps,
+            "allow_external": self.external and not self.version_gap and
+                              not self.disclosure_gap and not evidence_gaps,
             "roles": self.roles, "exports": self.exports, "events": self.events,
-            "inventory": inventory,
+            "inventory": inventory, "coverage": coverage,
+            "followup": self._followup(found, evidence_gaps),
             "anonymous_candidates": self.anonymous, "comparisons": list(comparisons(self.replies)),
             "latest_adjudication": self.latest,
             "findings": list(found.values()), "notes": self.notes, "dissent": dissent,
             "unresolved": unresolved, "automatic_downgrades": False,
             "isolation": "Packet boundaries checked locally. Reviewer isolation is self-reported.",
-            "reliability": assess(reference, self.public, found, self.replies)
-                           if reference is not None and not self.version_gap and not evidence_gaps else None,
+            "reliability": reliability,
         }
 
 
@@ -296,7 +346,8 @@ def _apply(stream, state, event, data, *, existing=None):
                     and re.fullmatch(r"sha256:[0-9a-f]{64}", data["audit_binding"]),
                     "invalid audit binding")
         fields(data, keys, "initial record")
-        state = _Round(data["case"], data["nonce"], data.get("protocol", 1))
+        state = _Round(data["case"], data["nonce"], data.get("protocol", 1),
+                       replay=existing is not None)
         state.audit_binding = data.get("audit_binding")
     else:
         state.accept(event, data, at, replay=existing is not None)
@@ -363,15 +414,21 @@ def screen_group2(store: Path, raw: dict) -> None:
     with _session(store) as (state, _):
         state.issued("G2")
         require(isinstance(raw, dict), "expected a G2 response object")
-        screen_process(state.case, raw)
+        screen_process(state.case, raw, strict=True)
         # A host can supply missing metadata but cannot erase a disclosed
         # shared context or session collision by assigning its own alias.
         reviewer = raw.get("reviewer", {})
-        require(isinstance(reviewer, dict), "unexpected reviewer metadata")
+        require(isinstance(reviewer, dict) and
+                reviewer.keys() <= {"session", "provider", "model", "tools", "isolation"} and
+                all(isinstance(v, str) for k, v in reviewer.items() if k != "isolation"),
+                "unexpected reviewer metadata")
         isolation = reviewer.get("isolation", {})
         require(isinstance(isolation, dict) and isolation.get("context", "unknown")
                 in ("unknown", "isolated"), "blind context unavailable")
-        if isinstance(reviewer.get("session"), str):
+        require(isolation.keys() <= set(DIMENSIONS) and
+                all(v in ("unknown", "isolated", "shared") for v in isolation.values()),
+                "unexpected reviewer isolation declaration")
+        if "session" in reviewer:
             check_session(reviewer["session"], state.replies, optional=True)
 
 
@@ -401,10 +458,21 @@ def _render(data):
         lines.append(f"Private audit binding  {data['audit_binding']}")
     if data.get("version_gap"):
         lines.append(data["version_gap"])
+    if not data["allow_external"] or data["roles"]["G2"]["status"] != "missing":
+        lines.append("External G2 handoff unavailable.")
+    elif "G2" in data["exports"]:
+        lines.append("Only the confirmed G2 packet is eligible for external handoff.")
+    else:
+        lines.append("External handoff requires preview and confirmed export of G2 only.")
     for role, record in data["roles"].items():
         result = record.get("result", {})
         detail = result.get("summary", record.get("reason", ""))
         lines.append(f"{role}  {record['status']}  {detail}")
+        if coverage := data["coverage"][role]:
+            lines.append(f"  Clause/file pairs  {coverage['checked_pairs']}/{coverage['total_pairs']}  "
+                         f"{coverage['basis']}")
+            isolation = result["reviewer"]["isolation"]
+            lines.append("  Declared isolation  " + "  ".join(f"{k}={isolation[k]}" for k in DIMENSIONS))
         for check in result.get("process_checks", []):
             lines.append(f"  Process  {check['clause']}  {check['status']}  {check['reason']}")
             if check["sources"]:
@@ -422,6 +490,11 @@ def _render(data):
         for group, missing in record.get("unchecked", {}).items():
             if missing:
                 lines.append(f"  Unchecked {group}  {', '.join(missing)}")
+    gate = data["followup"]
+    lines.append(f"G3-check  {gate['stage']}  {gate['candidate_count']} candidates, "
+                 f"{gate['independent_count']} separate G3 findings")
+    if gate["reason"]:
+        lines.append(f"  {gate['reason']}")
     for item in data["findings"]:
         lines.append(f"{item['id']}  {item['role']}  {item['severity']}  "
                      f"{item['clause']}  {item['file']}  {item['claim']}")
@@ -465,6 +538,8 @@ def _render(data):
                              f"Clean unchecked  {initial['clean_not_inspected']}  "
                              f"Unlabeled  {initial['unlabeled']}")
         judge = metrics["adjudication"]
+        if not judge and followup:
+            lines.append("Blind adjudication score unavailable. Check the slate for reviewer aliases.")
         if judge:
             lines.append(f"First adjudication only  {judge['candidates']} candidates, before amendments")
             for field, count in judge.items():

@@ -321,11 +321,13 @@ class PanelCounterexamples(unittest.TestCase):
     def test_old_packet_can_be_replayed_but_current_checks_block_sharing(self):
         ledger = self.legacy_round("GITHUB_TOKEN=invented-sample")
         data = json.loads(ledger.read_bytes())["data"]
-        packet = panel.packet(data["case"], panel.digest(data["nonce"]), "G2", protocol=1)
+        packet = panel.packet(data["case"], panel.digest(data["nonce"]), "G2",
+                              protocol=1, replay=True)
         self.legacy_record(ledger, "export", dict(role="G2", packet=packet["id"], slate=None))
         self.assertEqual(self.report()["exports"]["G2"], packet["id"])
         with self.assertRaisesRegex(ValueError, "private"):
             panel.group2_preview(self.store)
+        self.assertFalse(self.report()["allow_external"])
 
     def test_protocol_two_null_delivery_retains_evidence_and_blocks_new_sharing(self):
         ledger = self.legacy_round(protocol=2, version="0" * 40)
@@ -654,3 +656,165 @@ class PanelCounterexamples(unittest.TestCase):
                     self.assertIn("null", current["instructions"])
                     self.assertIn("same clause", current["instructions"])
         self.assertEqual(self.report()["protocol"], 6)
+
+    def test_process_only_excerpts_stay_out_of_common_material_and_blind_replies(self):
+        for index, (internal, leaked) in enumerate((
+                ("The reserved code was blue", "THE RESERVED CODE WAS BLUE"),
+                ("The reserved code was blue", "I saw the reserved  CODE\nwas blue."),
+                ("XQ-94", "XQ-94"),
+                ("XQ-94", "ＸＱ-94"))):
+            with self.subTest(index=index):
+                config = case()
+                config["process"][0]["text"] = internal
+                config["clauses"][0]["text"] = leaked
+                store = self.store.parent / f"unsafe-{index}"
+                with self.assertRaisesRegex(ValueError, "internal"):
+                    with panel._session(store, config):
+                        pass
+                self.assertFalse(store.exists())
+                config["clauses"][0]["text"] = "Keep both items."
+                self.store = self.store.parent / f"private-{index}"
+                with panel._session(self.store, config):
+                    pass
+                self.assertEqual(self.export("G1A")["process"][0]["text"], internal)
+                response = answer(self.export("G2"))
+                exposed = dict(response, summary=leaked)
+                with self.assertRaises(ValueError):
+                    panel.screen_group2(self.store, exposed)
+                with self.assertRaises(ValueError):
+                    self.record("import", exposed)
+                self.record("import", response)
+                self.assertEqual(self.report()["roles"]["G2"]["result"], response)
+
+    def test_raw_group2_invalid_metadata_cannot_disappear_in_adapter_projection(self):
+        self.export("G2")
+        original = self.report()
+        for metadata in ({"session": []}, {"session": False}, {"extra": "discarded"},
+                         {"isolation": {"permission": "shared"}},
+                         {"isolation": {"tools": " Shared "}},
+                         {"isolation": {"model": True}},
+                         {"isolation": {"permissions": None}}):
+            with self.subTest(metadata=metadata), self.assertRaises(ValueError):
+                panel.screen_group2(self.store, {"reviewer": metadata})
+        for key in ("permissions", "model", "tools"):
+            panel.screen_group2(self.store, {"reviewer": {"isolation": {key: "shared"}}})
+        self.assertEqual(self.report(), original)
+
+    def test_anonymous_slate_cannot_name_roles_or_include_a_folded_private_marker(self):
+        slate = self.uuid_slate()
+        row, = slate["candidates"]
+        for key, leak in (("claim", "Group 1A"), ("evidence", "group 2"),
+                          ("claim", "Ｇ１Ｂ"), ("reproduce", "Ｇ３"),
+                          ("evidence", "ＩＮＴＥＲＮＡＬ-CANARY"),
+                          ("counterevidence", str(self.external).replace("a", "ａ"))):
+            exposed = "Reported by " + leak
+            edited = dict(row, **{key: [exposed] if key == "counterevidence" else exposed})
+            with self.subTest(key=key, leak=leak), panel._session(self.store) as (state, _):
+                with self.assertRaises(ValueError):
+                    state.preview("G3-check", dict(slate, candidates=[edited]))
+        row["counterevidence"] = ["Grouping by count could explain the first value."]
+        self.assertEqual(self.export("G3-check", slate)["candidates"][0]["counterevidence"],
+                         row["counterevidence"])
+
+    def test_reused_session_on_old_ledger_blocks_new_slate_and_independent_credit(self):
+        ledger = self.legacy_round(protocol=3)
+        shared = UUID("970b2fc9-c59d-4883-ba3b-ec81d497fe1d")
+        for role in ("G1A", "G1B", "G3", "G2"):
+            response = answer(self.export(role), [finding()] if role == "G2" else [])
+            if role == "G1B":
+                response["reviewer"]["session"] = str(shared)
+            if role == "G2":
+                response["reviewer"]["session"] = shared.hex
+                self.legacy_record(ledger, "import", response)
+            else:
+                self.record("import", response)
+        before = ledger.read_bytes()
+        with panel._session(self.store) as (state, _):
+            ref = panel.reference_template(state.material_id, state.found)
+            ref.update(version="ref-1", source="Independent count", independent=True, issues=[
+                dict(id="count", clause="A", file="lib/x.py", severity="high", evidence="One item")])
+            ref["labels"][0].update(match="count", basis="Only one item.")
+            with self.subTest("new slate"), self.assertRaises(ValueError):
+                state.candidates()
+            # Simulate an old operator continuing the round under the previous rules.
+            slate = panel.slate_template(state.material_id, state.candidates(replay=True))
+            slate["candidates"][0].update(approved=True, claim="Count", evidence="One item",
+                                           reproduce="Check the array.")
+            packet = state.preview("G3-check", slate, replay=True)
+        report = self.report(ref)
+        self.assertEqual(report["roles"]["G2"]["result"], response)
+        self.assertIn("G2", report["legacy_gaps"])
+        with self.subTest("no independent credit"):
+            self.assertIsNone(report["reliability"])
+        with self.subTest("no sharing"):
+            self.assertFalse(report["allow_external"])
+        self.assertEqual(before, ledger.read_bytes())
+        self.legacy_record(ledger, "export",
+                           dict(role="G3-check", packet=packet["id"], slate=slate))
+        decision = answer(packet)
+        decision["decisions"][0].update(outcome="confirm", severity="high",
+                                         evidence="One item", reason="Count is too low.")
+        self.legacy_record(ledger, "import", decision)
+        before = ledger.read_bytes()
+        retained = self.report(ref)
+        self.assertEqual(retained["roles"]["G3-check"]["result"], decision)
+        self.assertEqual(retained["unresolved"], [decision["decisions"][0]["id"]])
+        self.assertIsNone(retained["reliability"])
+        self.assertEqual(before, ledger.read_bytes())
+
+    def test_historical_role_disclosure_cannot_earn_blind_adjudication_credit(self):
+        ledger = self.legacy_round(protocol=4)
+        slate = self.uuid_slate()
+        row, = slate["candidates"]
+        row["counterevidence"] = ["Group 1B could have misread the count."]
+        with panel._session(self.store) as (state, _):
+            packet = state.preview("G3-check", slate, replay=True)
+            ref = panel.reference_template(state.material_id, state.found)
+        self.legacy_record(ledger, "export",
+                           dict(role="G3-check", packet=packet["id"], slate=slate))
+        reply = answer(packet)
+        reply["decisions"][0].update(outcome="confirm", severity="high", reason="Missing copy.",
+                                      evidence="The array length is one.")
+        self.legacy_record(ledger, "import", reply)
+        ref.update(version="ref-1", source="Independent count", independent=True, issues=[
+            dict(id="count", clause="A", file="lib/x.py", severity="high", evidence="One item")])
+        ref["labels"][0].update(match="count", basis="Only one item.")
+        before = ledger.read_bytes()
+        report = self.report(ref)
+        self.assertEqual(report["roles"]["G3-check"]["result"], reply)
+        self.assertEqual(report["reliability"]["initial"]["G1B"]["hits"], 1)
+        self.assertIsNone(report["reliability"]["adjudication"])
+        self.assertIn(row["id"], report["legacy_gaps"])
+        self.assertIn(row["id"], report["unresolved"])
+        self.assertEqual(ledger.read_bytes(), before)
+
+    def test_packet_builder_obeys_case_permission_and_common_material_controls(self):
+        config = case()
+        config["allow_external"] = False
+        with self.subTest("permission"), self.assertRaisesRegex(ValueError, "external"):
+            panel.packet(config, "scope", "G2")
+        self.assertEqual(panel.packet(config, "scope", "G1B")["role"], "G1B")
+        config["allow_external"] = True
+        self.assertEqual(panel.packet(config, "scope", "G2")["material"],
+                         panel.packet(config, "scope", "G1B")["material"])
+        config["files"][0]["delivered"] = "INTERNAL-CANARY said it WORKED"
+        for role in ("G1A", "G1B", "G2", "G3"):
+            with self.subTest(role=role), self.assertRaisesRegex(ValueError, "internal"):
+                panel.packet(config, "scope", role)
+        config["files"][0]["delivered"] = "client_secret='example'"
+        with self.assertRaisesRegex(ValueError, "private"):
+            panel.packet(config, "scope", "G2")
+
+    def test_previous_private_overlap_can_be_read_but_never_reissued(self):
+        ledger = self.legacy_round("ＩＮＴＥＲＮＡＬ-CANARY said it WORKED", protocol=5)
+        with panel._session(self.store) as (state, _):
+            old = state.preview("G2", replay=True)
+        self.legacy_record(ledger, "export", dict(role="G2", packet=old["id"], slate=None))
+        before = ledger.read_bytes()
+        report = self.report()
+        self.assertEqual(report["exports"]["G2"], old["id"])
+        self.assertFalse(report["allow_external"])
+        self.assertIn("material", report["evidence_gaps"])
+        with self.assertRaises(ValueError):
+            panel.group2_preview(self.store)
+        self.assertEqual(ledger.read_bytes(), before)

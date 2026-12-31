@@ -515,6 +515,7 @@ def _run(args):
 
 
 def register(sub):
+    from .html_report import output_format
     parser = sub.add_parser("review", help="Prepare independent reviews and append adjudications.")
     commands = parser.add_subparsers(dest="review_command", required=True)
     prepare = commands.add_parser("prepare", help="Draft a private review from an approved audit.",
@@ -523,7 +524,7 @@ def register(sub):
     prepare.set_defaults(handler=_run)
     review_link.options(prepare, required=True)
     prepare.add_argument("--out", required=True, type=Path, help="New private file outside the checkout")
-    prepare.add_argument("--format", choices=("text", "json"), default="text")
+    output_format(prepare)
     for name, description in (
         ("init", "Freeze one explicitly approved case in a new private directory."),
         ("preview", "Inspect the complete role packet before export."),
@@ -538,7 +539,7 @@ def register(sub):
         command = commands.add_parser(name, help=description, description=description)
         command.set_defaults(handler=_run)
         command.add_argument("--store", required=True, type=Path, help="Private local review directory")
-        command.add_argument("--format", choices=("text", "json"), default="text")
+        output_format(command, html=name == "report")
         if name in ("init", "import", "append"):
             command.add_argument("--input", type=Path, required=True)
         if name == "init":

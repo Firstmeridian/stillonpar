@@ -4,16 +4,12 @@ import json
 from pathlib import Path
 import sys
 
-from . import integrations, panel, prepare, probe
+from . import html_report, integrations, panel, prepare, probe
 from .evaluate import evaluate, loads
 from .mappings import mapping_report, render_mappings, render_snapshot, snapshot
 from .timeline import render_timeline, timeline
 from .review import review
 from .report import render, report, safe
-
-
-def output_format(parser):
-    parser.add_argument("--format", choices=("text", "json"), default="text")
 
 
 def history_options(command, *, required):
@@ -67,25 +63,25 @@ def parser():
     history_options(audit, required=False)
     audit.add_argument("--repo", type=Path, help="Git checkout root for review-1")
     audit.add_argument("--snapshot", type=Path, action="append", help="Allow a saved snapshot.")
-    output_format(audit)
+    html_report.output_format(audit, html=True)
     history = sub.add_parser("history", help="Inspect selected Codex pages and gaps.")
     history_options(history, required=True)
     history.add_argument("--links", type=Path, help="review-1 file with dated declarations")
     history.add_argument("--include-text", action="store_true",
                          help="Display texts and commands from already sanitized fixtures.")
-    output_format(history)
+    html_report.output_format(history)
     versions = sub.add_parser("versions", help="Verify B/T/D/N references and corrections.")
     versions.add_argument("--repo", type=Path, required=True)
     versions.add_argument("--input", type=Path, required=True)
     versions.add_argument("--snapshot", type=Path, action="append", help="Allow a saved snapshot.")
-    output_format(versions)
+    html_report.output_format(versions)
 
     snap = sub.add_parser("snapshot", help="Preview selected files or save to a new private file.")
     snap.add_argument("--repo", type=Path, required=True)
     snap.add_argument("--file", action="append", required=True, help="Literal path relative to repo")
     snap.add_argument("--out", type=Path, help="New file outside the target repository")
     snap.add_argument("--confirm", help="ID printed by preview")
-    output_format(snap)
+    html_report.output_format(snap)
     probe.register(sub)
     panel.register(sub)
     prepare.register(sub)
@@ -118,10 +114,20 @@ def run(args):
 
 
 def main(argv=None):
-    args = parser().parse_args(argv)
+    root = parser()
+    args = root.parse_args(argv)
+    if args.format != "html" and (getattr(args, "lang", None) or getattr(args, "include_labels", False)):
+        root.error("--lang and --include-labels require --format html")
     try:
         result, formatter = run(args)
-        if args.format == "json":
+        if args.format == "html":
+            document = html_report.render(result, args.lang or "en", args.include_labels)
+            # A standalone file declares UTF-8 even when stdout uses a legacy locale.
+            if hasattr(sys.stdout, "buffer"):
+                sys.stdout.buffer.write((document + "\n").encode("utf-8"))
+            else:
+                print(document)
+        elif args.format == "json":
             print(json.dumps(result, ensure_ascii=True, allow_nan=False, indent=2))
         else:
             print(formatter(result))

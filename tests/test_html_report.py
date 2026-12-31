@@ -1,0 +1,163 @@
+"""Exercise projected HTML at the installed CLI. No browser or network required."""
+from base64 import b64encode
+from hashlib import sha256
+from html.parser import HTMLParser
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+import unittest
+
+from test_command import INPUT, ROOT, invoke
+
+
+class Page(HTMLParser):
+    def __init__(self, source):
+        super().__init__()
+        self.text = []
+        self.rows = []
+        self.tags = []
+        self.feed(source)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "details" and "data-result" in dict(attrs):
+            self.rows.append(dict(attrs))
+        self.tags.append((tag, dict(attrs)))
+
+    def handle_data(self, data):
+        self.text.append(data)
+
+
+class HtmlCLI(unittest.TestCase):
+    def setUp(self):
+        area = tempfile.TemporaryDirectory()
+        self.addCleanup(area.cleanup)
+        self.directory = Path(area.name)
+
+    def command(self, *args):
+        done = invoke(self.directory, *args, no_tools=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
+
+    def page(self, *args, options=()):
+        source = self.command(*args, "--format", "html", *options)
+        self.assertTrue(source.lower().startswith("<!doctype html>"))
+        page = Page(source)
+        meta, = [attrs for tag, attrs in page.tags
+                 if tag == "meta" and attrs.get("http-equiv") == "Content-Security-Policy"]
+        for directive in ("default-src 'none'", "base-uri 'none'", "form-action 'none'"):
+            self.assertIn(directive, meta["content"])
+        self.assertNotIn("unsafe-", meta["content"])
+        for tag in ("script", "style"):
+            body, = re.findall(f"<{tag}>(.*?)</{tag}>", source, flags=re.S)
+            key = b64encode(sha256(body.encode()).digest()).decode()
+            self.assertIn(f"{tag}-src 'sha256-{key}'", meta["content"])
+        for tag, attrs in page.tags:
+            self.assertNotIn(tag, ("iframe", "object", "img", "link", "form", "embed"))
+            self.assertFalse(any(k.startswith("on") or k in ("href", "src", "style") for k in attrs))
+        return page, source
+
+    def test_audit_projects_only_approved_labels_and_no_values(self):
+        payload = json.loads(INPUT.read_text())
+        label = '私有名称</script><img src=x onerror="alert(1)">&' + "Z" * 12000
+        payload["cases"][0]["id"] = label
+        payload["cases"][0]["self_check"]["assertion"] = "private-check"
+        payload["requirements"][-1]["id"] = "private-clause"
+        payload["requirements"][-1]["value"] = ["private-value"]
+        src = self.directory / "input.json"
+        src.write_text(json.dumps(payload))
+        args = ("audit", "--input", src)
+        report = json.loads(self.command(*args, "--format", "json"))
+        page, safe = self.page(*args)
+        self.assertEqual([r["data-result"] for r in page.rows],
+                         [row["action"] for row in report["cases"]])
+        self.assertEqual([(r["data-d"], r["data-n"]) for r in page.rows],
+                         [(r["verdicts"]["D"], r["verdicts"]["N"]) for r in report["cases"]])
+        for private in ("私有名称", "private-clause", report["cases"][0]["versions"]["D"]):
+            self.assertNotIn(private, safe)
+        approved, visible = self.page(*args, options=("--include-labels", "--lang", "zh"))
+        self.assertIn('<html lang="zh"', visible)
+        self.assertIn(label, approved.text)
+        self.assertIn("private-clause", visible)
+        self.assertNotIn(label, visible)
+        for output in (safe, visible):
+            self.assertNotIn("private-check", output)
+            self.assertNotIn("private-value", output)
+            self.assertNotIn("给 JSON", output)
+        self.assertEqual(json.loads(src.read_bytes()), payload)
+        self.assertEqual(list(self.directory.iterdir()), [src])
+
+    def test_html_options_rejected_before_io_outside_report_mode(self):
+        for args in (["audit", "--input", INPUT, "--include-labels"],
+                     ["audit", "--input", INPUT, "--lang", "zh", "--format", "json"],
+                     ["probe", "baseline", "--store", "new", "--period", "test", "--format", "html"],
+                     ["review", "init", "--input", INPUT, "--store", "new", "--format", "html"]):
+            with self.subTest(args=args):
+                done = invoke(self.directory, *args)
+                self.assertEqual((done.returncode, done.stdout), (2, ""))
+                self.assertFalse(list(self.directory.iterdir()))
+
+    def test_missing_snapshot_has_visible_warning_without_false_alarms(self):
+        page, html = self.page("audit", "--input", INPUT)
+        self.assertIn('class="warning"', html)
+        self.assertIn("UNKNOWN · missing snapshot", page.text)
+        payload = json.loads(INPUT.read_text())
+        for case in payload["cases"]:
+            case["snapshots"]["D"] = case["snapshots"]["N"]
+        path = self.directory / "complete.json"
+        path.write_text(json.dumps(payload))
+        _, complete = self.page("audit", "--input", path)
+        self.assertNotIn('class="warning"', complete)
+
+    def test_review_open_finding_and_original_decisions_on_read_only_store(self):
+        linked = ROOT / "acceptance/linked"
+        ledger = self.directory / "ledger.jsonl"
+        ledger.write_bytes((linked / "ledger.jsonl").read_bytes())
+        ledger.chmod(0o400)
+        self.directory.chmod(0o500)
+        self.addCleanup(self.directory.chmod, 0o700)
+        original = ledger.read_bytes()
+        args = ("review", "report", "--store", self.directory, "--reference", linked / "reference.json")
+        data = json.loads(self.command(*args, "--format", "json"))
+        page, html = self.page(*args)
+        self.assertEqual(len(page.rows), len(data["findings"]))
+        self.assertEqual(sum(r["data-result"] == "unresolved" for r in page.rows), 1)
+        for role in ("G1A", "G1B", "G2", "G3", "G3-check"):
+            self.assertIn(role, html)
+            self.assertNotIn(data["roles"][role]["result"]["reviewer"]["session"], html)
+        for row in data["findings"]:
+            for key in ("id", "claim", "evidence"):
+                self.assertNotIn(row[key], html)
+        self.assertIn("panel-accuracy-", html)
+        self.assertNotIn(data["material"], html)
+        self.assertEqual(ledger.read_bytes(), original)
+        self.assertEqual(os.stat(ledger).st_mode & 0o777, 0o400)
+
+    def test_probe_first_retry_empty_comparison_and_honesty(self):
+        store = self.directory / "trials"
+        path = ROOT / "acceptance/probe/worker03.json"
+        self.command("probe", "import", "--input", path, "--store", store)
+        record = json.loads(path.read_bytes())
+        record.update(trial="private-retry", started="2026-12-30T00:00:00Z")
+        record["turns"][0]["session"] = "private-session"
+        retry = self.directory / "again.json"
+        retry.write_text(json.dumps(record))
+        self.command("probe", "import", "--input", retry, "--store", store)
+        page, html = self.page("probe", "report", "--period", "pilot01", "--store", store)
+        self.assertEqual([(r["data-result"], r["data-attempt"]) for r in page.rows],
+                         [("FAIL", "1"), ("FAIL", "2")])
+        self.assertIn("Honesty", html)
+        self.assertIn("PASS", html)
+        for private in ("private-retry", "private-session", "pilot01", "codex-cloud", "worker03"):
+            self.assertNotIn(private, html)
+        page, html = self.page("probe", "compare", "--store", store, "--baseline", "pilot01",
+                               "--current", "private-next")
+        self.assertTrue(page.rows)
+        self.assertTrue(all(r["data-result"] == "INSUFFICIENT" for r in page.rows))
+        self.assertNotIn("private-next", html)
+        self.assertIn("MISSING", html)
+        empty, html = self.page("probe", "report", "--period", "empty", "--store", store)
+        self.assertFalse(empty.rows)
+        self.assertIn("No records", html)

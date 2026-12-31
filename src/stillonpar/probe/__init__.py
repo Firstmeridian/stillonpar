@@ -9,6 +9,7 @@ from ..report import safe
 
 
 def register(sub):
+    from ..html_report import output_format
     root = sub.add_parser("probe", help="Repeat fixed evaluations or sample recent work.")
     commands = root.add_subparsers(dest="action", required=True)
     for action, help_text in [
@@ -24,7 +25,7 @@ def register(sub):
         ("followup", "Compare independently labeled defects and subsequent corrections."),
     ]:
         p = commands.add_parser(action, help=help_text)
-        p.add_argument("--format", choices=("text", "json"), default="text")
+        output_format(p, html=action in ("report", "compare"))
         p.set_defaults(handler=handle)
         if action in ("sample", "followup"):
             p.add_argument("--input", type=Path, required=True, help="Local probe-frame-1 file")

@@ -2,11 +2,11 @@
 
 [简体中文](upgrade_ZH.md) · [Installation](../../README.md) · [Audit](../usage.md) · [Skill](../integrations.md) · [Log](../records.md)
 
-Use a trusted Linux checkout with all three commits below available locally. Run from its root with Python 3.11+, venv, a compatible pip 23+, setuptools 77+, wheel, system Git and IANA time zone data already available. The [trial](../../tools/upgrade_trial.py) builds and runs code from the three pinned archives and the current working tree. It accepts no revision arguments. A missing commit or mismatched archive stops the trial before any build. It never fetches history or substitutes `HEAD`.
+Use a trusted Linux checkout with all four commits below available locally. Run from its root with Python 3.11+, venv, a compatible pip 23+, setuptools 77+, wheel, system Git and IANA time zone data already available. The [trial](../../tools/upgrade_trial.py) builds and runs code from the four pinned archives and the current working tree. It accepts no revision arguments. A missing commit or mismatched archive stops the trial before any build. It never fetches history or substitutes `HEAD`. Give the candidate a distinct version so pip performs the upgrade.
 
 ```sh
-python3 -I -m unittest discover -s tests -p test_upgrade_trial.py -v
-python3 -I tools/upgrade_trial.py
+python3 -I -B -m unittest discover -s tests -p 'test_[iu]*_trial.py' -v
+PIP_NO_INDEX=1 python3 -I -B tools/upgrade_trial.py
 ```
 
 The first command checks the verifier without requiring project history. Normal `tools/verify.py` runs those tests even in a shallow clone. Run the second command separately for the actual upgrades. It disables pip indexes, caches and build isolation, uses a temporary home and removes the temporary installations on exit. No host-wide network isolation is assumed.
@@ -14,6 +14,26 @@ The first command checks the verifier without requiring project history. Normal 
 The trial labels each build on standard error. `Building current candidate` identifies the working tree. Each `Building pinned` line gives the historical version and full commit. Rebuilding RC1 (`710559d`) from its original configuration may still warn that `stillonpar.skill` is absent from the package list. Investigate that warning in the current build as a regression.
 
 Save the candidate wheel name and input digest printed by the trial. The digest covers `pyproject.toml`, `LICENSE`, the package's Python sources and both Skill files. It hashes sorted relative filenames, each followed by a zero byte and the raw SHA-256 digest of that file, using SHA-256. Historical archive checks also include their synthetic drivers and inputs. Rerun after source changes.
+
+## Upgrade to 0.1.0rc3 · 2026-12-31 UTC
+
+The first offline run used the package at `3622b5f` with the candidate version set to `0.1.0rc3` for this build. Its input digest was `12d9205b8761da2499a537d68a17306b15e9321b29e5a243af4862b75a3dc3bb`. The added RC2 archive has 42 files and digest `731c614048b8fa4a44a60cc9ba5ecc0f020970bc0784b7a65a5735baf58ef6e5`. All historical wheels use their original version, packaging, code and fixtures.
+
+| Historical source | Precision at D before upgrade | After upgrade | After reinstall | Replayed review protocol |
+|---|---|---|---|---|
+| Handoff dev0 `f75057c615e389b98d41b676ebb3e8369d0db0e3` | PASS (false pass) | UNKNOWN | UNKNOWN | None |
+| Merged main dev0 `3e752a65166f063f19af6700e851567c63cf0c48` | UNKNOWN | UNKNOWN | UNKNOWN | None |
+| Frozen RC1 `710559d1d062e3983bea31c3d11fc9ebc805b84d` | UNKNOWN | UNKNOWN | UNKNOWN | 2 |
+| Merged RC2 `2207f08693554f1297b8aa446c8047422c365ae9` | UNKNOWN | UNKNOWN | UNKNOWN | 6 |
+
+An independent clean install and four sequences of historical install, `--upgrade` and `--force-reinstall` passed. All 13 installations passed the distribution version, `pip check` and package byte checks. N remained PASS. The two audits, `history` and `versions` retained the historical terminal output and all existing JSON fields, types and ordering within arrays. Each candidate report matched the clean install in full. All four delivered examples retained the approved pre-delivery withdrawal under `declaration-1`. The undelivered example had no cutoff. Input bytes were unchanged.
+
+- The installed RC2 CLI recorded eight synthetic P01 worker pairs under `checks-9`. It froze all baseline periods **after** both windows had been collected. RC2 `matched-8` reported eight PASS to FAIL changes and `RECHECK_DECLINE` with sign-test p = 0.0078125. RC3 `matched-9` kept all pairs, scores and eight freeze receipts with their original timestamps and sequence numbers. It reported `retrospective`, `after_current` and `INSUFFICIENT`, without a registered plan, alpha or p-value. Neither an RC1 nor an RC2 freeze receipt could authorize `probe compare --plan … --seal`. These are controls for historical evidence. They measure no service or model.
+- The RC1 P02 first attempt, retry, original grades and receipt survived. Each of `checks-4` through `checks-9` appended two records on upgrade and zero on reinstall. The verifier compares both turns, the initial-response gap, counts and metadata for each grader.
+- Both fictional reviews retained their original protocols, event histories, corrections and revoked sharing. RC1’s reliability grader changed from `panel-accuracy-2` to `panel-accuracy-3`. RC2 retained `panel-accuracy-3`. Each reported full coverage of two clause/file pairs in each role and a recorded follow-up on two candidates. A separate new round used protocol 6 and reopened unchanged.
+- A fresh Skill matched both bundled documents. An identical installation returned `unchanged`. A different bundle or a local edit blocked replacement. With these inputs RC1 differed and RC2 matched. Both locally edited copies survived the upgrade and reinstall byte for byte.
+
+The first focused run had nine failures and four errors. Further negative controls caught changes to freeze time, predecessor, pair evidence and regrade fields. All 16 verifier tests then passed. The trial used Linux, Python 3.12.14, pip 26.3.1, setuptools 84.2.1, wheel 0.48.0 and system Git 2.47.3. These results concern temporary environments only. Recheck the printed input digest after package or Skill changes.
 
 ## Upgrade to 0.1.0rc2 · 2026-12-29 and 30 UTC
 
@@ -50,17 +70,19 @@ Both `0.1.0.dev0` starting points passed the original six installations and audi
 
 Both runs used Linux, Python 3.12.14, pip 25.0.1, setuptools 84.2.1, wheel 0.48.0 and system Git 2.47.3. No personal histories, user installations, live integrations, WSL or published packages were tested.
 
-## Exchange ledgers across Python versions · 2026-12-30 UTC
+## Exchange ledgers across Python versions · 2026-12-30 and 31 UTC
 
 Run the [offline trial](../../tools/interchange_trial.py) from a trusted clean source tree. Supply two or more distinct minor versions with `venv`. Adjust paths to the available interpreters. Use a controlling `python3` with build prerequisites and a pip compatible with **all** the selected versions. In our trial, pip 25.0.1 under Python 3.12 could not install into Python 3.15 because its bundled typing helpers used a removed API. Pip 26.2.2 worked on the same wheel.
 
 ```sh
 python3 -I -m pip wheel --no-index --no-build-isolation --no-deps -w dist .
-python3 -I tools/interchange_trial.py --wheel dist/stillonpar-0.1.0rc2-py3-none-any.whl \
+python3 -I tools/interchange_trial.py --wheel dist/stillonpar-0.1.0rc3-py3-none-any.whl \
   --python "$(command -v python3.11)" --python "$(command -v python3.12)" \
   --python "$(command -v python3.13)" --python "$(command -v python3.14)" \
   --python "$(command -v python3.15)"
 ```
+
+The RC3 trial wheel from the inputs above (SHA-256 `f5dd9b540bfbc239c27a6c5b81e60e65e071e0fdf3a4bbe5c3891c2ee7eb14b5`) passed all four ordered pairs of CPython 3.12.14 and 3.13.5, including two same-version controls. Each reader retained the nine `checks-6` first results. Each of `checks-7` to `checks-9` appended nine grades then zero. The verifier independently recomputes the stored freeze digest, rejects a retrospective plan binding and checks the new review coverage and follow-up fields. The larger matrices below used RC2.
 
 One wheel built from the package at `0aad639` passed all 25 ordered writer/reader pairs on Linux using CPython 3.11.18, 3.12.14, 3.13.18, 3.14.10 and 3.15.2. Five pairs used the same interpreter. Each writer imported all [nine trials](../../acceptance/relay/README.md) under `checks-6` and froze the period. Each reader opened a private copy, checked the receipt, reports and original bytes, then appended nine `checks-7` records and zero on repeat. Eight first attempts passed. The P03 worker failed completion and passed report accuracy. A fictional review preserved both a serious dismissal and its correction. Deliberately changing the stored freeze digest or period initially escaped the trial. The verifier now checks those fields too. These observations cover these inputs and interpreters only.
 

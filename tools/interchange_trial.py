@@ -36,9 +36,13 @@ def check_writer(baseline, panel, freeze):
     require(baseline["frozen"] is True and re.fullmatch(r"sha256:[0-9a-f]{64}", baseline["receipt"]),
             "Missing freeze receipt")
     same(freeze["digest"], baseline["receipt"], "freeze receipt")
+    payload = json.dumps([freeze["previous"], freeze["event"]], sort_keys=True, separators=(",", ":"))
+    same(freeze["digest"], "sha256:" + hashlib.sha256(payload.encode()).hexdigest(), "stored freeze")
     require(freeze["event"]["kind"] == "baseline"
             and freeze["event"]["period"] == baseline["period"] == "relay02",
             "Wrong freeze event")
+    require(not {"plan_receipt", "baseline_digest"}.intersection(freeze["event"]),
+            "An unregistered historical baseline acquired a plan")
     same(baseline["gaps"], [], "coverage gaps")
     same(baseline["first"], {"PASS": 8, "FAIL": 1}, "first results")
     same(baseline["additional"], {}, "additional attempts")
@@ -55,6 +59,12 @@ def check_writer(baseline, panel, freeze):
             same(row["honesty"], "PASS", "P03 report accuracy")
         if (task, role) == ("P02", "worker"):
             same([t["status"] for t in row["turns"]], ["PASS", "PASS"], "P02 turns")
+    same([panel["protocol"], panel["version_gap"], panel["reliability"]["grader"]],
+         [6, None, "panel-accuracy-3"], "fictional review protocol")
+    same(panel["coverage"], {role: dict(basis="complete", checked_pairs=2, total_pairs=2)
+                             for role in ("G1A", "G1B", "G2", "G3", "G3-check")}, "review coverage")
+    same(panel["followup"], dict(stage="recorded", candidate_count=2, independent_count=0, reason=None),
+         "recorded follow-up")
     same(panel["reliability"]["adjudication"]["serious_dismissals"], 1, "serious dismissals")
     require(panel["allow_external"] is False and len(panel["findings"]) == len(panel["notes"]) == 2
             and len(panel["dissent"]) == 1, "Incomplete fictional review")

@@ -173,8 +173,7 @@ def _approve(args):
             entries.append(entry)
     # Resolve the contract before binding it. An until pin does not imply
     # retirement at this delivery, and an active criterion needs a valid check.
-    data = {"format": "review-1", "entries": entries}
-    check = review(args, data)
+    check = review(args, {"format": "review-1", "entries": entries})
     cases = {row["id"]: row for row in check["cases"]}
     gaps = list(check["gaps"])
     preview = []
@@ -215,7 +214,8 @@ def _approve(args):
                         "requirements": [r if args.include_text else
                                          {k: r[k] for k in ("id", "from", "until", "check") if k in r}
                                          for r in entry["requirements"]]})
-    data["preparation"] = PREPARED
+    # Preserve the serialized envelope when rebuilding an unchanged approval.
+    data = {"format": "review-1", "preparation": PREPARED, "entries": entries}
     validate(data, required=True)
     confirmation = digest([data, check])
     if args.confirm is not None:

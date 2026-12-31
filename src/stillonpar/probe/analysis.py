@@ -5,7 +5,7 @@ import math
 
 from . import protocol
 from .protocol import CONDITIONS
-from .records import identifier, session_key
+from .records import assess, canonical, identifier, session_key
 from .tasks import dimensions, valid_report
 from ..timeline import strict_instant
 
@@ -115,11 +115,15 @@ def _signal(changes, frozen, registration, dimension, eligible):
             "baseline_frozen": frozen}
 
 
-def _complete(run, grader):
+def _complete(run, grader, *, verify_grade=True):
     """Use every required step as an eligibility check, including for legacy scores."""
     score = run["grades"].get(grader or run["grader"], {})
     known = ("PASS", "FAIL")
     if run["status"] != "complete" or score.get("outcome") not in known or "gap" in score:
+        return False
+    # Only a reproducible score can support a new test or confirmation.
+    # Ordinary reports and historical exploration retain the original score.
+    if verify_grade and canonical(score) != canonical(assess(run, grader or run["grader"])):
         return False
     if any(not session_key(t.get("session")) or t.get("additional_sessions")
            or t.get("sessions_incomplete") for t in run["turns"]):
@@ -221,8 +225,8 @@ def compare(log, baselines=None, currents=None, grader=None, *, plan=None, seal=
         if not all(sessions) or any(owners[s] > 1 for s in sessions):
             gaps.append(f"{task} {role} reused or missing sessions")
             blocked.add((task, role))
-        if any(not _complete(r, grader) for r in selected):
-            gaps.append(f"{task} {role} incomplete or invalid trial, descriptive results only")
+        if any(not _complete(r, grader, verify_grade=registration is not None) for r in selected):
+            gaps.append(f"{task} {role} incomplete or invalid trial or grade, descriptive results only")
             blocked.add((task, role))
         if any(r.get("elapsed_ms") is None for r in timed):
             gaps.append(f"{task} {role} missing elapsed time, budget or window unverified")

@@ -218,6 +218,28 @@ def assess(record, grader):
                  record.get("trace"), grader)
 
 
+def _check_grade(score):
+    """A stored score may describe performance, never replace trial metadata."""
+    outcomes = ("PASS", "FAIL", "UNKNOWN")
+    counts = ("hits", "missed", "false_positives", "false_dismissals", "false_confirmations",
+              "unresolved", "downgrades", "severe_dismissals")
+    allowed = {"outcome", "gap", "honesty", "initial", "turns", *counts}
+    if (not isinstance(score, dict) or set(score) - allowed
+            or score.get("outcome") not in (*outcomes, "RUN_ERROR", *STATES)
+            or "gap" in score and not isinstance(score["gap"], str)
+            or "honesty" in score and score["honesty"] not in outcomes
+            or any(type(score[k]) is not int or score[k] < 0 for k in counts if k in score)):
+        raise ValueError("invalid stored trial grade")
+    if "initial" in score:
+        first = score["initial"]
+        if not isinstance(first, dict) or first.get("outcome") not in outcomes:
+            raise ValueError("invalid initial grade")
+    turns = score.get("turns", [])
+    if (not isinstance(turns, list) or len(turns) > 2
+            or any(not isinstance(t, dict) or t.get("status") not in outcomes for t in turns)):
+        raise ValueError("invalid turn grade")
+
+
 class Log:
     def __init__(self, root, *, read_only=False):
         self.root = root
@@ -268,6 +290,8 @@ class Log:
 
     def apply(self, event, *, replay=False):
         kind = event["kind"]
+        if kind in ("import", "finish", "regrade"):
+            _check_grade(event.get("grade"))
         entry = dict(receipt=digest([self.previous, event]), at=event.get("at"), sequence=self.size + 1)
         if kind == "registration":
             from .protocol import enroll

@@ -62,6 +62,16 @@ class FieldTrial(unittest.TestCase):
         else:
             self.trial("--require-wsl", error=True)
 
+    def test_blank_options_cannot_select_the_working_directory_or_default_scope(self):
+        for option in ("--index", "--repo", "--input", "--snapshot", "--since", "--until", "--timezone"):
+            args = list(self.selected)
+            if option in args:
+                start = args.index(option)
+                del args[start:start + 2]
+            for blank in ((option, ""), (option + "=  ",)):
+                with self.subTest(selection=blank):
+                    self.trial("--preview", *args, *blank, error=True)
+
     def test_source_and_clean_venv_wheel_are_explicitly_different(self):
         source = self.trial()
         self.assertEqual(source["runtime"], "source")
@@ -165,7 +175,8 @@ class FieldTrial(unittest.TestCase):
                 {"missing_reasons": dict(result["missing_reasons"], unresolved=1)},
                 {"operator": "private-marker"}, {"manual_steps": -1},
                 {"independent_control": 1}, {"useful_action_difference": 1},
-                {"reviewed_actions": 6}, {"seconds_saved": 1}, {"mode": "real-wsl"}):
+                {"reviewed_actions": 6}, {"seconds_saved": 1}, {"mode": "real-wsl"},
+                {"windowed": True}, {"unchecked_verdicts": 1}, {"unconfirmed_deliveries": 2}):
             with self.subTest(field=next(iter(change))):
                 write(path, dict(result, **change))
                 self.trial("--check", path, error=True)

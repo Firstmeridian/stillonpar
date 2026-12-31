@@ -76,6 +76,11 @@ def arguments():
     for field, description in {**MEASURES, **CONTROL}.items():
         group.add_argument("--" + field.replace("_", "-"), type=nonnegative, help=description)
 
+    # Reject unset shell variables before Path("") can select the current checkout.
+    for arg in sys.argv[1:]:
+        value = arg.partition("=")[2] if arg.startswith("--") and "=" in arg else arg
+        if not value.strip():
+            parser.error("empty option value")
     # Explicitly repeatable options cannot replace or double-count an input.
     options = [arg.partition("=")[0] for arg in sys.argv[1:] if arg.startswith("--")]
     single = [opt for opt in options if opt not in ("--index", "--snapshot")]
@@ -86,8 +91,7 @@ def arguments():
         if paths and len(paths) != len(set(paths)):
             parser.error("duplicate file selection")
     audit_only = {"--repo", "--snapshot", "--since", "--until", "--timezone"}
-    if ((args.input and not (args.index and args.repo)) or (not args.input and audit_only.intersection(options))
-            or args.since == "" or args.until == ""):
+    if (args.input and not (args.index and args.repo)) or (not args.input and audit_only.intersection(options)):
         parser.error("an audit needs --index, --repo and --input together")
     if args.index and not args.input and (args.independent_control or args.review_seconds is not None
             or args.manual_total_seconds is not None or args.reviewed_actions is not None
@@ -303,7 +307,7 @@ def validate(data):
                     or not isinstance(data["product_version"], str)
                     or not re.fullmatch(r"[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}(?:rc[0-9]{1,3})?",
                                         data["product_version"])
-                    or type(data["windowed"]) is not bool):
+                    or type(data["windowed"]) is not bool or (data["windowed"] and data["mode"] != "selected")):
         raise ValueError
     saved, difference = comparison(data)
     _derived(data["seconds_saved"], saved)
@@ -325,11 +329,15 @@ def validate(data):
     _derived(data["missing_version_fraction"], _fraction(missing, 2 * n))
     if current:
         reasons = data["missing_reasons"]
+        unavailable = data["missing_observations"]
+        # An unchecked slot lacks an observation. An unconfirmed D either
+        # lacks a version or cannot be attributed to a delivery.
         if (not isinstance(reasons, dict) or set(reasons) != set(REASONS)
                 or not all(_count(v) for v in reasons.values()) or sum(reasons.values()) != missing
-                or data["unconfirmed_deliveries"] > n or data["missing_observations"] > 2 * n - missing):
+                or not data["unchecked_verdicts"] <= unavailable <= 2 * n - missing
+                or data["unconfirmed_deliveries"] > min(n, data["missing_D"] + unavailable)):
             raise ValueError
-        _derived(data["missing_observation_fraction"], _fraction(data["missing_observations"], 2 * n - missing))
+        _derived(data["missing_observation_fraction"], _fraction(unavailable, 2 * n - missing))
 
 
 def main():

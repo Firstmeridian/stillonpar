@@ -115,7 +115,7 @@ python3 -I tools/wsl_trial.py --installed --require-wsl --index "$SELECTED_COPY"
 
 `--installed` requires an isolated venv interpreter and checks the installed Python sources against the local wheel `RECORD`. It refuses an editable install or a changed source. The local record cannot establish package authenticity. `--require-wsl` stops before a run without the Microsoft Linux kernel marker. A marker alone cannot establish where the history came from. `mode=selected` means only that files were selected. Even selecting demo pages produces this mode.
 
-To add an audit, set the local shell variables below. Repeat `--index` and `--snapshot` as needed. The delivery dates are optional. Keep source and results outside the audited checkout.
+To add an audit, set the local shell variables below. Repeat `--index` and `--snapshot` as needed. Omit unused date options entirely. The helper rejects blank arguments, including an unset target path. Keep source and results outside the audited checkout.
 
 ```bash
 umask 077

@@ -115,7 +115,7 @@ python3 -I tools/wsl_trial.py --installed --require-wsl --index "$SELECTED_COPY"
 
 `--installed` 要求使用隔离启动的虚拟环境解释器，并按本地 wheel 的 `RECORD` 校验已安装的 Python 源码。可编辑安装或已修改的源码将被拒绝。本地记录无法证明包的真实性。`--require-wsl` 在缺少 Microsoft Linux 内核标记时停止运行。仅凭内核标记无法证明历史来源。`mode=selected` 只代表选定了文件，即使选用演示分页也会得到这一模式。
 
-若添加审计，请设置以下本地环境变量。可重复指定 `--index` 和 `--snapshot`，交付日期为可选项。请将来源和结果保存在被审检出之外。
+若添加审计，请设置以下本地环境变量。可重复指定 `--index` 和 `--snapshot`。不用的日期选项请整项省略。工具会拒绝空白参数，包括未设置的目标路径。请将来源和结果保存在被审检出之外。
 
 ```bash
 umask 077

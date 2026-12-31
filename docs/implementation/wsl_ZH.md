@@ -2,15 +2,15 @@
 
 [English](wsl.md) · [使用说明](../usage_ZH.md) · [可选的 Codex 目标](goal_ZH.md) · [开发记录](../records_ZH.md)
 
-从默认分支 `main` 新检出 Linux 候选版 0.1.0rc2。复验时请保留提交号。辅助工具已在 Linux 上通过合成数据检查，原生 WSL 尚未实测。
+默认分支 `main` 上是尚未发布的 Linux 候选版 0.1.0rc2。本说明针对开发分支 `dev/rc3-evidence-reliability` 上尚未合并的候选版 0.1.0rc3。请在本机用完整提交号记录结果。辅助工具已在 Linux 上通过合成检查，原生 WSL 尚未实测。
 
-**单命令检查**　已检出候选版时，在 WSL Ubuntu 的仓库根目录执行下列命令。需要 Python 3.11+ 和 Git。
+**WSL 单命令检查**　请在 WSL Ubuntu 的 RC3 检出根目录执行下列命令。需要 Python 3.11+ 和 Git。可先加 `--preview` 查看范围，此时不会读取证据。
 
 ~~~bash
-python3 -I tools/wsl_trial.py
+python3 -I tools/wsl_trial.py --require-wsl
 ~~~
 
-预期得到 `stillonpar-field-1`、`mode=synthetic`、四项交付，版本缺失率 0.125。该命令在临时样例上运行源码。WSL 内核标记不能证明访问过实际历史。测试选定副本或仅回传检查后的汇总测量值，参照[本地试验说明](../prepare_ZH.md)。禁止提交日志、令牌、本地路径或项目内容。第 1 至 3 节介绍安装及完整测试。
+预期得到 `stillonpar-field-2`、`mode=synthetic`、`runtime=source`、四项交付，版本缺失率 0.125。若没有 Microsoft Linux 内核标记，检查会停止。其他 Linux 主机可去掉 `--require-wsl` 仅做 Linux 演练。内核标记和选择本地文件都不能证明真实用户试用。干净安装检查见第 3 节，选定副本和汇总回传见[本地测量](../prepare_ZH.md)。切勿提交路径、终端日志、会话、令牌或项目内容。
 
 ## 1. 检查工具
 
@@ -32,15 +32,16 @@ node --version
 
 如果默认 Python 版本过低，请改用已安装的 Python 3.11 或更高版本和对应的 venv 包，例如 `python3.12` 与 `python3.12-venv`。检查版本和创建环境时请用该解释器。激活后，`python3` 会使用虚拟环境中的解释器。
 
-## 2. 克隆默认分支
+## 2. 克隆仓库，选择 RC3
 
-在 WSL 文件系统中使用新目录。如果已有 `~/src/stillonpar-audit`，请在克隆和切换目录的命令中另选名称。记录完整提交号，确认分支为 `main` 且工作树干净。
+在 WSL 文件系统中使用新目录。如果已有 `~/src/stillonpar-audit`，请在克隆和切换目录的命令中另选名称。记录完整提交号，确认当前分支为 `dev/rc3-evidence-reliability` 且工作树干净。若无法获取候选分支，请使用获得的 RC3 检出，核实修订后再继续。
 
 ```bash
 mkdir -p "$HOME/src" &&
 cd "$HOME/src" &&
 git clone https://github.com/Firstmeridian/stillonpar.git stillonpar-audit &&
 cd stillonpar-audit &&
+git switch dev/rc3-evidence-reliability &&
 git status --short --branch &&
 git rev-parse HEAD
 ```
@@ -62,6 +63,35 @@ python3 tools/verify.py
 验证脚本检查双语文档和合成样例，在临时环境安装全新构建的 wheel。另一份对照构建在源码清单中加入额外文件。两个 wheel 都必须包含双语 Skill，并排除未声明的额外数据。随后在仓库外检查各 CLI 帮助命令，运行标准库 `unittest` 测试套件，覆盖 Python 和 JavaScript 仓库。使用留存输入复跑[公开研究](../../acceptance/holdout/README_ZH.md)。最后在隔离环境中用四个案例的输入副本执行审计。整个验证过程可离线运行。
 
 确认退出码为零，末行包含 `Isolated audit matched all four cases.`。较早出现的 `4 synthetic cases matched. No product was tested.` 仅表示样例自检通过。失败和跳过的检查需分别记录。详见[验收条件](plan_ZH.md#t01)。
+
+### 核查指定的已安装构建
+
+请留在构建环境中。下列命令导出记录的提交，离线构建一份 wheel，并安装到全新的非可编辑环境。工作区尚未提交的修改不会计入。请在本机保留修订和 wheel 摘要。最后一条命令可单独复跑已安装包的 WSL 检查。
+
+```bash
+umask 077
+field="$(mktemp -d)" &&
+mkdir "$field/source" &&
+revision="$(git rev-parse HEAD)" &&
+git archive "$revision" -o "$field/source.tar" &&
+tar -xf "$field/source.tar" -C "$field/source" &&
+python3 -m pip wheel --no-index --no-deps --no-build-isolation --no-cache-dir \
+  --wheel-dir "$field" "$field/source" &&
+sha256sum "$field"/stillonpar-*.whl &&
+python3 -m venv --without-pip "$field/venv" &&
+python3 -m pip --python "$field/venv" install --no-index --no-deps --no-cache-dir \
+  "$field"/stillonpar-*.whl &&
+"$field/venv/bin/python" -I "$field/source/tools/wsl_trial.py" --installed --require-wsl
+```
+
+核对 `runtime=installed`、产品版本、`wsl_detected=true` 和相同的合成计数。工具按本机 wheel 的元数据校验 Python 文件。若失败，保留首次诊断，核实环境和安装产物后再重试。下面的可选演练使用相同合成输入对照两种准备流程。请先检查预览，再使用 `--run`。
+
+```bash
+"$field/venv/bin/python" -I "$field/source/tools/prepare_trial.py"
+"$field/venv/bin/python" -I "$field/source/tools/prepare_trial.py" --run
+```
+
+对于[选定文件](../prepare_ZH.md)，可使用上面的解释器，也可在另一终端设置相同的 `field` 值并用 `source "$field/venv/bin/activate"` 激活环境。私人输入请留在 Codex 之外，由本人在 WSL Bash 中运行命令。读取获准副本前先用 `--preview`。在本机审阅 `aggregate.json`，按实际路径执行 `python3 -I tools/wsl_trial.py --check aggregate.json`，再考虑获准回传。此校验只检查结构和计算关系。
 
 ## 4. 在开发环境中查看报告
 

@@ -10,6 +10,16 @@
 /goal Verify the current StillOnPar candidate under AGENTS.md. Record the revision, changes and versions. Use synthetic and bundled public inputs to run tools/verify.py, both language demos, retained study replays and applicable offline upgrades. Check evidence preparation, missing inputs, initial vs additional attempts, reviewer isolation, corrections and limitations. Investigate counterexamples and preserve failures before fixing within the requested scope. Report the tested revision, commands, results, skipped checks and next step in both development logs. Do not access personal logs, run targets or transcript commands, transfer private data, contact providers or publish artifacts without explicit authorization.
 ~~~
 
+## Local RC3 field check
+
+For a focused WSL Ubuntu check, first prepare the offline build tools in the [WSL guide](wsl.md). In a fresh checkout of `dev/rc3-evidence-reliability` use the following optional local Codex goal. The goal is limited to synthetic data. Work with authorized private copies separately in your own terminal. Avoid pasting private command lines or file paths into a model session.
+
+~~~text
+/goal Verify the selected StillOnPar 0.1.0rc3 candidate locally in WSL using only disposable synthetic evidence. Follow AGENTS.md, docs/implementation/wsl.md and docs/prepare.md. Record commit, clean state, versions and wheel digest locally. Preview tools/wsl_trial.py and require the WSL marker. Build a wheel from that exact commit offline, install it in a new venv and use its python -I for --installed --require-wsl. Compare source and installed counts. Preview and run tools/prepare_trial.py in that venv. Check the two-session handoff, missing D, correction provenance, fresh approval, raw checks and equal reports. Verify the field-2 aggregate with --check. Separate machine time and scripted operations from unknown human effort or benefit. Keep first failures and report gaps. Never scan private sessions, run target or transcript commands, call providers, transfer data, publish or change the checkout. If WSL is absent, record the block and limit the exercise to explicitly labeled Linux synthetic checks.
+~~~
+
+For a permitted real attempt, the operator should select copies and review the [scope preview and measurement protocol](../prepare.md) locally. Preserve the first result before any correction. The time window applies to declarations. Explicitly check earlier instructions in other sessions. Retain a fresh independent manual comparison only when measured. A validated aggregate alone cannot establish authentic history, an independent reviewer or actual savings.
+
 ## What to verify
 
 Read [AGENTS.md](../../AGENTS.md), the [development log](../records.md), [workflow](../workflow.md), [usage](../usage.md) and [evidence rules](../evidence.md). Record `git status --short --branch`, `git rev-parse HEAD` and tool versions. Preserve existing edits. On resumption, check what changed since the last run.

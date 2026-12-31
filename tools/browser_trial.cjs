@@ -34,6 +34,8 @@ function generate(tmp, out) {
   add('audit', ['audit', '--input', example], 4, 'FIX', 1);
   const input = JSON.parse(fs.readFileSync(example));
   input.cases[0].id = label;
+  input.cases[1].id = 'Batch A';
+  input.cases[2].id = 'Batch  A';
   const file = path.join(tmp, 'long.json');
   fs.writeFileSync(file, JSON.stringify(input));
   add('long', ['audit', '--input', file], 4, 'RECOVER', 1, ['--include-labels', '--lang', 'zh']);
@@ -41,6 +43,25 @@ function generate(tmp, out) {
   assert.equal(review.dissent.length, 1);
   assert.equal(review.reliability.adjudication.serious_dismissals, 1);
   add('review', ['review', 'report', '--store', 'run/store', '--reference', 'run/ref.json'], 2, 'dissent', 1);
+  // An open finding can also be disputed. Both filters must find it.
+  const store = path.join(tmp, 'linked');
+  fs.mkdirSync(store, {mode: 0o700});
+  const ledger = path.join(store, 'ledger.jsonl');
+  fs.copyFileSync(sample('linked/ledger.jsonl'), ledger);
+  fs.chmodSync(ledger, 0o600);
+  const linked = ['review', 'report', '--store', store];
+  const original = JSON.parse(run(cli, [...linked, '--format', 'json']));
+  const {decision} = Object.values(original.latest_adjudication).find(row => row.decision.outcome === 'confirm');
+  const note = {format: 'review-note-1', material: original.material, author: 'owner',
+    decision: {...decision, outcome: 'dismiss', severity: null, reason: 'Earlier draft.',
+               evidence: 'One value.', counterevidence: ['Previous draft requested one copy.']}};
+  const noteFile = path.join(tmp, 'note.json');
+  fs.writeFileSync(noteFile, JSON.stringify(note));
+  run(cli, ['review', 'append', '--store', store, '--input', noteFile]);
+  const dispute = JSON.parse(run(cli, [...linked, '--format', 'json']));
+  assert.equal(dispute.unresolved.length, 4);
+  assert.equal(dispute.dissent.length, 1);
+  add('disputed', linked, dispute.findings.length, 'unresolved', dispute.unresolved.length);
   for (const name of fs.readdirSync(sample('probe')).sort()) {
     if (name.endsWith('.json')) run(cli, ['probe', 'import', '--store', 'trials', '--input', sample('probe/' + name)]);
   }
@@ -79,7 +100,13 @@ async function check(page, {name, url, count, status, matches}, out) {
   assert.equal(await html.getAttribute('data-theme'), 'light');
   assert.equal(await page.locator('img, iframe, object, link, [onerror], [src]').count(), 0);
   assert.equal(await page.evaluate(() => Boolean(window.injected)), false);
-  if (name === 'long') assert.equal(await entries.first().locator('strong').textContent(), label);
+  const target = page.locator('#language bdi:visible');
+  assert.equal(await target.getAttribute('lang'), initial === 'en' ? 'zh' : 'en');
+  if (name === 'long') {
+    assert.equal(await entries.first().locator('strong').textContent(), label);
+    const ids = await entries.locator('strong').allInnerTexts();
+    assert(ids.includes('Batch A') && ids.includes('Batch  A'));
+  }
   if (name === 'review') {
     for (const slot of ['G1A', 'G1B', 'G2', 'G3', 'G3-check']) {
       assert((await page.locator('main').textContent()).includes(slot));
@@ -107,12 +134,19 @@ async function check(page, {name, url, count, status, matches}, out) {
   assert.equal(await html.getAttribute('lang'), initial === 'en' ? 'zh' : 'en');
   assert.equal(await all.textContent(), initial === 'en' ? '全部' : 'All');
   assert.equal(await page.locator('h1 span:visible').count(), 1);
+  assert.equal(await target.getAttribute('lang'), initial);
   await page.locator('#theme').click();
   assert.equal(await html.getAttribute('data-theme'), 'dark');
   if (count) {
     await page.locator('#filter').selectOption(status);
     assert.equal(await page.locator('.entry:visible').count(), matches);
     assert.equal(await page.locator('#count').textContent(), String(matches));
+    if (name === 'disputed') {
+      assert.equal(await page.locator('.entry[data-result=dissent]:visible').count(), 1);
+      await page.locator('#filter').selectOption('dissent');
+      assert.equal(await page.locator('.entry:visible').count(), 1);
+      await page.locator('#filter').selectOption(status);
+    }
     if (await page.locator('#expand').getAttribute('aria-pressed') === 'true') {
       await page.locator('#expand').click();
     }

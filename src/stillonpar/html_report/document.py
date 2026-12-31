@@ -37,14 +37,14 @@ def _facts(facts):
 
 
 def _entry(row):
-    fields = [f'data-result="{_clean(row.result)}"']
+    fields = [f'data-result="{_clean(row.result)}"', f'data-filters="{_clean(" ".join(row.filters))}"']
     stages = ""
     for stage in ("D", "N"):
         if stage in row.stages:
             status = _clean(row.stages[stage])
             fields.append(f'data-{stage.lower()}="{status}"')
             tone = _COLORS.get(status, "slate")
-            stages += f'<span class="stage {tone}"><b>{stage}</b>{status}</span>'
+            stages += f'<span class="stage {tone}"><b>{stage}</b> {status}</span>'
     if row.attempt is not None:
         fields.append(f'data-attempt="{_clean(row.attempt)}"')
     tone = _COLORS.get(row.result, "slate")
@@ -66,7 +66,7 @@ def document(view, language, labels):
         release = version("stillonpar")
     except PackageNotFoundError:
         release = "source"
-    counts = Counter(row.result for row in view.rows)
+    counts = Counter(key for row in view.rows for key in row.filters)
     badges = "".join(f'<div><dt>{_text(key)}</dt><dd>{_text(value)}</dd></div>' for key, value in view.stats)
     metadata = "".join(f'<span>{_text(key)} <b>{_text(value)}</b></span>' for key, value in view.facts)
     options = "".join(f'<option value="{_clean(key)}">{_clean(key)} · {count}</option>'
@@ -103,7 +103,7 @@ def document(view, language, labels):
 <path d="M6 18h5l4-9 4 14 3-7h4" fill="none" stroke="#102f36" stroke-width="2.8"
 stroke-linecap="round" stroke-linejoin="round"/></svg>StillOnPar</div>
 <div class="utilities"><span class="local">{_text(("Local report", "本地报告"))}</span>
-<button id="language" type="button" class="interactive">{_text(("中文", "English"))}</button>
+<button id="language" type="button" class="interactive"><span lang="en"><bdi lang="zh">中文</bdi></span><span lang="zh"><bdi lang="en">English</bdi></span></button>
 <button id="theme" type="button" class="interactive" aria-pressed="false">
 {_text(("Dark mode", "深色模式"))}</button></div>
 </div></header>
@@ -119,8 +119,8 @@ stroke-linecap="round" stroke-linejoin="round"/></svg>StillOnPar</div>
 <label for="filter">{_text(("Status", "状态"))}</label>
 <select id="filter"><option value="">{'全部' if language == 'zh' else 'All'}</option>{options}</select>
 <button id="expand" type="button" aria-pressed="false">
-<span class="closed">{_text(("Expand evidence", "展开证据"))}</span>
-<span class="opened">{_text(("Collapse evidence", "收起证据"))}</span></button></div></div>
+<span class="closed">{_text(("Expand rows", "展开各项"))}</span>
+<span class="opened">{_text(("Collapse rows", "收起各项"))}</span></button></div></div>
 <div id="list">{items}</div>
 <p id="empty" {'hidden' if items else ''}>{_text(empty)}</p>
 </section>

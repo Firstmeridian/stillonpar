@@ -186,3 +186,61 @@ class HtmlCLI(unittest.TestCase):
         self.assertEqual((attempt.returncode, attempt.stdout[:80]), (2, ""))
         self.assertIn("--seal", attempt.stderr)
         self.assertEqual(before, {p: p.read_bytes() for p in store.iterdir()})
+
+    def test_review_unknown_reference_is_not_zero_issues(self):
+        linked = ROOT / "acceptance/linked"
+        (self.directory / "ledger.jsonl").write_bytes((linked / "ledger.jsonl").read_bytes())
+        args = ("review", "report", "--store", self.directory)
+        data = json.loads(self.command(*args, "--format", "json"))
+        initial = next(f["id"] for f in data["findings"] if f["role"] == "G3")
+        reference = json.loads((linked / "reference.json").read_bytes())
+        label = next(row for row in reference["labels"] if row["id"] == initial)
+        label.update(match="unknown", basis="Private-observation-pending for the second result.")
+        path = self.directory / "ref.json"
+        path.write_text(json.dumps(reference))
+        page, html = self.page(*args, "--reference", path)
+        self.assertIn('class="warning"', html)
+        self.assertIn("Uncertain issues / unlabeled findings", page.text)
+        self.assertIn("1 / 1", page.text)
+        self.assertIn("Clean controls · inspected / alarm / unchecked", page.text)
+        self.assertNotIn("Private-observation-pending", html)
+        self.assertNotIn(reference["source"], html)
+
+    def test_filter_includes_disputed_findings_in_open_rows(self):
+        linked = ROOT / "acceptance/linked"
+        (self.directory / "ledger.jsonl").write_bytes((linked / "ledger.jsonl").read_bytes())
+        args = ("review", "report", "--store", self.directory)
+        data = json.loads(self.command(*args, "--format", "json"))
+        decision = next(row["decision"] for row in data["latest_adjudication"].values()
+                        if row["decision"]["outcome"] == "confirm")
+        note = dict(format="review-note-1", material=data["material"], author="owner",
+                    decision=dict(decision, outcome="dismiss", severity=None, reason="Earlier draft.",
+                                  evidence="One output value.", counterevidence=["One copy requested."]))
+        path = self.directory / "note.json"
+        path.write_text(json.dumps(note))
+        self.command("review", "append", "--store", self.directory, "--input", path)
+        data = json.loads(self.command(*args, "--format", "json"))
+        self.assertEqual((len(data["unresolved"]), len(data["dissent"])), (4, 1))
+        page, html = self.page(*args)
+        self.assertIn("unresolved · 4", page.text)
+        self.assertIn("dissent · 1", page.text)
+        self.assertEqual(sum("unresolved" in row["data-filters"].split() for row in page.rows), 4)
+        self.assertNotIn("One copy requested", html)
+
+    def test_readable_status_and_language_target(self):
+        _, html = self.page("audit", "--input", INPUT)
+        self.assertIn('<bdi lang="zh">中文</bdi>', html)
+        self.assertIn('<bdi lang="en">English</bdi>', html)
+        self.assertIn('<b>D</b> FAIL', html)
+        self.assertIn('white-space: pre-wrap', html)
+
+    def test_comparison_explains_anonymous_gaps(self):
+        store = self.directory / "trials"
+        private = "hidden-period-41"
+        self.command("probe", "import", "--input", ROOT / "acceptance/probe/worker03.json", "--store", store)
+        page, html = self.page("probe", "compare", "--store", store,
+                               "--baseline", "pilot01", "--current", private)
+        self.assertIn("No registered plan selected", page.text)
+        self.assertIn("Fewer than eight pairs", page.text)
+        self.assertIn("Missing observations", page.text)
+        self.assertNotIn(private, html)

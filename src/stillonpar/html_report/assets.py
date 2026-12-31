@@ -18,7 +18,7 @@ function theme(dark) {
   element('theme').setAttribute('aria-pressed', dark);
 }
 filter.addEventListener('change', () => {
-  for (const row of rows) row.hidden = !!filter.value && row.dataset.result !== filter.value;
+  for (const row of rows) row.hidden = !!filter.value && !row.dataset.filters.split(' ').includes(filter.value);
   refresh();
 });
 expand.addEventListener('click', () => {
@@ -111,12 +111,13 @@ summary:hover {background: var(--subtle)}
 .entry summary {display: grid; grid-template-columns: 156px minmax(0,1fr) auto 24px;
   align-items: center; gap: 16px}
 .title {display: grid; min-width: 0; gap: 2px}
+.title strong, .facts dt, .facts dd, .meta b {white-space: pre-wrap}
 .title strong {font-weight: 660}
 .title small {color: var(--muted); font-size: 14px}
 .pill, .stage {font: 600 12px/1.5 ui-monospace, monospace; padding: 5px 9px; border-radius: 6px;
   color: var(--tone, var(--muted)); background: var(--wash, var(--bg)); justify-self: start}
 .stage {background: none; padding: 0; white-space: nowrap}
-.stage b {color: var(--muted); padding-right: 6px}
+.stage b {color: var(--muted)}
 .stages {gap: 17px}
 .red {--tone: var(--red); --wash: var(--red-bg)}
 .amber {--tone: var(--amber); --wash: var(--amber-bg)}

@@ -15,6 +15,11 @@ class Row:
     facts: list[Fact]
     stages: dict[str, str] = field(default_factory=dict)
     attempt: int | None = None
+    extra_filters: tuple[str, ...] = ()
+
+    @property
+    def filters(self):
+        return (self.result, *self.extra_filters)
 
 
 @dataclass
@@ -169,12 +174,17 @@ def _review_sections(data):
     if isolation:
         yield (("Self-reported · context / permissions / model / tools",
                 "自行声明 · 上下文 / 权限 / 模型 / 工具")), isolation
-    initial = reliability.get("initial", {})
+    initial = {k: v for k, v in reliability.get("initial", {}).items() if v is not None}
     if initial:
-        scores = [(role, " / ".join(str(score[k]) for k in ("hits", "misses", "false_alarms", "not_inspected")))
-                  for role, score in initial.items() if score is not None]
-        if scores:
-            yield ("Initial · hits / misses / false alarms / uninspected", "初审 · 命中 / 漏报 / 误报 / 未查"), scores
+        for title, fields in (
+            (("Initial · hits / misses / false alarms / uninspected", "初审 · 命中 / 漏报 / 误报 / 未查"),
+             ("hits", "misses", "false_alarms", "not_inspected")),
+            (("Uncertain issues / unlabeled findings", "无法判定的问题 / 未标注的发现"),
+             ("uncertain_issues", "unlabeled")),
+            (("Clean controls · inspected / alarm / unchecked", "正确对照 · 已查 / 报警 / 未查"),
+             ("clean_inspected", "clean_with_alert", "clean_not_inspected")),
+        ):
+            yield title, [(role, " / ".join(str(score[k]) for k in fields)) for role, score in initial.items()]
     if reliability.get("adjudication"):
         yield ("First G3 check", "G3 首次裁决"), _counts(reliability["adjudication"], _JUDGE_COUNTS)
 
@@ -216,7 +226,8 @@ def _review(data, labels):
             facts.append((("Latest G3 decision", "G3 最新决定"), latest))
         reason = ((f"Latest G3 decision · {latest}", f"G3 最新决定 · {latest}") if latest else
                   ("No G3 decision on this finding", "此项尚无 G3 裁决"))
-        rows.append(Row(title, state, reason, facts))
+        extra = ("unresolved",) if key in dissent and key in open_ids else ()
+        rows.append(Row(title, state, reason, facts, extra_filters=extra))
     stats = [(("Findings", "原始发现"), len(rows)), (("Unresolved", "未决"), len(open_ids)),
              (("Disputed", "有异议"), len(dissent)), (("Notes & revisions", "追加意见和更正"), len(data["notes"]))]
     facts = [(("Protocol", "协议"), data["protocol"]),
@@ -229,6 +240,13 @@ def _review(data, labels):
                       (("G3 first findings", "G3 独立发现"), follow["independent_count"])])
     gaps = (int(bool(data["version_gap"])) + len(data["legacy_gaps"]) + len(data.get("evidence_gaps", []))
             + sum(slot["status"] != "complete" for slot in data["roles"].values()))
+    reliability = data["reliability"]
+    if reliability:
+        facts.extend([(("Reference issues", "参照问题"), reliability["issues"]),
+                      (("Clean controls", "正确对照"), reliability["clean"])])
+        gaps += sum(any(score[k] for k in ("unlabeled", "uncertain_issues", "not_inspected", "clean_not_inspected"))
+                    for score in reliability["initial"].values() if score is not None)
+        gaps += int(bool((reliability.get("adjudication") or {}).get("unlabeled")))
     return View(("Independent review", "独立审查"),
                 ("Three groups, four responsibilities. Corrections preserve the original findings and first decisions.",
                  "三组四职责。更正后仍保留原始发现和首次裁决。"),
@@ -280,6 +298,33 @@ def _attempts(data, labels):
                 ("Attempts", "尝试"), stats, facts, rows, gaps)
 
 
+def _comparison_sections(data):
+    # Keep private period names, model labels and arbitrary diagnostic text out.
+    issues = []
+    for key, title in (
+        ("no registered plan selected, exploratory analysis only",
+         ("No registered plan selected", "未选择已登记方案")),
+        ("fewer than eight planned or selected pairs", ("Fewer than eight pairs", "配对不足八组")),
+        ("unfrozen baseline, exploratory comparisons only", ("Baseline not locked", "基线未锁定")),
+        ("baseline frozen after current observation or collection",
+         ("Baseline locked too late", "基线冻结过晚")),
+        ("cannot prove the order of baseline freeze and current observations",
+         ("Freeze order unknown", "冻结顺序未知")),
+    ):
+        if key in data["gaps"]:
+            issues.append((title, ("Check the study design", "核对研究设计")))
+    for key, title in (
+        ("MISSING", ("Missing observations", "缺少观察")),
+        ("INCOMPARABLE", ("Incomparable pairs", "不可比配对")),
+        ("INVALID", ("Invalid results", "无效结果")),
+    ):
+        n = sum(p["change"] == key for p in data["pairs"])
+        if n:
+            issues.append((title, n))
+    if issues:
+        yield ("Evidence to check", "待核查的证据"), issues
+
+
 def _comparison(data, labels):
     rows = []
     for signal in data["signals"]:
@@ -315,7 +360,7 @@ def _comparison(data, labels):
     return View(("Matched comparisons", "配对比较"),
                 ("Recheck each signal independently. Exploratory changes cannot establish a decline.",
                  "逐项独立确认信号。探索性变化无法证明退化。"),
-                ("Signals", "比较结果"), stats, facts, rows, len(data["gaps"]))
+                ("Signals", "比较结果"), stats, facts, rows, len(data["gaps"]), list(_comparison_sections(data)))
 
 
 def project(data, labels=False):

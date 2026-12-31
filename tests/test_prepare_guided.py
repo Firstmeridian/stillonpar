@@ -282,3 +282,30 @@ class GuidedPreparation(unittest.TestCase):
             write(self.root / "checks.json", template)
         self.assertFalse((self.root / "bad.json").exists())
         self.assertEqual((self.root / "approved.json").read_bytes(), original)
+
+    def test_blank_scope_and_duplicate_session_fail_before_reading_evidence(self):
+        cli = parser()
+        listing = ["list", "--index", "not-read"]
+        draft = ["draft", "--repo", "not-read", "--index", "not-read", "--out", "not-written"]
+        for args in (
+                *([*listing, option, ""] for option in ("--since", "--until", "--contains", "--session")),
+                [*listing, "--session", "s1", "--session", "s1"],
+                [*draft, "--turn", ""],
+                *([*draft, "--all-turns", option, ""] for option in ("--at", "--task", "--test", "--assertion"))):
+            with self.subTest(option=args[-2]), patch("stillonpar.prepare.load_histories",
+                    side_effect=AssertionError("read despite invalid selection")):
+                with self.assertRaisesRegex(ValueError, "empty|duplicate|once"):
+                    run(cli.parse_args(["prepare", *args]))
+
+    def test_blank_file_or_target_on_a_raw_check_is_rejected_before_loading_the_review(self):
+        cli = parser()
+        options = ["prepare", "observe", "--repo", "not-read", "--input", "not-read",
+                   "--observations", "template", "--checker", "fixture-1", "--environment", "lab",
+                   "--out", "not-written", "--result"]
+        for i in (0, 2, 3):
+            fields = ["delivery", "D", self.d, "check.json"]
+            fields[i] = ""
+            with self.subTest(field=i), patch("stillonpar.prepare._read",
+                    side_effect=AssertionError("read despite blank evidence selector")):
+                with self.assertRaisesRegex(ValueError, "empty"):
+                    run(cli.parse_args([*options, *fields]))

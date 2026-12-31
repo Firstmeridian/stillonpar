@@ -6,7 +6,7 @@
 
 ## 1. 选择材料
 
-在被审仓库外使用私有 Linux 目录。草稿、输出和原始材料均留在本地。尽可能使用脱敏副本。只提供获准文件，切勿传入会话目录。每个 `--index` 接受以下一种输入。
+在被审仓库外使用私有 Linux 目录。草稿、输出和原始材料均留在本地。尽可能使用脱敏副本。只提供获准文件，切勿传入会话目录。请省略不用的选项。为避免意外改变范围，工具会拒绝空白的日期、搜索词、会话、轮次和任务标识。每个 `--index` 接受以下一种输入。
 
 * 带 `session_meta` 文件头、以 `.jsonl` 结尾且未压缩的 Codex rollout。仅有输入历史的文件（如 `history.jsonl`）不足以审计交付。
 * StillOnPar 索引与已保存的 `thread/turns/list` 结果体。参照[索引样例](../acceptance/synthetic/codex/index.json)，把 `fixture` 替换为 `"format":"stillonpar-codex-pages-1"`。将 `source` 设为实际 CLI 版本，保留原始线程 ID、排序方向、请求的 `itemsView`、游标和响应的 `nextCursor`。不同线程或分支分别建索引。仍支持原有的合成样例格式。

@@ -6,7 +6,7 @@ Start with `python3 -I tools/wsl_trial.py` in this checkout for an offline synth
 
 ## 1. Select material
 
-Use a private Linux directory outside the target checkout. Keep drafts, outputs and raw material local. Use sanitized copies when possible. Supply only authorized files and never a session directory. Each `--index` accepts one of the following.
+Use a private Linux directory outside the target checkout. Keep drafts, outputs and raw material local. Use sanitized copies when possible. Supply only authorized files and never a session directory. Omit unused options. An empty date, search term, session, turn or task is rejected to prevent accidental changes of scope. Each `--index` accepts one of the following.
 
 * An uncompressed Codex rollout ending in `.jsonl` with a `session_meta` header. A file containing only command history, such as `history.jsonl`, is insufficient.
 * A StillOnPar index and saved `thread/turns/list` result bodies. Use the [example structure](../acceptance/synthetic/codex/index.json) with `"format":"stillonpar-codex-pages-1"` in place of `fixture`. Set `source` to the actual CLI version. Keep the original thread ID, sort direction, requested `itemsView`, cursor and response `nextCursor`. Use separate indexes for distinct threads or branches. The synthetic envelope remains readable.

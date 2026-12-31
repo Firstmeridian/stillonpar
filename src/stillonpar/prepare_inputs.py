@@ -81,6 +81,8 @@ def raw_results(args):
     reported(args.environment, "environment")
     chosen, paths = {}, {args.input, *args.observations}
     for entry, stage, version, filename in args.result:
+        if not all(value.strip() for value in (entry, stage, version, filename)):
+            raise ValueError("empty --result field, supply an entry, stage, version and file")
         key = entry, stage
         path = Path(filename)
         if stage not in ("D", "N"):

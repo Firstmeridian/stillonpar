@@ -101,8 +101,6 @@ def _draft(args):
     rules = transcribe(args.clauses)
     if rules and (args.rules or args.suggest):
         raise ValueError("use --expect and --manual separately from --suggest or --rules")
-    if args.turn and len(set(args.turn)) != len(args.turn):
-        raise ValueError("duplicate turn token, select each turn once")
     history = load_histories(args.index, for_suggestions=args.suggest, require_bulk_order=args.all_turns)
     turns = history["turns"]
     if args.turn:
@@ -417,6 +415,19 @@ def _change_line(change):
 
 
 def _run(args):
+    # Empty shell variables must not broaden a search or substitute a default
+    # delivery, timestamp or task before the user has examined the selection.
+    for option in ("since", "until", "timezone", "contains", "id", "task", "at", "test",
+                   "assertion", "confirm"):
+        value = getattr(args, option, None)
+        if value is not None and not value.strip():
+            raise ValueError(f"empty --{option}, supply a value or omit it")
+    for option in ("session", "turn"):
+        values = getattr(args, option, None) or []
+        if any(not value.strip() for value in values):
+            raise ValueError(f"empty --{option}, use a handle from prepare list")
+        if len(set(values)) != len(values):
+            raise ValueError(f"duplicate {option}, select each {option} once")
     handlers = {"list": _listing, "draft": _draft, "correct": _correct, "approve": _approve,
                 "template": _observation_rows, "observe": _observation_rows}
     return handlers[args.action](args), _render

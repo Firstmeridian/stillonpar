@@ -161,3 +161,28 @@ class HtmlCLI(unittest.TestCase):
         empty, html = self.page("probe", "report", "--period", "empty", "--store", store)
         self.assertFalse(empty.rows)
         self.assertIn("No records", html)
+
+    def test_planned_cohort_matches_json_and_cannot_be_sealed_by_rendering(self):
+        from stillonpar.probe.records import ledger
+        from test_probe_registration import collect
+
+        store = self.directory / "planned"
+        with ledger(store, create=True) as log:
+            receipt = collect(log).receipt
+        before = {p: p.read_bytes() for p in store.iterdir()}
+        args = ("probe", "compare", "--store", store, "--plan", receipt)
+        data = json.loads(self.command(*args, "--format", "json"))
+        signal, = data["signals"]
+        page, html = self.page(*args)
+        self.assertEqual([row["data-result"] for row in page.rows], ["RECHECK_DECLINE"])
+        for fact in (data["design"], data["freeze_order"], signal["confirmation"],
+                     str(signal["sign_p"]), str(signal["alpha"]), data["comparison"]):
+            self.assertIn(fact, page.text)
+        self.assertNotIn(receipt, html)
+        self.assertNotIn(data["pairs"][0]["before"]["trial"], html)
+        tagged, _ = self.page(*args, options=("--include-labels",))
+        self.assertIn(receipt, tagged.text)
+        attempt = invoke(self.directory, *args, "--seal", "--format", "html")
+        self.assertEqual((attempt.returncode, attempt.stdout[:80]), (2, ""))
+        self.assertIn("--seal", attempt.stderr)
+        self.assertEqual(before, {p: p.read_bytes() for p in store.iterdir()})

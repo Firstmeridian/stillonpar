@@ -118,6 +118,8 @@ def main(argv=None):
     args = root.parse_args(argv)
     if args.format != "html" and (getattr(args, "lang", None) or getattr(args, "include_labels", False)):
         root.error("--lang and --include-labels require --format html")
+    if args.format == "html" and getattr(args, "seal", False):
+        root.error("HTML reports are read-only. Use text or JSON with --seal first.")
     try:
         result, formatter = run(args)
         if args.format == "html":

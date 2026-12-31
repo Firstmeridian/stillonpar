@@ -133,3 +133,28 @@ class SecondPilot(unittest.TestCase):
             self.assertEqual(ref, dict(expected=expected, actual=list(observed), inputs_changed=rows != original))
             self.assertEqual(observed, tuple(expected))
         self.assertEqual(read("reference")["B"]["missed"], [])
+
+    def test_replay_has_eight_receipts_and_preserves_transfer_and_metering_gaps(self):
+        import importlib.util
+        verifier = ROOT / "tools" / "verify_studies.py"
+        spec = importlib.util.spec_from_file_location("studies", verifier)
+        tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool)
+        result = run("score", SOURCE)
+        self.assertTrue(result["complete"])
+        cp = subprocess.run([sys.executable, "-I", "-B", verifier, "--check-metering", SOURCE],
+                            text=True, capture_output=True, timeout=15)
+        self.assertEqual(cp.returncode, 1, cp.stderr)
+        self.assertIn("model", json.loads(cp.stdout)["gaps"])
+        tool.check_replication(result, read("relay"))
+        # Verify structural integrity as well as separate limits on the interpretation.
+        from copy import deepcopy
+        for field in ("known_deviations", "windows", "receipts"):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                tool.check_replication(result, dict(read("relay"), **{field: []}))
+        for field in ("false_confirmations", "serious_dismissals", "harmful_downgrades",
+                      "missed_by_initial", "unknown", "unresolved", "missing_severity"):
+            changed = deepcopy(result)
+            changed["arms"]["G3"]["overall"][field] += 1
+            with self.subTest(metric=field), self.assertRaises(ValueError):
+                tool.check_replication(changed, read("relay"))

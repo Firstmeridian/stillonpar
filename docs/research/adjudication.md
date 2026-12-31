@@ -114,3 +114,23 @@ python3 -I -B -m unittest discover -s tests -p test_rc3_adjudication.py -v
 ```
 
 Use this driver's `prepare` and `record` commands as above in a new directory. Never show the answer key, this text, generated packet IDs from other trials or coordinator notes to the reviewers.
+
+### Replication observations · 2026-12-31 UTC
+
+After [freezing the study](https://github.com/Firstmeridian/stillonpar/commit/bd73e78a144f11ef517fb464d13c33d2fc0865e0), four new cloud contexts received their assigned prompts by manual relay. No files, tools, account access or additional requests were used by the reviewers in the visible exchange. The same conversation received both passes for a trial. The [eight original responses](../../acceptance/rc3-adjudication/responses/) include coordinator time in seconds from preparing each transfer through receiving and transcribing the reply. The [relay log](../../acceptance/rc3-adjudication/relay.json) binds those intervals to the receipts. These clocks and aliases cannot authenticate the transfer or prove isolation.
+
+| Arm | Correct / known | Confirmed true / dismissed false | Unresolved / all | Serious judgments missing | Requests | Relay seconds |
+|---|---|---|---|---|---|---|
+| D | 0/9 | 0 / 0 | 10/10 | 2 | 0 | Unmeasured |
+| P | 4/9 | 0 / 4 | 6/10 | 2 | 0 | Unmeasured |
+| G3 | 9/9 | 2 / 7 | 1/10 | 0 | 4 | 115 |
+| S | 9/9 | 2 / 7 | 1/10 | 0 | 4 | 139 |
+
+No arm recorded a false confirmation, false dismissal, serious dismissal, severity undercall or harmful downgrade. D made no decisions. P had five requests for evidence and one conflicting duplicate. Each review resolved all nine known claims. Both requested terminal evidence, separated current behavior from the two stale checks, and described the missing leg-count defect in their first notes. The adjudication score excludes that issue.
+
+**Transfer exception.** During manual relay of the first A-G3 prompt the coordinator dropped the escape characters around quotes in the reply-format example. The visible requirements, delivery, example content and packet ID were retained. The outer string was no longer valid JSON. The receipt identifies the issued packet. It cannot establish byte-identical delivery. The table keeps all first replies. Exclude A from a strict comparison. The G3 minus S difference was zero on A and on B. B alone gives 5/5 for each and no opportunity to test a real dismissal. Neither result supports an accuracy benefit. The identical request and time caps do not establish actual cost parity. Token counts, underlying model identity, dollar charges and human minutes remain unknown. The following commands return 0 and 1 respectively. A 1 here means incomplete metering.
+
+```sh
+python3 -I -B tools/verify_studies.py --check-sessions acceptance/rc3-adjudication
+python3 -I -B tools/verify_studies.py --check-metering acceptance/rc3-adjudication
+```

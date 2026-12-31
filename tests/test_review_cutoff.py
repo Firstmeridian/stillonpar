@@ -329,13 +329,56 @@ class ResponseCutoff(unittest.TestCase):
         rule.pop("until")
         rule["from"] = "B"
         self.page("A", "size=1", 1500, answer=5000)
-        for when in (4000, 5000, None, 8000):
+        for when in (4000, 4999, 5000, None, 5001, 8000):
             with self.subTest(when=when):
                 self.page("B", "items=3", when)
                 case = self.audit()
-                # A tie or an overlapping undated turn cannot establish lateness.
-                self.assertEqual(case["action"], "RECOVER" if when == 8000 else "FIX")
-                self.assertEqual(case["pending"], ["items"] if when == 8000 else [])
+                # An unordered demand cannot establish a new failure either.
+                earlier = when is not None and when < 5000
+                self.assertEqual(case["action"], "FIX" if earlier else "RECOVER")
+                self.assertEqual(case["pending"], [] if earlier else ["items"])
+                self.assertEqual(case["verdicts"], dict.fromkeys("DN", "FAIL" if earlier else "UNKNOWN"))
+
+    def test_new_demand_must_precede_a_dated_answer_at_the_available_precision(self):
+        rule = self.entry["requirements"][1]
+        rule.pop("until")
+        rule["from"] = "B"
+        self.page("A", "size=1", 1500, answer=5500)
+        for end, expected in ((5499, "FIX"), (5500, "RECOVER"), (6500, "RECOVER")):
+            with self.subTest(end=end):
+                self.page("B", "items=3", None, end=end)
+                self.modify_turn("B", lambda turn: turn["items"][0].update(completedAt=5))
+                case = self.audit()
+                self.assertEqual(case["action"], expected)
+                self.assertEqual(case["pending"], [] if expected == "FIX" else ["items"])
+
+    def test_later_withdrawal_never_substitutes_for_missing_delivery_proof(self):
+        self.entry["at"] = "1970-01-01T00:00:06Z"
+        self.page("A", "size=1 items=3", 1500, answer=5000, end=6000)
+        self.modify_turn("A", lambda turn: turn["items"][-1].update(truncated=True))
+        self.page("B", "withdraw items", 8000)
+        case = self.audit()
+        self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "FAIL"})
+        self.assertEqual(case["action"], "FIX")
+        self.assertEqual(case["active"], ["size", "items"])
+        self.assertFalse(case["delivery_confirmed"])
+        self.assertNotIn("D", case["observations"])
+
+    def test_two_declarations_do_not_share_an_effective_interval(self):
+        self.page("A", "size=1 items=3", 1500, answer=5000, end=6000)
+        self.page("B", "withdraw items", 8000)
+        first = dict(self.entry, id="early", at="1970-01-01T00:00:06Z")
+        data = dict(format="review-1", entries=[self.entry, first])
+        (self.root / "review.json").write_text(json.dumps(data))
+        result = invoke(self.root, "audit", "--input", "review.json", "--repo", "repo",
+                        "--index", "B.json", "--index", "A.json", "--format", "json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        early, later = json.loads(result.stdout)["cases"]
+        self.assertEqual((early["id"], early["action"], early["related"]), ("early", "FIX", ["delivery"]))
+        self.assertEqual((later["id"], later["action"], later["related"]), ("delivery", "PASS", ["early"]))
+        self.assertEqual(early["active"], ["size", "items"])
+        self.assertEqual(later["active"], ["size"])
+        self.assertEqual(later["withdrawn"], [{"id": "items", "from": "A", "until": "B"}])
 
     def test_prepare_requires_correction_before_approving_an_ambiguous_withdrawal(self):
         self.entry["at"] = "1970-01-01T00:00:06Z"

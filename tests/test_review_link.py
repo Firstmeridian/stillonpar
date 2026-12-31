@@ -1,5 +1,6 @@
 """Start a blind review from one approved audit, using the installed CLI."""
 from copy import deepcopy
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -133,6 +134,103 @@ class LinkedReview(unittest.TestCase):
                            self.base["turns"][0]["thread"]):
                 with self.subTest(hidden=hidden, role=role):
                     self.assertNotIn(hidden, json.dumps(packet, ensure_ascii=False))
+
+    def withdrawal_draft(self, at):
+        # The second turn starts after the original response and supplies a
+        # withdrawal, not a second completion claim. Keep the source last.
+        for page_number, start, end, text in (
+                (2, 1000, 6000, 'version=1 tags=["a","a","B"]'),
+                (1, 7000, 9000, 'withdraw tags')):
+            path = self.cwd / f"codex/page-{page_number}.json"
+            page = load(path)
+            turn = page["data"][0]
+            turn.update(startedAt=start // 1000, completedAt=end // 1000,
+                        startedAtMs=start, completedAtMs=end)
+            user = turn["items"][0]
+            user["content"][0]["text"] = text
+            user["completedAtMs"] = 1500 if page_number == 2 else 8000
+            if page_number == 2:
+                turn["items"][-1].update(completedAtMs=5000, text="Done")
+            else:
+                turn["items"] = [user]
+            save(path, page)
+        source, later = self.cli("prepare", "list", *self.scope)["turns"]
+        self.cli("prepare", "draft", *self.scope, "--id", self.name, "--at", at,
+                 "--turn", later["token"], "--turn", source["token"], "--suggest",
+                 "--map", "D=" + self.d, "--map", "N=" + self.n, "--out", "dated.json")
+        return ("prepare", "approve", *self.scope, "--input", "dated.json")
+
+    def test_later_withdrawal_binds_active_clause_to_approval_observations_and_review(self):
+        args = self.withdrawal_draft("1970-01-01T00:00:06Z")
+        inputs = [self.cwd / "dated.json", *sorted((self.cwd / "codex").glob("*.json"))]
+        originals = [path.read_bytes() for path in inputs]
+        preview = self.cli(*args)
+        change, = preview["entries"][0]["withdrawal_evidence"]
+        self.assertEqual(change["status"], "active")
+        self.assertEqual(change["at_delivery"], "after")
+        self.cli(*args, "--confirm", preview["confirmation"], "--out", "approved.json")
+        approved = load(self.cwd / "approved.json")
+        entry, = approved["entries"]
+        self.assertEqual(entry["withdrawal_cutoff"], "declaration-1")
+        self.assertEqual(entry["requirements"][1]["until"], "U1")
+        common = ("--repo", "repo", "--input", "approved.json")
+        self.cli("prepare", "template", *common, "--out", "checks.json")
+        template = load(self.cwd / "checks.json")
+        for check in template["records"]:
+            check.update(self.base["observations"][check["stage"]])
+        save(self.cwd / "checks.json", template)
+        self.cli("prepare", "observe", *common, "--observations", "checks.json", "--out", "ready.json")
+        result, = self.cli("audit", *self.scope, "--input", "ready.json")["cases"]
+        self.assertEqual(result["action"], "NOT_REPRODUCED")
+        self.assertEqual(result["verdicts"], {"D": "FAIL", "N": "PASS"})
+        self.assertEqual(result["active"], ["R1", "R2"])
+        self.assertEqual(result["withdrawal_evidence"], [change])
+        draft = self.draft()
+        self.assertEqual(draft["source"]["clauses"], {"C1": "R1", "C2": "R2"})
+        self.assertIn('["a", "a", "B"]', draft["case"]["clauses"][1]["text"])
+        self.authorize(draft)
+        self.start(draft)
+        packet = self.cli("review", "preview", "--store", "round", "--role", "G1B")
+        for private in ("withdrawal_cutoff", "withdraw tags", "withdrawal_evidence", self.n):
+            self.assertNotIn(private, json.dumps(packet))
+        self.assertEqual([path.read_bytes() for path in inputs], originals)
+        # Removing the policy from a sealed file breaks its binding. Even a
+        # self-consistent old-schema digest cannot authorize a changed scope.
+        entry.pop("withdrawal_cutoff")
+        save(self.cwd / "stripped.json", approved)
+        self.assertIn("stale", self.cli("audit", *self.scope, "--input", "stripped.json", error=True))
+        context = {k: v for k, v in entry.items() if k not in ("approval", "observations")}
+        old = json.dumps(["stillonpar-prepared-1", "field-checks-1", context],
+                         sort_keys=True, separators=(",", ":")).encode("ascii")
+        entry["approval"] = "sha256:" + hashlib.sha256(old).hexdigest()
+        save(self.cwd / "old.json", approved)
+        unbound, = self.cli("audit", *self.scope, "--input", "old.json")["cases"]
+        self.assertEqual(unbound["pending"], ["R2"])
+        self.assertIn("refresh approval", " ".join(unbound["gaps"]))
+        other = tuple("old.json" if v == "approved.json" else v for v in self.link)
+        self.start(draft, extra=other, store="stale", error=True)
+        self.assertEqual(load(self.cwd / "ready.json")["entries"][0]["withdrawal_cutoff"],
+                         "declaration-1")
+
+    def test_withdrawal_between_answer_and_declaration_is_absent_from_review(self):
+        args = self.withdrawal_draft("1970-01-01T00:00:10Z")
+        preview = self.cli(*args)
+        change, = preview["entries"][0]["withdrawal_evidence"]
+        self.assertEqual(change["status"], "withdrawn")
+        self.assertEqual(change["relative_to_response"], "after")
+        self.cli(*args, "--confirm", preview["confirmation"], "--out", "approved.json")
+        draft = self.draft()
+        self.assertEqual(draft["source"]["clauses"], {"C1": "R1"})
+        self.assertNotIn("tags", json.dumps(draft["case"]["clauses"]))
+
+    def test_later_until_cannot_skip_validation_of_an_active_checker(self):
+        args = self.withdrawal_draft("1970-01-01T00:00:06Z")
+        data = load(self.cwd / "dated.json")
+        for check in ("unique", "integer_equals"):
+            data["entries"][0]["requirements"][1]["check"] = check
+            save(self.cwd / "dated.json", data)
+            self.cli(*args, error=True)
+            self.assertFalse((self.cwd / "approved.json").exists())
 
     def test_revalidate_selected_source_claims_and_excerpts_before_freezing(self):
         self.approve()

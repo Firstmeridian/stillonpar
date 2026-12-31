@@ -125,9 +125,15 @@ def _clauses(entry, turns, response, gaps):
         elif not messages or any(m.get("excluded") for m in messages):
             reason = f"missing full user instruction at {start} by the declaration"
         else:
+            reply = response[1]
             for message in messages:
-                if late := _late(response, (origin, message)):
+                event = origin, message
+                if late := _late(response, event):
                     reason = f"user instruction at {start} {late}"
+                    break
+                if (reply and not reply.get("time_conflict") and bounds(reply, "completed_at")[0] is not None
+                        and precedes(event, response) is None):
+                    reason = f"user instruction at {start} cannot be ordered against the delivery response"
                     break
         if rule.get("until") is not None:
             end = label(rule["until"], "withdrawal source")

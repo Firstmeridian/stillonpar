@@ -54,7 +54,7 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 | `id`、`task`、`kind` | 唯一事件 ID、稳定任务 ID 与类型。类型可为 `delivery`、`candidate`、`not_delivered`、`cancelled` 或 `interrupted`。返工复用任务 ID。只有显式交付计入交付数。 |
 | `at` | 填写带时区偏移的时间，例如 `2026-12-29T00:01:10.123456+08:00`，UTC 可用 `Z`。时区偏移的小时和分钟须在有效范围内，精度最高到微秒。映射更正也采用相同检查。按 `--timezone`（默认 UTC）从 `--since` 当日开始，到 `--until` 当日之前结束。关联的早期要求和后续工作保留为上下文。 |
 | `turns` 与 `source` | 辅助回合按开始时间排列，使用 `{id, thread, turn}`。会话重叠时交付回合可能开始得更早。若缺少回合结束时间，须明确提供交付时点。有完整的最终回复，且时间在辅助回合开始后、交付时点以内，即可证明重叠。辅助回合的开始时间只精确到秒时，可用可靠的结束时间或有时间记录的完整事件来限定开始时间的上界。不能用最终回复推算其他条目的时间。每个 `id` 只在本项内充当别名。必要时用历史 JSON 中的 `branch` 或 `revision` 区分歧义。列表应以 `source` 指向的回合结束。仅时间相近时只能列为候选。 |
-| `requirements` | 人工转写的条款，含 ID、`from` 别名、可选的后续撤回别名 `until`、`field`、`check`、`value` 及 `approved`。先核对来源和撤回记录，再将 `approved` 设置为 JSON 布尔值 true。 |
+| `requirements` | 人工转写的条款，含 ID、`from` 别名、可选的后续撤回别名 `until`、`field`、`check`、`value` 及 `approved`。先核对来源、撤回记录及其生效时点，再将 `approved` 设置为 JSON 布尔值 true。 |
 | `test` | 可选的 `{source, item, assertion}` 标明历史命令与声明的覆盖范围。退出码无法替代独立检查。 |
 | `versions` | 分别标注 B、T、D、N。各版本按下节方式填写。 |
 | `corrections` | 按时间追加 `{stage, ref, at, reason}` 更正映射。报告保留前后映射。保留原文件以便溯源。 |
@@ -69,6 +69,20 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 判据针对字面顶层字段，比较整数（`integer_equals`）、有序 JSON 数组（`sequence_equals`）或指定类型的 JSON 值（`json_equals`）。显式 `null` 要求字段存在，省略预期的 `value` 无效。类型须准确一致，对象忽略键顺序，数组保留顺序、大小写与重复次数。未知判据、缺失或未核准的指令形成证据缺口。对同一字段的矛盾要求会被标记，其他字段上已确认的失败仍有效。D 和 N 都使用交付时的有效要求。若当前规范已改变，请另外按现行要求进行一次明确标识的检查并保留两份报告。
 
 精简的 `example-1` [观察文件](../acceptance/synthetic/evidence.json)含预先转写的回合、要求和案例，使用给定版本标识，不访问 Git。`review-1` 增加了人工核准、来源关联、版本核对和证据出处。
+
+#### 核对撤回时点
+
+即使在交付后才撤回，也应保留 `until`。将撤回所在回合列在最后的 `source` 引用之前，即使该回合在交付后才开始。使用 `prepare draft` 时，用 `--turn` 逐一选择回合，并用 `--at` 指定实际交付时点。审计会核实完整的用户消息及先后顺序。一个别名指向整个回合，仅凭别名在列表中靠后不能认定指令发生得更晚。
+
+假设原始要求为 `items=3`，第 5 秒收到答复，第 6 秒声明交付。
+
+| 撤回时点 | 对核验的影响 |
+|---|---|
+| 第 5.5 秒 | 已核准的撤回在交付时生效。报告会注明此次撤回晚于答复。这不能证明智能体看过撤回消息。答复后提出的新要求留待确认。 |
+| 另一会话的第 6 秒，或时间区间跨越第 6 秒 | 顺序不明，核准前应补充证据。 |
+| 第 8 秒 | D 和 N 都继续按历史条款验收。D 观测为 2 时判为失败。若 N 为 2，建议 `FIX`。若 N 为 3，则为 `NOT_REPRODUCED`。 |
+
+在审计 JSON 和核准预览中，`withdrawal_cutoff` 标识[判定规则](decisions/0003-cutoff_ZH.md) `declaration-1`。每条 `withdrawal_evidence` 记录注明条款及别名、状态 `status`（`active`、`withdrawn` 或 `pending`）和撤回时点。分别查看 `at_delivery`（相对于交付）和 `relative_to_response`（相对于答复），取值均为 `before`、`after` 或 `uncertain`。来自其他回合的新要求与带时间戳的答复同一时刻或时间区间重叠时，不能据此判定失败。证据不完整或顺序不明时需复核。保留原始文件。若旧核准需要更新，请重新检查原草稿，重复核准与观测采集。
 
 ### 3. 绑定版本
 

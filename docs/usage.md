@@ -54,7 +54,7 @@ The generated `review.json` is the complete editable example. Its top level is `
 | `id`, `task`, `kind` | Unique event ID, stable task ID, and `delivery`, `candidate`, `not_delivered`, `cancelled` or `interrupted`. Reuse a task ID for rework. Only explicit deliveries count. |
 | `at` | Supply an offset timestamp such as `2026-12-29T00:01:10.123456+08:00` or use `Z` for UTC. Offsets require hours and minutes in range. Preserve at most microseconds of precision. The same checks apply to mapping corrections. The window runs from `--since` inclusive to `--until` exclusive in `--timezone` (default UTC). Linked earlier and later events remain context. |
 | `turns` and `source` | List supporting turns in start order as `{id, thread, turn}`. When sessions overlap, the delivery turn may have started earlier. If its end is missing, supply an explicit handoff time. A complete final reply dated after supporting turns started and by handoff can establish overlap. A reliable end or complete dated event can bound a supporting start recorded only to the second. The final reply does not date other items. Each `id` is an alias within this entry. Add `branch` or `revision` from the history JSON to disambiguate. End with the turn identified by `source`. Timing alone supports only a candidate. |
-| `requirements` | Human-transcribed clauses with an ID, `from` alias, optional later `until` alias for withdrawal, `field`, `check`, `value` and `approved`. Review the exact source and withdrawal, then set `approved` to the JSON boolean true. |
+| `requirements` | Human-transcribed clauses with an ID, `from` alias, optional `until` alias for a later withdrawal, `field`, `check`, `value` and `approved`. Verify the exact source, withdrawal and when they took effect. Set `approved` to the JSON boolean true only after review. |
 | `test` | Optional `{source, item, assertion}` identifies one historical command and its claimed scope. The exit code cannot replace an independent check. |
 | `versions` | Map B, T, D and N separately. Each declared reference follows the version rules below. |
 | `corrections` | Append `{stage, ref, at, reason}` to correct a mapping in chronological order. The report retains both mappings. Keep the original file for provenance. |
@@ -69,6 +69,20 @@ A confirmed clause looks like this.
 The checker compares a literal top-level field with an integer (`integer_equals`), an ordered JSON array (`sequence_equals`) or a typed JSON value (`json_equals`). An explicit `null` requires the field to exist. Omitting the expected `value` is invalid. Types are exact. Objects ignore key order and arrays preserve order, case and multiplicity. Unknown rules and missing or unconfirmed instructions leave gaps. Conflicting equalities are flagged. A failed check at another field remains valid. D and N both use requirements in force at the delivery. For changed current requirements, run a separate labeled assessment and retain both reports.
 
 The smaller `example-1` [observation file](../acceptance/synthetic/evidence.json) contains pre-transcribed turns, requirements and cases. It uses supplied version labels without consulting Git. Review input `review-1` adds approval, source resolution, version checks and evidence provenance.
+
+#### Check withdrawal timing
+
+Keep `until` even if the withdrawal came later. Include its turn before the final `source` reference, including when that turn started after delivery. With `prepare draft`, select the turns explicitly using `--turn` and supply the actual handoff with `--at`. The audit checks the full user messages and their order. An alias identifies a whole turn. A later alias alone cannot establish a later instruction.
+
+Suppose the original requirement was `items=3`, the answer came at 5 seconds and delivery was declared at 6 seconds.
+
+| Withdrawal | Effect on the check |
+|---|---|
+| 5.5 seconds | The approved waiver applies at delivery. The report records that it came after the answer. This does not prove the agent saw it. A new demand after the answer stays pending. |
+| 6 seconds in another session, or an interval crossing 6 seconds | Order is uncertain. Review the evidence before approval. |
+| 8 seconds | The historical clause stays active for both D and N. Observing 2 at D fails. If N yields 2, the action is `FIX`. If N yields 3, it is `NOT_REPRODUCED`. |
+
+In audit JSON and the approval preview, `withdrawal_cutoff` identifies the [decision rule](decisions/0003-cutoff.md) as `declaration-1`. Each `withdrawal_evidence` row identifies the clause and aliases, its `status` (`active`, `withdrawn` or `pending`) and the timing of the withdrawal. Read `at_delivery` and `relative_to_response` separately. Each can be `before`, `after` or `uncertain`. A tied or overlapping new demand from another turn cannot establish a failure against a dated response. Incomplete or unordered evidence needs review. Keep the original files. If an old approval needs refreshing, inspect the original draft and repeat approval and observation collection.
 
 ### 3. Bind versions
 

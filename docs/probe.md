@@ -33,7 +33,7 @@ Prompts are printed on standard output. The editable file selected by `--out` co
 1. Choose a new trial ID or keep the generated one. Use a fresh, isolated session. Only show the subject the next string in `material.prompts`. Do not share the plan, repository, grader, sample results or future prompts. Send the next instruction in the **same** session after the previous response. Use aliases without private identifiers.
 2. Edit the new JSON file locally. Preserve task and prompt digests. Use an ISO timestamp with a UTC offset and at most microsecond precision for `started`, such as `2026-01-11T00:00:00+01:00`. Enter `elapsed_ms` and `cost_usd` if known, otherwise null. Set each turn's `session`, `delivered` boolean and `answer` object using actual evidence. Keep the first answer. If available, put each integer exit code at `turns[i].process_exit`. A supplied top-level process exit also counts. Any supplied nonzero exit prevents success. For P03 supply `trace` as `{"exit":2,"records":null}` only after independently observing the specified missing input. This records a controlled read failure, not a command executed by the subject. A delivered but absent or unsupported answer is not a pass.
 3. Set `status` to `complete`, `timeout`, `quota`, `environment_error`, `turn_error`, `process_error`, `protocol_error`, `acceptance_error`, `refused` or `interrupted`. Import partial trials too. A missing receipt or changed session on an otherwise complete run yields RUN_ERROR. A manual receipt is an assertion by the collector. It does not authenticate a provider. Never paste raw logs, extra metadata or credentials.
-4. Import attempts chronologically. A fresh ID in the same period, task and role appends a retry. The first result is permanent. Freeze the period when collection is complete. Save the receipt separately. The hash chain detects accidental edits but cannot prevent rewriting or truncation by the store owner.
+4. Import attempts chronologically. A retry must start strictly later than its first attempt to establish which observation came first. A tie keeps both scores but blocks testing or confirmation. A fresh ID in the same period, task and role appends a retry. The first result is permanent. Freeze the period when collection is complete. Save the receipt separately. The hash chain detects accidental edits but cannot prevent rewriting or truncation by the store owner.
 
 ```bash
 stillonpar probe import --store "$log" --input "$work/attempt.json"
@@ -42,6 +42,8 @@ stillonpar probe report --store "$log" --period w01 --format json
 ```
 
 Use `worker` for new code or a failure report, `reviewer` for the unchanged delivery and `judge` for an initial independent assessment followed by the fixed candidate set. The reviewer identifies issue classes, not free-form defects. Real reviews need supporting evidence.
+
+`report` and ordinary `compare` take a shared lock on the private store and write no events. They can run alongside another reader. Commands that can append, including `compare --seal`, wait for an exclusive lock.
 
 ## Controlled Codex trial (experimental)
 

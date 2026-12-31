@@ -3,6 +3,7 @@ from datetime import timedelta
 
 from . import records
 from .analysis import _complete, compare
+from .protocol import first_attempts_ordered
 from ..timeline import strict_instant
 
 FORMAT = "probe-confirmation-1"
@@ -34,6 +35,8 @@ def _fresh(log, registration, checkpoint, owners, lost):
     if not run:
         return None
     grade = plan["grader"]
+    if not first_attempts_ordered(log, [run]):
+        raise ValueError("retry does not strictly follow the first confirmation trial")
     if not _complete(run, grade) or run.get("elapsed_ms") is None:
         raise ValueError("incomplete confirmation trial")
     if (any(run.get(k) != v for k, v in plan["conditions"].items())

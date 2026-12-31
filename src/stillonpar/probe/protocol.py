@@ -166,6 +166,17 @@ def _freeze_order(log, before, after, freezes):
     return "before_current"
 
 
+def first_attempts_ordered(log, selected):
+    """An earlier import cannot break a tie between observations."""
+    starts = {(r["task"], r["role"], r["period"]): strict_instant(r["started"]) for r in selected}
+    for retry in log.runs.values():
+        if retry["attempt"] > 1:
+            first = starts.get((retry["task"], retry["role"], retry["period"]))
+            if first is not None and strict_instant(retry["started"]) <= first:
+                return False
+    return True
+
+
 def _trial_order(log, run, registration, freeze, baseline_binding):
     """Cross-check collection and grading events against observation intervals."""
     plan = registration["plan"]
@@ -232,6 +243,8 @@ def chronology(log, baselines, currents, timed, registration):
             if any(strict_instant(r["started"]) < registered_at for r in timed):
                 late_plan = True
                 issues.append("plan registered after an observation")
+            if not first_attempts_ordered(log, selected.values()):
+                issues.append("retry does not strictly follow the first observation")
             starts = [strict_instant(selected[p]["started"]) for p in baselines + currents if p in selected]
             if any(a >= b for a, b in zip(starts, starts[1:])):
                 issues.append("first observations are tied or outside the registered period order")

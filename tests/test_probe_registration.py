@@ -1,10 +1,12 @@
 """A selected historical split cannot establish a prospective signal."""
+from concurrent.futures import ThreadPoolExecutor, wait
+import fcntl
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-
 from unittest.mock import patch
 
 from probe_rehearsal import Study, spec_for
@@ -90,6 +92,39 @@ class RegistrationCLI(unittest.TestCase):
         for term in ("prospective", "RECHECK_DECLINE", "CORROBORATED", "-100.00 pp", "0.0078125"):
             self.assertIn(term, text)
         self.assertEqual(saved, {p: p.read_bytes() for p in self.store.iterdir()})
+
+    def test_queries_share_a_read_lock_and_writers_wait_without_touching_the_ledger(self):
+        with records.ledger(self.store, create=True) as log:
+            study = collect(log)
+            with patch.object(records, "now", return_value=CHECKPOINT_AT):
+                checkpoint = study.compare(seal=True)
+        saved = {p: p.read_bytes() for p in self.store.iterdir()}
+        fd = os.open(self.store, os.O_DIRECTORY | os.O_RDONLY)
+        self.addCleanup(os.close, fd)
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            self.store.chmod(0o500)
+            fcntl.flock(fd, fcntl.LOCK_SH)
+            try:
+                seal = pool.submit(self.cli, "compare", "--plan", study.receipt, "--seal")
+                writer = pool.submit(self.cli, "baseline", "--period", "p8")
+                readers = [pool.submit(self.cli, "report", "--period", "p0"),
+                           pool.submit(self.cli, "compare", "--plan", study.receipt),
+                           pool.submit(self.cli, "compare", "--baseline", "p0", "--current", "p8")]
+                _, pending = wait(readers, timeout=12)
+                self.assertFalse(pending, "a pure query blocked behind another reader")
+                self.assertEqual(readers[0].result()["first"], {"PASS": 1})
+                self.assertEqual(readers[1].result(), checkpoint)
+                self.assertEqual(readers[2].result()["signals"][0]["status"], "INSUFFICIENT")
+                self.assertFalse(seal.done(), "--seal must acquire the exclusive lock")
+                self.assertFalse(writer.done(), "baseline must acquire the exclusive lock")
+                self.assertEqual(saved, {p: p.read_bytes() for p in self.store.iterdir()})
+            finally:
+                self.store.chmod(0o700)
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            self.assertEqual(seal.result(), checkpoint)
+            self.assertTrue(writer.result()["frozen"])
+        self.assertEqual(len(list(self.store.iterdir())), len(saved) + 1)
+        self.assertEqual(saved, {p: p.read_bytes() for p in saved})
 
 
 PERIODS = [f"p{i}" for i in range(16)]
@@ -387,3 +422,54 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(result["signals"][0]["changes"], {"PASS_TO_FAIL": 8})
         self.assertTrue(result["signals"][0]["baseline_frozen"])
         self.assertEqual(result["baseline_receipts"], dict.fromkeys(PERIODS[:8]))
+
+    def test_tied_first_attempt_and_retry_cannot_be_ordered_by_manual_import(self):
+        for i in (0, 8):
+            with self.subTest(index=i):
+                log = self.ledger()
+                items = [run_record("P01", "worker", n) for n in range(16)]
+                study = Study(log, spec_for(items[0], PERIODS))
+                for n, item in enumerate(items):
+                    study.record(item)
+                    if n == i:
+                        retry = run_record("P01", "worker", 17)
+                        retry.update(period=item["period"],
+                                     started=item["started"].replace("12:00:00Z", "20:00:00+08:00"))
+                        if n == 8:
+                            retry["turns"][0]["answer"] = {"expression": "enabled and value >= threshold"}
+                        study.record(retry)
+                    if n < 8:
+                        study.freeze(item["period"])
+                result = study.compare()
+                self.assert_insufficient(result)
+                self.assertIn("retry", str(result["gaps"]))
+                self.assertEqual(result["signals"][0]["changes"], {"PASS_TO_FAIL": 8})
+                report = analysis.report(log, PERIODS[i], None)
+                self.assertEqual(report["first"], {"PASS" if i == 0 else "FAIL": 1})
+                self.assertEqual(report["additional"], {"FAIL" if i == 0 else "PASS": 1})
+
+    def test_tied_retry_cannot_supply_confirmation(self):
+        log = self.ledger()
+        study = collect(log)
+        with patch.object(records, "now", return_value=CHECKPOINT_AT):
+            checkpoint = study.compare(seal=True)
+        study.record(fresh(), at=REPEAT_END)
+        retry = fresh()
+        retry["turns"][0].update(session="retry", answer={"expression": "enabled and value >= threshold"})
+        study.record(retry, at=REPEAT_END)
+        self.assertEqual(study.compare()["signals"][0]["confirmation"], "INSUFFICIENT")
+        with self.assertRaises(ValueError):
+            confirmation.confirm(log, review(checkpoint))
+
+    def test_shared_ledger_cannot_append_or_create(self):
+        root = Path(self.enterContext(TemporaryDirectory())) / "new"
+        with self.assertRaisesRegex(ValueError, "read-only"), records.ledger(root, read_only=True, create=True):
+            self.fail("read-only created a store")
+        self.assertFalse(root.exists())
+        root.mkdir(mode=0o700)
+        with records.ledger(root, read_only=True) as reader:
+            with self.assertRaisesRegex(ValueError, "read-only"):
+                reader.record(run_record("P01", "worker", 0))
+            self.assertEqual(reader.size, 0)
+            self.assertFalse(reader.runs)
+        self.assertFalse(list(root.iterdir()))

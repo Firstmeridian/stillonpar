@@ -120,7 +120,8 @@ def handle(args):
         return run(args), render
     if args.action in ("import", "register", "confirm"):
         data = loads(args.input.read_text(encoding="utf-8"))
-    with ledger(args.store, create=args.action in ("import", "register")) as log:
+    read_only = args.action == "report" or (args.action == "compare" and not args.seal)
+    with ledger(args.store, create=args.action in ("import", "register"), read_only=read_only) as log:
         if args.action == "register":
             result = protocol.register(log, data)
         elif args.action == "confirm":

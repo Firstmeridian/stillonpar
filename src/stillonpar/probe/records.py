@@ -219,8 +219,9 @@ def assess(record, grader):
 
 
 class Log:
-    def __init__(self, root):
+    def __init__(self, root, *, read_only=False):
         self.root = root
+        self.read_only = read_only
         self.previous = None
         self.size = 0
         self.runs = {}
@@ -254,6 +255,8 @@ class Log:
         return f"{self.size + 1:08d}.json"
 
     def append(self, event):
+        if self.read_only:
+            raise ValueError("cannot append to a read-only trial ledger")
         from .protocol import bind
         event = bind(self, event)
         self.apply(event)
@@ -362,7 +365,9 @@ class Log:
 
 
 @contextmanager
-def ledger(directory, *, create=False):
+def ledger(directory, *, create=False, read_only=False):
+    if read_only and create:
+        raise ValueError("cannot create a read-only trial ledger")
     root = Path(directory)
     if create:
         root.mkdir(mode=0o700, exist_ok=True)
@@ -371,7 +376,7 @@ def ledger(directory, *, create=False):
         info = os.fstat(fd)
         if info.st_mode & 0o077 or info.st_uid != os.getuid():
             raise ValueError("use an owned private directory (mode 0700)")
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield Log(root)
+        fcntl.flock(fd, fcntl.LOCK_SH if read_only else fcntl.LOCK_EX)
+        yield Log(root, read_only=read_only)
     finally:
         os.close(fd)

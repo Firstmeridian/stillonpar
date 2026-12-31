@@ -33,7 +33,7 @@ stillonpar probe plan --period w01 --task P02 --role worker --model declared-v1 
 1. 保留自动生成的试次编号或选新编号。在全新隔离会话中，每次只展示 `material.prompts` 中的下一条字符串。不要分享计划、仓库、评分器、样例结果或未来指令。收到上轮答复后在**同一会话**发送下一条指令。用别名代替私人标识。
 2. 在本地编辑新文件，保留任务与提示摘要。`started` 填带 UTC 偏移、精度不超过微秒的 ISO 时间，如 `2026-01-11T00:00:00+01:00`。`elapsed_ms` 和 `cost_usd` 未知时用 null。逐轮按真实证据填写 `session`、布尔值 `delivered` 与 `answer` 对象，保留首次答复。有进程记录时逐轮在 `turns[i].process_exit` 填写整数退出码。顶层进程退出码如有提供也计入，任一非零退出均不能判成功。P03 仅在独立观察到规定输入缺失后才可填 `trace` 为 `{"exit":2,"records":null}`。这是受控读取失败，并非受测者执行命令。指令送达但答复缺失或不支持时不能判通过。
 3. `status` 可选 `complete`、`timeout`、`quota`、`environment_error`、`turn_error`、`process_error`、`protocol_error`、`acceptance_error`、`refused` 或 `interrupted`。不完整试次也导入。标为完成却缺回执或切换会话时判 RUN_ERROR。人工回执来自采集者声明，无法认证服务商。不得粘贴原始日志、额外元数据或凭据。
-4. 按时间顺序导入。同一时期、任务、角色使用新编号追加重试，首次结果永久保留。采集结束后冻结该期，单独保存回执。哈希链可发现意外改动，无法防止所有者重写或截断记录。
+4. 按时间顺序导入。重试的开始时刻须严格晚于首次尝试，才能确认先后。若时间相同，两次评分都保留，但不能据此检验或确认。同一时期、任务、角色使用新编号追加重试，首次结果永久保留。采集结束后冻结该期，单独保存回执。哈希链可发现意外改动，无法防止所有者重写或截断记录。
 
 ```bash
 stillonpar probe import --store "$log" --input "$work/attempt.json"
@@ -42,6 +42,8 @@ stillonpar probe report --store "$log" --period w01 --format json
 ```
 
 `worker` 重新编写代码或报告失败，`reviewer` 复核固定交付，`judge` 先独立评估、后核验固定候选集。初审识别问题类别，不做开放式缺陷挖掘。真实审查还需要支持证据。
+
+`report` 和常规 `compare` 读取私人账本时加共享锁，不写入事件，允许其他读者同时查阅。可能追加事件的命令（包括 `compare --seal`）会等待独占锁。
 
 ## 受控 Codex 试次（试验性）
 

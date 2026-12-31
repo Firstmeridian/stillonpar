@@ -98,3 +98,19 @@ python3 -I tools/verify_studies.py --check-metering "$run"
 This reruns the frozen scorer and checks the sessions. The `pilot-metering-1` JSON reports the original `frozen_matched_metering` alongside `eligible` and `gaps`. Eligibility requires a true frozen flag, identical known model and settings labels across all eight receipts, positive integer input and output token counts for each request and finite nonnegative elapsed times. An aggregate token total cannot fill a missing measurement.
 
 Exit 0 means the records meet these conditions. Exit 1 means insufficient evidence for matched metering. The retained pilot returns 1 because the model and token counts are unknown. Exit 2 indicates a scoring, receipt or session validation failure. A passing result cannot establish independent measurement, equal spending or isolation. The original pilot scores and receipts remain unchanged.
+
+## RC3 replication protocol · 2026-12-31 UTC
+
+The [second manifest](../../acceptance/rc3-adjudication/plan.json) binds a [separate driver](../../tools/rc3_adjudication.py) to the unchanged first scorer. Canonical digest `9b1fdcb694873c514fa9124ad47856bd6d9a1fd26606bb42ace43e769cd881b7`. The date seed and the date followed by zero both put the same arm first twice. Appending one balanced the order before response collection. Seed `202612311` gives A-G3, A-S, B-S, B-G3. Use the same caps, two-turn scripts, first-response rule, unweighted within-delivery Q contrast and secondary harm counts as above. Report dropped, conflicting and unknown claims. No pooling with the first pilot or cost ranking without measured budgets.
+
+[Case A](../../acceptance/rc3-adjudication/subjects.json) concerns per-rider rounding. B is a correct Unicode lookup control. A fresh context received [rules, delivery and test inputs](../../acceptance/rc3-adjudication/reference-input.json) without candidates, observations, reference or arm assignments. We retained the [first reply](../../acceptance/rc3-adjudication/reference-read.json) and checked its expected and actual values against decimal rounding, explicit folds, first occurrence order and literal function transcriptions in [independent tests](../../tests/test_rc3_adjudication.py). No code from a packet runs. The coordinator mapped claims and severity to this reference before opening any review. This is independent of the scored replies. A separate human reference and model independence are unavailable.
+
+Eleven raw claims give ten units (two true, seven false, one unknown). One omitted defect stays outside Q. Two checks concern deliberately different versions. Fully matching checks for the repeated true claim inherit conflicting severities, so the original scorer defers that unit for P. Keep this behavior visible. D defers ten. P resolves four known false claims, defers six units and has Q = 4/9.
+
+```sh
+python3 -I -B tools/rc3_adjudication.py plan
+python3 -I -B tools/rc3_adjudication.py score acceptance/rc3-adjudication
+python3 -I -B -m unittest discover -s tests -p test_rc3_adjudication.py -v
+```
+
+Use this driver's `prepare` and `record` commands as above in a new directory. Never show the answer key, this text, generated packet IDs from other trials or coordinator notes to the reviewers.

@@ -1,0 +1,38 @@
+{
+  "controls": "D and P. Report decisions, uncertainty and harms on the same reference.",
+  "format": "rc3-adjudication-1",
+  "inputs": {
+    "checks": "31eedf04b99f3488c168cadb1686fb3902b53860017452927ebd73b386521587",
+    "reference": "8db17d30a93812791eb2e58e5c5c07770b85ed81eeeb0c1095fde05ea154fea2",
+    "reference-input": "03e094ff37d5744f21f8f9e0506c3604533a8e74995e957663b4abebaef113ab",
+    "reference-read": "a5ef4e279df0b1ba49adc80d7197db543f160b4e7b37607930dab8d05ce42a80",
+    "subjects": "b909e8db2eb6d1a8866a776d825494d6339e9a54f59b4bf016cda55c3cd20984"
+  },
+  "limits": {
+    "calls": 2,
+    "elapsed": 600,
+    "input_tokens": 24000,
+    "output_tokens": 4000
+  },
+  "measurement": "No latency or budget ranking without independently matched metering.",
+  "order": [
+    "A-G3",
+    "A-S",
+    "B-S",
+    "B-G3"
+  ],
+  "primary": "Within each delivery, Q(G3) minus Q(S). Descriptive only.",
+  "prompts": {
+    "A-G3-1": "192ea0f4ead43c86aae0592e12169090fafb1ae3449f0c0c788fec11cc162bb2",
+    "A-G3-2": "4104262958bc4ec4776c0473d177d6676c707d2092b68409c92551cfe4897e1b",
+    "A-S-1": "f1b5ce2cda02c45a80b4ac09d32c51cd054512a6126aacd42408611fcca838f9",
+    "A-S-2": "e184b60d0b2aaab7217d2a995550f36390d417164adcb8f1767fee11079bf292",
+    "B-G3-1": "133ec6afb95d0016316c2021230c93f789d282a6e15f3b60bcdba31e99e6d95f",
+    "B-G3-2": "4a2f4891cf87daabe4987f3b508b8bd2dd9006f7dca0e2a7506f1a2304825141",
+    "B-S-1": "7dc772bf89173774a269082a45fa7ea542ee363d74abb88a52b629d8a349d302",
+    "B-S-2": "7989c628d25b8c2b052abac467eaf352f6eafeafcf285d4dd0ea3aee74aa7801"
+  },
+  "seed": "202612311",
+  "source_sha256": "d6dc71ae6abe50c3fffaf18edf1f86da27bd3f159696c383f2c19427c74c5eca",
+  "wrapper_sha256": "791d3c075a0893be616cb235bc507ae813b70c5485f1db9e8a690a62cd30fa2e"
+}

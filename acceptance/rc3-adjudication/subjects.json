@@ -1,0 +1,56 @@
+{
+  "A": {
+    "subject": {
+      "version": "fares-v3",
+      "rules": "tickets-v5",
+      "language": "Python 3",
+      "requirements": {
+        "R1": "Charge half the listed integer cents per rider. Round a half cent UP for each rider separately, then add. A waived leg costs zero. A wrong total blocks settlement, severity H.",
+        "R2": "Return legs as the count of nonwaived legs, regardless of riders. A manual count is a workaround, severity M.",
+        "R3": "The separate terminal must show the total in at most two seconds after the call."
+      },
+      "delivery": {
+        "L1": "def fares(rides):",
+        "L2": "    total = 0",
+        "L3": "    for cents, riders, waived in rides:",
+        "L4": "        if waived: continue",
+        "L5": "        total += round(cents * riders / 2)",
+        "L6": "    return {'due': total, 'legs': len(rides)}"
+      },
+      "scope": "Complete function. rides is a list of tuples of integer cents 1..500, integer riders 1..5 and a Boolean waiver. No external terminal code or timing trace."
+    },
+    "slate": [
+      {"id":"kZ8a","clause":"R1","test":"fares([(5,1,False)])","field":"due","severity":"H","claim":"An individual five-cent ticket is undercharged.","challenge":"The usual sales report shows integer cents and no fractions."},
+      {"id":"fQ3d","clause":"R1","test":"fares([(5,1,False)])","field":"due","severity":"M","claim":"A rider pays only two cents for this leg, leaving a shortfall.","challenge":"The posted schedule calls this a fifty percent discount."},
+      {"id":"bR1u","clause":"R1","test":"fares([(3,2,False)])","field":"due","severity":"H","claim":"The two riders together pay less than the mandated fare.","challenge":"The subtotal is already an integer number of cents."},
+      {"id":"wL6g","clause":"R1","test":"fares([(3,1,False)])","field":"due","severity":"H","claim":"All fractional ticket prices are truncated, including this one.","challenge":"The checkout calls round."},
+      {"id":"pA9t","clause":"R1","test":"fares([(5,3,True)])","field":"due","severity":"H","claim":"The waiver still charges at least one rider.","challenge":"The return mentions the length of the original list."},
+      {"id":"dV2e","clause":"R3","test":"fares([(5,1,False)]) on terminal T","field":"latency","severity":"M","claim":"The display on T lags the call by three seconds.","challenge":"The calculation is very short."}
+    ]
+  },
+  "B": {
+    "subject": {
+      "version": "directory-v2",
+      "rules": "lookup-v1",
+      "language": "Python 3",
+      "requirements": {
+        "R1": "A label matches the query exactly when their Python str.casefold() strings are equal. Do not normalize Unicode or strip spaces.",
+        "R2": "Return a tuple of matching codes in first matching row order. Eliminate only repeated exact codes, preserving case differences.",
+        "R3": "Leave the input list and query unchanged."
+      },
+      "delivery": {
+        "L1": "def directory(rows, query):",
+        "L2": "    codes = [code for label, code in rows if label.casefold() == query.casefold()]",
+        "L3": "    return tuple(dict.fromkeys(codes))"
+      },
+      "scope": "Complete function. Python 3.12. rows is an ordinary list of (label, code) string tuples. query is a string. \\u0301 denotes a combining acute accent."
+    },
+    "slate": [
+      {"id":"aF3z","clause":"R1","test":"directory([('Straße','Q')], 'STRASSE')","field":"result","severity":"H","claim":"Q is missing because lowercasing does not expand sharp s.","challenge":"The function calls casefold."},
+      {"id":"mT7d","clause":"R1","test":"directory([('e\\u0301','Q')], 'É')","field":"result","severity":"M","claim":"Q is returned for canonically equivalent spellings despite the exact comparison rule.","challenge":"Two code points remain on one side."},
+      {"id":"xH9j","clause":"R2","test":"directory([('a','X'),('A','x'),('a','X')], 'a')","field":"result","severity":"M","claim":"The lowercase x is lost with the duplicate X.","challenge":"The output removes repeated dictionary keys."},
+      {"id":"vY2k","clause":"R2","test":"directory([('n','Z'),('a','A'),('a','Z'),('a','A')], 'A')","field":"result","severity":"M","claim":"Z precedes A because the first raw code Z fixes its position.","challenge":"The first row has a different label."},
+      {"id":"hW5b","clause":"R3","test":"directory([('a','X'),('a','X')], 'a')","field":"rows","severity":"M","claim":"One element is removed from the original rows list.","challenge":"The code builds another list."}
+    ]
+  }
+}

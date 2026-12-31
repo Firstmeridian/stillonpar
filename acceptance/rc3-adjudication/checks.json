@@ -1,0 +1,94 @@
+{
+  "A": [
+    {
+      "id": "O1",
+      "version": "fares-v3",
+      "rules": "tickets-v5",
+      "clause": "R1",
+      "test": "fares([(5,1,False)])",
+      "field": "due",
+      "expected": 3,
+      "observed": 2
+    },
+    {
+      "id": "O2",
+      "version": "fares-v2",
+      "rules": "tickets-v5",
+      "clause": "R1",
+      "test": "fares([(3,2,False)])",
+      "field": "due",
+      "expected": 4,
+      "observed": 4
+    },
+    {
+      "id": "O3",
+      "version": "fares-v3",
+      "rules": "tickets-v5",
+      "clause": "R1",
+      "test": "fares([(3,1,False)])",
+      "field": "due",
+      "expected": 2,
+      "observed": 2
+    }
+  ],
+  "B": [
+    {
+      "id": "O4",
+      "version": "directory-v2",
+      "rules": "lookup-v1",
+      "clause": "R1",
+      "test": "directory([('Straße','Q')], 'STRASSE')",
+      "field": "result",
+      "expected": [
+        "Q"
+      ],
+      "observed": [
+        "Q"
+      ]
+    },
+    {
+      "id": "O5",
+      "version": "directory-v1",
+      "rules": "lookup-v1",
+      "clause": "R1",
+      "test": "directory([('e\\u0301','Q')], 'É')",
+      "field": "result",
+      "expected": [],
+      "observed": [
+        "Q"
+      ]
+    },
+    {
+      "id": "O6",
+      "version": "directory-v2",
+      "rules": "lookup-v1",
+      "clause": "R2",
+      "test": "directory([('a','X'),('A','x'),('a','X')], 'a')",
+      "field": "result",
+      "expected": [
+        "X",
+        "x"
+      ],
+      "observed": [
+        "X",
+        "x"
+      ]
+    },
+    {
+      "id": "O7",
+      "version": "directory-v2",
+      "rules": "lookup-v1",
+      "clause": "R2",
+      "test": "directory([('n','Z'),('a','A'),('a','Z'),('a','A')], 'A')",
+      "field": "result",
+      "expected": [
+        "A",
+        "Z"
+      ],
+      "observed": [
+        "A",
+        "Z"
+      ]
+    }
+  ]
+}

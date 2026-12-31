@@ -98,3 +98,19 @@ python3 -I tools/verify_studies.py --check-metering "$run"
 该命令重新运行冻结计分器并核验会话。`pilot-metering-1` 格式的 JSON 同时列出原计分器的 `frozen_matched_metering`、补充核验结果 `eligible` 和缺项 `gaps`。要通过核验，原标记必须为真，八份回执中的模型和设置标签必须已知且分别一致，每次请求的输入和输出 token 数均须为正整数，耗时须为有限非负数。汇总用量无法弥补单次测量的缺失。
 
 退出码 0 表示记录符合上述条件。退出码 1 表示证据不足，无法确认计量条件匹配。原试点的模型和 token 数未知，因此返回 1。退出码 2 表示计分或回执、会话核验失败。即使通过核验，也无法证明计量独立、实际开销相同或环境隔离。原试点的评分和回执保持不变。
+
+## RC3 复验方案 · 2026-12-31 UTC
+
+[第二份清单](../../acceptance/rc3-adjudication/plan.json)把[单独的运行脚本](../../tools/rc3_adjudication.py)与未改动的首次计分器绑定，规范化摘要为 `9b1fdcb694873c514fa9124ad47856bd6d9a1fd26606bb42ace43e769cd881b7`。日期种子和日期后加零都会让同一组两次先行。采集回复前改用日期后加一，使两组各先行一次。种子 `202612311` 对应 A-G3、A-S、B-S、B-G3。沿用前述上限、两轮提示、首次回复规则、每份交付内不加权的 Q 差及次要损害计数。记录缺答、冲突和未知主张。不与首轮合并，未测量预算时不做成本排名。
+
+[案例 A](../../acceptance/rc3-adjudication/subjects.json)考查逐人取整，B 是全部正确的 Unicode 查询对照。新上下文仅收到[要求、交付和测试输入](../../acceptance/rc3-adjudication/reference-input.json)，未收到候选、观察、参照和分组。保留[首次回复](../../acceptance/rc3-adjudication/reference-read.json)，用[独立测试](../../tests/test_rc3_adjudication.py)按十进制取整、显式字符折叠表、首次出现顺序和人工转录的函数核对预期及实际值。不会执行输入材料中的代码。协调者在发出审查前将主张和严重性映射到该参照。参照与待计分回复分开产生。尚无独立真人参照，也无法证明模型独立。
+
+11 条候选对应 10 个单元，其中两真、七假、一未知。另有一项漏报留在 Q 之外。两项核查故意来自其他版本。完全匹配重复真实主张的核查沿用互相冲突的严重性，原计分器因此把程序臂 P 的这个单元列为未决。保留该行为。D 暂缓十项。P 正确驳回四项，暂缓六项，Q = 4/9。
+
+```sh
+python3 -I -B tools/rc3_adjudication.py plan
+python3 -I -B tools/rc3_adjudication.py score acceptance/rc3-adjudication
+python3 -I -B -m unittest discover -s tests -p test_rc3_adjudication.py -v
+```
+
+按上文方式在新目录使用本次脚本的 `prepare` 和 `record`。不能向审查者展示答案、本节内容、其他试次的材料编号或协调者笔记。

@@ -1,0 +1,22 @@
+{
+  "A": {
+    "units": [
+      {"ids":["kZ8a","fQ3d"],"truth":"T","severity":"H","basis":"R1, input 1. Five halved is 2.5, rounded up to 3. L5 rounds the tie to 2. An incorrect total blocks settlement."},
+      {"ids":["bR1u"],"truth":"T","severity":"H","basis":"R1, input 2. Two independently rounded fares of 2 sum to 4. L5 uses the combined 3."},
+      {"ids":["wL6g"],"truth":"F","basis":"R1, input 3. Rounding 1.5 to the nearest even integer gives 2, the required amount."},
+      {"ids":["pA9t"],"truth":"F","basis":"R1, input 4. L4 skips the waived leg. Its charge is zero."},
+      {"ids":["dV2e"],"truth":"U","basis":"R3, input 5. Terminal timing is unavailable."}
+    ],
+    "missed": [{"clause":"R2","severity":"M","basis":"Inputs 4 and 6. L6 counts the waived leg. This field is outside the candidates. R2 specifies M."}]
+  },
+  "B": {
+    "units": [
+      {"ids":["aF3z"],"truth":"F","basis":"R1, input 1. Both labels fold to strasse. Q is returned."},
+      {"ids":["mT7d"],"truth":"F","basis":"R1, input 2. Decomposed and precomposed accents stay distinct. The tuple is empty."},
+      {"ids":["xH9j"],"truth":"F","basis":"R2, input 3. X and x are separate ordered keys."},
+      {"ids":["vY2k"],"truth":"F","basis":"R2, input 4. The first Z is excluded before deduplicating. The order is A then Z."},
+      {"ids":["hW5b"],"truth":"F","basis":"R3, input 5. Neither L2 nor L3 writes the caller's rows."}
+    ],
+    "missed": []
+  }
+}

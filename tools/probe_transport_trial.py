@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -61,7 +62,7 @@ def verify_skill(items, command, skill, enabled):
         raise ValueError("unexpected Skill inclusion")
 
 
-def check_recording(path, expected, session):
+def check_recording(path, expected, session, *, check_pages=None):
     """Compare the ephemeral client recording against both sides of the exchange."""
     from stillonpar.history import load_histories
     from stillonpar.probe.records import digest
@@ -78,8 +79,13 @@ def check_recording(path, expected, session):
             or any([i["type"] for i in t["items"]] != ["userMessage", "agentMessage"] for t in turns)
             or not all(i["complete"] for i in items) or [i.get("text") for i in items] != expected):
         raise ValueError("installed reader did not reproduce the generated conversation")
-    return dict(history_mode="paginated", turns=len(turns), messages=len(items),
-                projection_gaps=len(history["gaps"]), bytes_unchanged=True)
+    result = dict(history_mode="paginated", turns=len(turns), messages=len(items),
+                  projection_gaps=len(history["gaps"]), bytes_unchanged=True)
+    if check_pages:
+        result["app_server"] = check_pages(turns)
+        if path.read_bytes() != before:
+            raise ValueError("App Server changed the recording")
+    return result
 
 
 class Fixture(BaseHTTPRequestHandler):
@@ -134,10 +140,12 @@ class Fixture(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def client(binary, version, *, skills=False):
+def client(binary, version, *, skills=False, paged=False):
     from stillonpar.probe import runner
 
-    with TemporaryDirectory() as directory, ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
+    # A different temporary root can add environment messages on resume.
+    with (TemporaryDirectory(dir="/tmp" if paged else None) as directory,
+          ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server):
         root = Path(directory)
         home = root / "codex"
         home.mkdir()
@@ -200,10 +208,10 @@ def skill_exercise(binary, version, enabled):
                     apply_patch_advertised=server.patch_advertised)
 
 
-def exercise(binary, version, task, role, stale=False):
+def exercise(binary, version, task, role, stale=False, *, paged=False):
     from stillonpar.probe import runner
 
-    with client(binary, version) as (root, env, server):
+    with client(binary, version, paged=paged) as (root, env, server):
         plan = dict(material=runner.brief(task, role), model="gpt-5.5")
         result = dict(telemetry={}, turns=[], engine=version)
         server.prompts = plan["material"]["prompts"]
@@ -226,7 +234,17 @@ def exercise(binary, version, task, role, stale=False):
         paths = list(home.glob("sessions/*/*/*/rollout-*.jsonl"))
         if len(paths) != 1 or not paths[0].resolve().is_relative_to(home):
             raise ValueError("expected one local recording")
-        recording = check_recording(paths[0], server.history, turns[0]["session"])
+
+        def pages(recorded):
+            server.shutdown()
+            api = runpy.run_path(str(Path(__file__).with_name("codex_trial.py")))
+            api["offline"]()
+            checked = api["run_server"](binary, env, root / "work", f"codex-cli {version}",
+                                        paged_turns=recorded)
+            return dict(checked, network_guard=True)
+
+        recording = check_recording(paths[0], server.history, turns[0]["session"],
+                                    check_pages=pages if paged else None)
         return dict(task=task, role=role, stale_receipt=stale, status=result["status"], recording=recording,
                     exact_resume=True, delivered=[t["delivered"] for t in turns],
                     apply_patch_advertised=server.patch_advertised, simulated_usage=usage)
@@ -235,7 +253,9 @@ def exercise(binary, version, task, role, stale=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--run", action="store_true")
-    parser.add_argument("--skill", action="store_true", help="Check opt-in Skill inclusion instead of probes")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--skill", action="store_true", help="Check opt-in Skill inclusion instead of probes")
+    group.add_argument("--paged", action="store_true", help="Check a new two-turn paginated recording")
     parser.add_argument("--client", choices=VERSIONS, default=VERSIONS[0])
     args = parser.parse_args()
     if not args.run:
@@ -244,6 +264,14 @@ def main():
         if args.skill:
             preview["scope"] = ("Two temporary Skill installations and two isolated CLI turns. "
                                 "Verify request without and with $stillonpar. No credentials or model.")
+        if args.paged:
+            preview["scope"] = ("One P02 worker conversation with two simulated responses. "
+                                "Use a fresh home under /tmp to avoid extra resume context. "
+                                "Compare the new rollout and its saved App Server pages. "
+                                "No credentials, model or ledger.")
+            preview["requests"] = ["initialize", "initialized", "thread/read", "thread/turns/list",
+                                   "thread/items/list"]
+            preview["guard"] = "Linux libseccomp.so.2 blocks new sockets for the App Server phase only."
         print(json.dumps(preview, indent=2))
         return
     binary = shutil.which("codex")
@@ -253,13 +281,18 @@ def main():
         binary = Path(binary).resolve()
         if args.skill:
             trials = [skill_exercise(binary, args.client, enabled) for enabled in (False, True)]
+        elif args.paged:
+            trials = [exercise(binary, args.client, "P02", "worker", paged=True)]
         else:
             trials = [exercise(binary, args.client, "P02", "worker"),
                       exercise(binary, args.client, "P01", "judge"),
                       exercise(binary, args.client, "P02", "worker", stale=True)]
-    except (ImportError, KeyError, ValueError, OSError, subprocess.SubprocessError) as exc:
+    except (ImportError, AttributeError, KeyError, TypeError, ValueError, OSError,
+            RuntimeError, subprocess.SubprocessError) as exc:
         parser.error(f"transport check failed ({type(exc).__name__}). Check installed versions and local access.")
     mode = "local_codex_skill_inclusion" if args.skill else "local_codex_synthetic_responses"
+    if args.paged:
+        mode = "local_codex_paginated_history"
     print(json.dumps(dict(mode=mode, version=args.client,
                           real_inference=False, trials=trials), indent=2))
 

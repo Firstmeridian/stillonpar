@@ -45,8 +45,8 @@ def window(since=None, until=None, timezone="UTC"):
         zone = ZoneInfo(timezone)
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise ValueError("unknown time zone") from exc
-    first = date.fromisoformat(since) if since else date.min
-    end = date.fromisoformat(until) if until else None
+    first = date.fromisoformat(since) if since is not None else date.min
+    end = date.fromisoformat(until) if until is not None else None
     if end and first >= end:
         raise ValueError("--until must follow --since")
 

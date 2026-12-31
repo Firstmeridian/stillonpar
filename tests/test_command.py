@@ -47,6 +47,29 @@ class TestAuditCLI(unittest.TestCase):
         self.assertEqual(set(self.root.iterdir()), {self.root / "input.json"})
         return json.loads(result.stdout) if fmt == "json" else result.stdout
 
+    def test_empty_paths_and_history_windows_do_not_widen_scope(self):
+        from stillonpar.timeline import window
+        for option in ("since", "until"):
+            with self.subTest(date=option), self.assertRaises(ValueError):
+                window(**{option: ""})
+        for command in (
+                ("audit", "--input", INPUT, "--since", ""),
+                ("audit", "--input", INPUT, "--until", ""),
+                ("history", "--index", ROOT / "acceptance/synthetic/codex/index.json", "--until", ""),
+                ("history", "--index", ""),
+                ("history", "--index", "  "),
+                ("prepare", "list", "--index", ""),
+                ("probe", "report", "--store", "", "--period", "one"),
+                ("probe", "import", "--store", "", "--input", ROOT / "acceptance/probe/worker03.json"),
+                ("review", "report", "--store="),
+                ("snapshot", "--repo", "", "--file", "a")):
+            with self.subTest(command=command), tempfile.TemporaryDirectory() as folder:
+                result = invoke(folder, *command, no_tools=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("blank", result.stderr)
+                self.assertFalse(list(Path(folder).iterdir()))
+
     def test_single_value_options_cannot_quietly_replace_inputs(self):
         for args in (
                 ("prepare", "template", "--repo", ".", "--input", "one", "--input=two", "--out", "out"),

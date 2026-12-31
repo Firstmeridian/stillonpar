@@ -12,12 +12,23 @@ from .review import review
 from .report import render, report, safe
 
 
+def _nonblank(value):
+    if not value.strip():
+        raise argparse.ArgumentTypeError("blank selector, supply a value or omit this option")
+    return value
+
+
+def _path(value):
+    # Path("") means the current working directory. It is never an explicit selection.
+    return Path(_nonblank(value))
+
+
 def history_options(command, *, required):
     command.add_argument("--index", type=Path, action="append", required=required,
                          help="Saved Codex page index. Repeat for multiple threads.")
-    command.add_argument("--since", metavar="YYYY-MM-DD", help="First included delivery date")
-    command.add_argument("--until", metavar="YYYY-MM-DD", help="First excluded delivery date")
-    command.add_argument("--timezone", default="UTC", help="IANA name, default UTC")
+    command.add_argument("--since", type=_nonblank, metavar="YYYY-MM-DD", help="First included delivery date")
+    command.add_argument("--until", type=_nonblank, metavar="YYYY-MM-DD", help="First excluded delivery date")
+    command.add_argument("--timezone", type=_nonblank, default="UTC", help="IANA name, default UTC")
 
 
 class _SingleValue(argparse.Action):
@@ -35,6 +46,7 @@ class _Parser(argparse.ArgumentParser):
         super().__init__(*args, **kwargs)
         # Inherited by subcommands. Repeatable arguments opt in with action="append".
         self.register("action", None, _SingleValue)
+        self.register("type", Path, _path)
 
     def parse_args(self, *args, **kwargs):
         result = super().parse_args(*args, **kwargs)

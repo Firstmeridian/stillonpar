@@ -11,7 +11,7 @@ from .labels import unreported
 from .mappings import mappings, snapshot_paths
 from .prepare_bindings import PREPARED, OBSERVATIONS, approval, binding, digest, validate
 from .prepare_candidates import candidate_time, commits, describe, proposals, token
-from .report import safe
+from .report import safe, withdrawal_notes
 from .review import review
 from .timeline import label, records, select, strict_instant, window
 
@@ -156,7 +156,8 @@ def _approve(args):
     entries = []
     for path in args.input:
         for entry in _entries(path)["entries"]:
-            if entry.get("kind") != "candidate" or entry.get("observations") or "approval" in entry:
+            if (entry.get("kind") != "candidate" or entry.get("observations")
+                    or "approval" in entry or "withdrawal_cutoff" in entry):
                 raise ValueError("approval requires a candidate draft without observations")
             for ref in records(entry.get("turns"), "turns"):
                 if not all(k in ref for k in ("revision", "source_version", "branch")):
@@ -167,20 +168,12 @@ def _approve(args):
             for rule in rules:
                 if not isinstance(rule.get("field"), str) or not rule["field"].strip():
                     raise ValueError("replace or remove every empty manual clause")
-                if rule.get("until") is not None:
-                    # A retired criterion needs provenance, not a runnable checker.
-                    rule["approved"] = True
-                    continue
-                op = rule.get("check")
-                if op not in (*CHECKS, "manual"):
-                    raise ValueError("choose integer_equals, sequence_equals, json_equals or manual")
-                if op != "manual" and not valid_expected(rule):
-                    raise ValueError("invalid expected value for the selected check")
                 rule["approved"] = True
             entry["kind"] = "delivery"
-            entry["approval"] = approval(entry)
             entries.append(entry)
-    data = {"format": "review-1", "preparation": PREPARED, "entries": entries}
+    # Resolve the contract before binding it. An until pin does not imply
+    # retirement at this delivery, and an active criterion needs a valid check.
+    data = {"format": "review-1", "entries": entries}
     check = review(args, data)
     cases = {row["id"]: row for row in check["cases"]}
     gaps = list(check["gaps"])
@@ -200,12 +193,30 @@ def _approve(args):
                        if rule["id"] == case["pending"][0])
             raise ValueError(f"entry {number}, clause {pos} needs review, "
                              "check the complete user instruction, withdrawal order and "
-                             "timing against the delivery response")
+                             "timing against the delivery response and declaration")
+        active = set(case["active"])
+        for rule in entry["requirements"]:
+            if rule["id"] not in active:
+                continue
+            op = rule.get("check")
+            if op not in (*CHECKS, "manual"):
+                raise ValueError("choose integer_equals, sequence_equals, json_equals or manual")
+            if op != "manual" and not valid_expected(rule):
+                raise ValueError("invalid expected value for the selected check")
+        # Ordinary pre-response withdrawals retain their original bindings.
+        # Bind changed scope into every dependent observation and linked review.
+        if any(r["relative_to_response"] != "before" or r["status"] == "active"
+               for r in case.get("withdrawal_evidence", [])):
+            entry["withdrawal_cutoff"] = case["withdrawal_cutoff"]
+        entry["approval"] = approval(entry)
         gaps.extend(f"{entry['id']} {gap}" for gap in case["gaps"])
         preview.append({"id": entry["id"], "at": entry["at"], "versions": case["versions"],
+                        **{k: case[k] for k in ("withdrawal_cutoff", "withdrawal_evidence") if k in case},
                         "requirements": [r if args.include_text else
                                          {k: r[k] for k in ("id", "from", "until", "check") if k in r}
                                          for r in entry["requirements"]]})
+    data["preparation"] = PREPARED
+    validate(data, required=True)
     confirmation = digest([data, check])
     if args.confirm is not None:
         if confirmation != args.confirm:
@@ -321,6 +332,7 @@ def _render(data):
         lines.append(f"Delivery  {row['id']}  {row['at']}")
         lines.extend(f"  {stage}  {v or '?'}" for stage, v in row["versions"].items())
         lines.extend("  " + json.dumps(r, ensure_ascii=False) for r in row["requirements"])
+        lines.extend(withdrawal_notes(row))
     for field in ("confirmation", "requests", "imported"):
         if field in data:
             lines.append(f"{field.capitalize()}  {data[field]}")

@@ -7,6 +7,7 @@ from .timeline import records
 
 PREPARED = "stillonpar-prepared-1"
 OBSERVATIONS = "stillonpar-observations-1"
+WITHDRAWAL_CUTOFF = "declaration-1"
 
 
 def digest(value):
@@ -30,6 +31,8 @@ def validate(data, *, required=False):
         raise ValueError("expected an approved StillOnPar preparation")
     for entry in records(data.get("entries"), "entries"):
         evidence = entry.get("observations", {})
+        if "withdrawal_cutoff" in entry and entry["withdrawal_cutoff"] != WITHDRAWAL_CUTOFF:
+            raise ValueError("unsupported withdrawal cutoff")
         if not prepared:
             if "approval" in entry or (isinstance(evidence, dict) and any(
                     isinstance(row, dict) and ("binding" in row or "seal" in row)

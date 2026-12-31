@@ -6,7 +6,7 @@ from .labels import unreported
 from .mappings import mappings, snapshot_paths
 from .order import (bounds, consistent_turn, edit_after, epoch_us, event_span,
                     ordered_instructions, precedes)
-from .prepare_bindings import validate
+from .prepare_bindings import WITHDRAWAL_CUTOFF, validate
 from .report import report
 from .timeline import label, records, select, strict_instant
 
@@ -27,7 +27,9 @@ def _lookup(link, history):
                 if item["position"] not in excluded:
                     items.append(item)
                 elif item["type"] == "userMessage":
-                    items.append(dict(item, complete=False))
+                    # Preserve content quality separately. A complete future
+                    # withdrawal can establish that a clause still applied.
+                    items.append(dict(item, excluded=True))
                 elif item["type"] == "agentMessage":
                     earliest, _ = event_span(turn, item)
                     if item.get("time_conflict") or earliest is None or earliest <= cutoff:
@@ -73,40 +75,88 @@ def _late(response, event):
     return None
 
 
+def _instructions(turn):
+    if turn and turn["complete"] and turn["full_request"]:
+        messages = [item for item in turn["items"] if item["type"] == "userMessage"]
+        if all(item["complete"] for item in messages):
+            return messages
+    return []
+
+
+def _withdrawal(turn, messages, response, cutoff):
+    """Compare every possible withdrawal in the named turn to both boundaries."""
+    delivery_order, response_order = set(), set()
+    source, reply = response
+    for item in messages:
+        event = turn, item
+        low, high = event_span(*event)
+        earlier = precedes(event, response) if reply else None
+        response_order.add({True: "before", False: "after", None: "uncertain"}[earlier])
+        if low is not None and low > cutoff:
+            delivery_order.add("after")
+        elif high is not None and high < cutoff:
+            delivery_order.add("before")
+        elif turn is source and not item.get("excluded") and earlier is True:
+            # Local item order can place an undated instruction before a
+            # response available at handoff. Never transfer that order across turns.
+            delivery_order.add("before")
+        else:
+            delivery_order.add("uncertain")
+    # The approval identifies a turn, not a convenient message from it.
+    return {"at_delivery": delivery_order.pop() if len(delivery_order) == 1 else "uncertain",
+            "relative_to_response": response_order.pop() if len(response_order) == 1 else "uncertain"}
+
+
 def _clauses(entry, turns, response, gaps):
     """Pending changes cannot become active criteria or silent withdrawals."""
-    approved, pending, ids = [], [], set()
+    approved, pending, evidence, ids = [], [], [], set()
+    cutoff = epoch_us(strict_instant(entry["at"]))
     for rule in records(entry.get("requirements", []), "requirements"):
         ident = label(rule.get("id"), "requirement ID")
         if ident in ids:
             raise ValueError("duplicate requirement ID")
         ids.add(ident)
-        sources = [label(rule.get("from"), "clause source")]
-        if rule.get("until") is not None:
-            sources.append(label(rule["until"], "withdrawal source"))
+        start = label(rule.get("from"), "clause source")
+        origin = turns.get(start)
+        messages = _instructions(origin)
         reason = None
         if rule.get("approved") is not True:
             reason = "awaiting approval"
-        for source in sources:
-            turn = turns.get(source)
-            messages = [i for i in turn["items"] if i["type"] == "userMessage"] if turn else []
-            if (not turn or not turn["complete"] or not turn["full_request"] or not messages
-                    or not all(m["complete"] for m in messages)):
-                reason = f"missing full user instruction at {source}"
-            else:
-                for message in messages:
-                    if late := _late(response, (turn, message)):
-                        reason = f"user instruction at {source} {late}"
-                        break
-        if (not reason and len(sources) == 2 and
-                not ordered_instructions(turns[sources[0]], turns[sources[1]])):
-            reason = "withdrawal order unconfirmed or reversed"
+        elif not messages or any(m.get("excluded") for m in messages):
+            reason = f"missing full user instruction at {start} by the declaration"
+        else:
+            for message in messages:
+                if late := _late(response, (origin, message)):
+                    reason = f"user instruction at {start} {late}"
+                    break
+        if rule.get("until") is not None:
+            end = label(rule["until"], "withdrawal source")
+            turn = turns.get(end)
+            changes = _instructions(turn)
+            timing = _withdrawal(turn, changes, response, cutoff)
+            later = timing["at_delivery"] == "after"
+            if not reason:
+                if not changes:
+                    reason = f"missing full user instruction at {end}"
+                elif not ordered_instructions(origin, turn):
+                    reason = "withdrawal order unconfirmed or reversed"
+                elif timing["at_delivery"] == "uncertain":
+                    reason = f"withdrawal at {end} cannot be ordered against the declaration"
+                elif ("approval" in entry and entry.get("withdrawal_cutoff") != WITHDRAWAL_CUTOFF
+                      and (later or any(_late(response, (turn, item)) for item in changes))):
+                    reason = "refresh approval for the withdrawal at the declared delivery"
+            evidence.append({"id": ident, "from": start, "until": end, **timing,
+                             "status": "pending" if reason else "active" if later else "withdrawn"})
+            if later:
+                # Evaluate a copy. Keep the approved rule, including its until
+                # pin, intact for receipts and for other declarations.
+                rule = dict(rule, until=None)
         if reason:
             pending.append(ident)
             gaps.append(f"{ident} {reason}")
         else:
             approved.append(rule)
-    return approved, pending
+    return approved, pending, evidence
 
 
 def _test(entry, turns, response, gaps):
@@ -179,7 +229,7 @@ def _case(entry, link, history, repo, selected):
     gaps = list(link["gaps"])
     turns = _lookup(link, history)
     response = _delivery_response(turns.get(link["source"]), gaps)
-    clauses, pending = _clauses(entry, turns, response, gaps)
+    clauses, pending, withdrawals = _clauses(entry, turns, response, gaps)
     version_data = mappings(repo, entry, selected)
     for stage, ref in version_data["references"].items():
         if ref["id"] is None:
@@ -210,6 +260,8 @@ def _case(entry, link, history, repo, selected):
             result["verdicts"][stage] = "UNKNOWN"
     if "approval" in entry:
         result["approval"] = entry["approval"]
+    if withdrawals:
+        result.update(withdrawal_cutoff=WITHDRAWAL_CUTOFF, withdrawal_evidence=withdrawals)
     return {**link, **version_data, **result, "observations": sources,
             "delivery_confirmed": delivery_confirmed,
             "edit_after_test": changed if test else None, "pending": pending,

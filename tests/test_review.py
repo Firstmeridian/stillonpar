@@ -117,6 +117,12 @@ class EvidenceBoundaries(unittest.TestCase):
 
     def test_absent_declaration_source_preserves_the_current_check(self):
         self.good.pop("source")
+        # With no source reply, an undated withdrawal in the same coarse
+        # second as D has no established ordering against that declaration.
+        tied, = self.run_review(self.good)["cases"]
+        self.assertEqual(tied["verdicts"], {"D": "UNKNOWN", "N": "UNKNOWN"})
+        self.assertEqual(tied["pending"], ["R2"])
+        self.good["at"] = "2026-12-29T00:01:11+08:00"
         case, = self.run_review(self.good)["cases"]
         self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "PASS"})
         self.assertFalse(any(c["stage"] == "D" and c["status"] == "PASS" for c in case["checks"]))
@@ -152,7 +158,13 @@ class EvidenceBoundaries(unittest.TestCase):
             path.write_text(json.dumps(page))
             with self.subTest(condition=condition):
                 case, = self.run_review(self.good)["cases"]
-                self.assertEqual(case["pending"], ["R2", "R3"])
+                if condition == "future":
+                    # This withdrawal can be placed strictly after D. The
+                    # new demand at the same turn remains unavailable.
+                    self.assertEqual(case["active"], ["R1", "R2"])
+                    self.assertEqual(case["pending"], ["R3"])
+                else:
+                    self.assertEqual(case["pending"], ["R2", "R3"])
                 self.assertEqual(case["withdrawn"], [])
                 self.assertIsNone(case["self_check"])
                 self.assertFalse(case["edit_after_command"])
@@ -213,6 +225,16 @@ class EvidenceBoundaries(unittest.TestCase):
                 answer["phase"] = "commentary"
             path.write_text(json.dumps(page))
             with self.subTest(damage=damage):
+                # A truncated response can still place the withdrawal by
+                # local item order. Missing and later replies cannot.
+                original_case, = self.run_review(self.good)["cases"]
+                self.assertEqual(original_case["verdicts"], {
+                    "D": "UNKNOWN", "N": "PASS" if damage == "truncated" else "UNKNOWN"})
+                self.assertEqual(original_case["pending"], [] if damage == "truncated" else ["R2"])
+                # Keep the independent positive N control with the withdrawal
+                # dated unambiguously before D in all four missing-reply cases.
+                turn["items"][0]["completedAt"] = turn["startedAt"] + 1
+                path.write_text(json.dumps(page))
                 case, = self.run_review(self.good)["cases"]
                 self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "PASS"})
                 self.assertIn("delivery source", " ".join(case["gaps"]))

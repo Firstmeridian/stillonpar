@@ -62,6 +62,148 @@ class ResponseCutoff(unittest.TestCase):
         change(page["data"][0])
         path.write_text(json.dumps(page))
 
+    def test_later_withdrawal_preserves_both_checks_against_the_delivery_contract(self):
+        self.entry["at"] = "1970-01-01T00:00:06Z"
+        self.page("A", "size=1 items=3", 1500, answer=5000, end=6000)
+        self.page("B", "withdraw items", 8000)
+        rule = self.entry["requirements"][1]
+        until = rule.pop("until")
+        original = self.audit()
+        self.assertEqual(original["verdicts"], {"D": "FAIL", "N": "FAIL"})
+        self.assertEqual(original["action"], "FIX")
+        rule["until"] = until
+        case = self.audit()
+        self.assertEqual(case["verdicts"], original["verdicts"])
+        self.assertEqual(case["action"], original["action"])
+        self.assertEqual(case["checks"], original["checks"])
+        self.assertEqual(case["active"], ["size", "items"])
+        self.assertEqual(case["pending"], [])
+        self.assertEqual(case["withdrawn"], [])
+        self.assertEqual(case["turns"][0]["excluded_positions"], [1])
+        self.assertEqual(case["withdrawal_cutoff"], "declaration-1")
+        self.assertEqual(case["withdrawal_evidence"], [
+            {"id": "items", "from": "A", "until": "B", "at_delivery": "after",
+             "relative_to_response": "after", "status": "active"}])
+        result = invoke(self.root, "audit", "--input", "review.json", "--repo", "repo",
+                        "--index", "A.json", "--index", "B.json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("FIX  delivery  D=FAIL  N=FAIL", result.stdout)
+        self.assertIn("Withdrawal items at B after declared delivery", result.stdout)
+        self.assertIn("expected 3, got 2", result.stdout)
+
+    def test_observations_stay_separate_after_a_later_withdrawal(self):
+        self.entry["at"] = "1970-01-01T00:00:06Z"
+        self.page("A", "size=1 items=3", 1500, answer=5000, end=6000)
+        self.page("B", "withdraw items", 8000)
+        for d, n, verdicts, action in (
+                (2, 3, ("FAIL", "PASS"), "NOT_REPRODUCED"),
+                (3, 2, ("PASS", "FAIL"), "FIX"),
+                (3, 3, ("PASS", "PASS"), "PASS"),
+                (2, None, ("FAIL", "UNCHECKED"), "RECOVER"),
+                (None, 2, ("UNCHECKED", "FAIL"), "FIX")):
+            with self.subTest(d=d, n=n):
+                self.entry["observations"] = {
+                    s: dict(version=self.entry["versions"][s]["id"], checker="fixture-1",
+                            environment="offline", output_json=json.dumps(dict(size=1, items=value)))
+                    for s, value in (("D", d), ("N", n)) if value is not None}
+                case = self.audit()
+                self.assertEqual(case["verdicts"], dict(zip("DN", verdicts)))
+                self.assertEqual(case["action"], action)
+
+    def test_declaration_cutoff_and_ambiguous_withdrawals(self):
+        self.entry["at"] = "1970-01-01T08:00:06+08:00"
+        self.page("A", "size=1 items=3", 1500, answer=5000, end=6000)
+        for when, expected in ((4000, "PASS"), (5500, "PASS"), (5999, "PASS"),
+                               (6000, "RECOVER"), (6001, "FIX"), (None, "RECOVER")):
+            with self.subTest(when=when):
+                self.page("B", "withdraw items", when)
+                case = self.audit()
+                self.assertEqual(case["action"], expected)
+                self.assertEqual(case["active"], ["size", "items"] if expected == "FIX" else ["size"])
+                self.assertEqual(case["pending"], ["items"] if expected == "RECOVER" else [])
+                self.assertEqual(bool(case["withdrawn"]), expected == "PASS")
+
+    def test_mixed_precision_needs_bounds_on_one_side_of_the_declaration(self):
+        self.entry["at"] = "1970-01-01T00:00:06.500000Z"
+        self.page("A", "size=1 items=3", 1500, answer=5000, end=6000)
+        for second, start, end, expected in (
+                (5, None, 9000, "PASS"), (6, None, 9000, "RECOVER"),
+                (6, None, 6499, "PASS"), (6, None, 6500, "RECOVER"),
+                (6, 6501, 9000, "FIX"), (7, None, 9000, "FIX"),
+                (None, None, 9000, "RECOVER"), (None, None, 6400, "PASS"),
+                (None, 6600, 9000, "FIX"), (5, 6600, 9000, "RECOVER")):
+            with self.subTest(second=second, start=start, end=end):
+                self.page("B", "withdraw items", None, end=end)
+                self.modify_turn("B", lambda t: t["items"][0].update(
+                    completedAt=second, startedAtMs=start))
+                case = self.audit()
+                self.assertEqual(case["action"], expected)
+                self.assertEqual(case["pending"], ["items"] if expected == "RECOVER" else [])
+
+    def test_incomplete_or_mixed_withdrawals_are_never_cherry_picked(self):
+        self.entry["at"] = "1970-01-01T00:00:06Z"
+        self.page("A", "size=1 items=3", 1500, answer=5000, end=6000)
+        for damage in ("turn", "empty", "block", "item", "conflict", "both-sides", "missing"):
+            with self.subTest(damage=damage):
+                self.page("B", "withdraw items", 8000)
+                def change(turn):
+                    msg = turn["items"][0]
+                    if damage == "turn":
+                        turn["truncated"] = True
+                    elif damage == "block":
+                        msg["content"][0]["truncated"] = True
+                    elif damage == "empty":
+                        msg["content"] = []
+                    elif damage == "item":
+                        msg["truncated"] = True
+                    elif damage == "conflict":
+                        msg["completedAt"] = 4
+                    elif damage == "both-sides":
+                        turn["items"].insert(0, dict(msg, id="second", completedAtMs=3000))
+                    else:
+                        turn["id"] = "different"
+                self.modify_turn("B", change)
+                case = self.audit()
+                self.assertEqual(case["pending"], ["items"])
+                self.assertEqual(case["active"], ["size"])
+                self.assertEqual(case["withdrawn"], [])
+                self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "UNKNOWN"})
+                self.assertEqual(case["withdrawal_evidence"][0]["status"], "pending")
+
+    def test_future_session_can_supply_context_but_no_earlier_tests_edits_or_terms(self):
+        self.page("A", "size=1 items=3", 1500, answer=5000, end=6000)
+        self.page("B", "withdraw items. revised=1", 8000)
+        def later(turn):
+            turn["startedAtMs"] = 7000
+            turn["items"] += [
+                dict(id="check", type="commandExecution", command="recorded", status="completed",
+                     completedAtMs=8100, exitCode=0),
+                dict(id="edit", type="fileChange", status="completed", completedAtMs=8200,
+                     changes=[dict(path="not-read")])]
+        self.modify_turn("B", later)
+        self.entry.update(at="1970-01-01T00:00:06Z",
+                          test=dict(source="B", item="check", assertion="items"))
+        self.entry["requirements"].append({"id": "revision", "from": "B", "approved": True,
+                                           "field": "revised", "check": "integer_equals", "value": 1})
+        case = self.audit()
+        self.assertEqual(case["active"], ["size", "items"])
+        self.assertEqual(case["pending"], ["revision"])
+        self.assertEqual(case["action"], "FIX")
+        self.assertEqual(case["turns"][0]["excluded_positions"], [1, 2, 3])
+        self.assertIsNotNone(case["turns"][0]["revision"])
+        self.assertIsNone(case["self_check"])
+        self.assertFalse(case["edit_after_command"])
+        self.assertIsNone(case["edit_after_test"])
+        # A separately declared later delivery can see its own edits and checks.
+        self.entry["at"] = "1970-01-01T00:00:10Z"
+        later_case = self.audit()
+        self.assertTrue(later_case["edit_after_test"])
+        self.assertEqual(later_case["self_check"]["exit_code"], 0)
+        self.assertIn("self-check after the delivery response", " ".join(later_case["gaps"]))
+        self.assertEqual(later_case["active"], ["size"])
+        self.assertEqual(later_case["pending"], ["revision"])
+        self.assertEqual(later_case["action"], "RECOVER")
+
     def test_reply_content_and_temporal_evidence_are_separate(self):
         for what, mode, when, late in (
                 ("new", "truncated", 4000, False), ("withdraw", "truncated", 5000, False),
@@ -82,10 +224,13 @@ class ResponseCutoff(unittest.TestCase):
                     self.modify_turn("A", lambda t: t["items"][-1].update(changes[mode]))
                 case = self.audit()
                 self.assertEqual(case["verdicts"]["D"], "UNKNOWN")
-                self.assertEqual(case["verdicts"]["N"], "UNKNOWN" if late else
+                # These withdrawals precede the declared handoff at 10 s.
+                # A missing reply still prevents attribution of D.
+                pending = late and what == "new"
+                self.assertEqual(case["verdicts"]["N"], "UNKNOWN" if pending else
                                  "PASS" if what == "withdraw" else "FAIL")
-                self.assertEqual(case["pending"], ["items"] if late else [])
-                self.assertEqual(bool(case["withdrawn"]), what == "withdraw" and not late)
+                self.assertEqual(case["pending"], ["items"] if pending else [])
+                self.assertEqual(bool(case["withdrawn"]), what == "withdraw")
                 self.assertEqual(case["action"], "FIX" if what == "new" and not late else "RECOVER")
 
     def test_unusable_reply_cannot_restore_an_earlier_delivery(self):
@@ -161,21 +306,23 @@ class ResponseCutoff(unittest.TestCase):
                 self.assertEqual(case["action"], "PASS")
                 self.assertEqual("self-check after" in " ".join(case["gaps"]), when > 5000)
 
-    def test_withdrawal_after_the_final_reply_cannot_clear_a_requirement(self):
+    def test_withdrawal_after_the_reply_can_take_effect_before_declared_delivery(self):
         for end, when in ((6000, 4000), (6000, 8000), (9000, 8000)):
             with self.subTest(end=end, when=when):
                 self.page("A", "size=1 items=3", 1500, answer=5000, end=end)
                 self.page("B", "withdraw items", when)
                 case = self.audit()
-                if when == 4000:
-                    self.assertEqual(case["action"], "PASS")
-                    self.assertEqual([w["id"] for w in case["withdrawn"]], ["items"])
-                else:
-                    self.assertEqual(case["action"], "RECOVER")
-                    self.assertEqual(case["pending"], ["items"])
-                    self.assertEqual(case["withdrawn"], [])
-                    self.assertEqual(case["active"], ["size"])
-                    self.assertIn("after the delivery response", " ".join(case["gaps"]))
+                self.assertEqual(case["action"], "PASS")
+                self.assertEqual([w["id"] for w in case["withdrawn"]], ["items"])
+                self.assertEqual(case["pending"], [])
+                self.assertEqual(case["active"], ["size"])
+                change, = case["withdrawal_evidence"]
+                self.assertEqual(change["at_delivery"], "before")
+                self.assertEqual(change["relative_to_response"], "before" if when == 4000 else "after")
+                text = invoke(self.root, "audit", "--input", "review.json", "--repo", "repo",
+                              "--index", "A.json", "--index", "B.json")
+                self.assertEqual(text.returncode, 0, text.stderr)
+                self.assertEqual("after the delivery response" in text.stdout, when == 8000)
 
     def test_new_instructions_cannot_create_a_failure_after_the_reply(self):
         rule = self.entry["requirements"][1]
@@ -190,10 +337,11 @@ class ResponseCutoff(unittest.TestCase):
                 self.assertEqual(case["action"], "RECOVER" if when == 8000 else "FIX")
                 self.assertEqual(case["pending"], ["items"] if when == 8000 else [])
 
-    def test_prepare_requires_correction_before_approving_a_late_withdrawal(self):
+    def test_prepare_requires_correction_before_approving_an_ambiguous_withdrawal(self):
+        self.entry["at"] = "1970-01-01T00:00:06Z"
         self.page("A", "size=1 items=3", 1500, answer=5000, end=6000)
         common = ("--repo", "repo", "--index", "A.json", "--index", "B.json")
-        for when in (4000, 8000):
+        for when in (4000, 5500, 6000, 8000):
             with self.subTest(when=when):
                 self.page("B", "withdraw items", when)
                 listing = invoke(self.root, "prepare", "list", *common, "--format", "json")
@@ -204,11 +352,15 @@ class ResponseCutoff(unittest.TestCase):
                                "--out", name)
                 self.assertEqual(draft.returncode, 0, draft.stderr)
                 preview = invoke(self.root, "prepare", "approve", *common, "--input", name)
-                self.assertEqual(preview.returncode, 2 if when == 8000 else 0, preview.stderr)
-                if when == 8000:
+                self.assertEqual(preview.returncode, 2 if when == 6000 else 0, preview.stderr)
+                if when == 6000:
                     self.assertRegex(preview.stderr, r"entry 1, clause [1-9]")
                     self.assertIn("delivery response", preview.stderr)
                     self.assertNotIn("withdraw items", preview.stderr)
+                elif when == 8000:
+                    self.assertIn("active at delivery", preview.stdout)
+                elif when == 5500:
+                    self.assertIn("after the delivery response", preview.stdout)
 
     def test_rollout_envelopes_distinguish_one_microsecond_after_the_reply(self):
         for thread, events in (
@@ -223,6 +375,11 @@ class ResponseCutoff(unittest.TestCase):
             rows.extend(dict(timestamp=f"1970-01-01T00:00:{time}Z", type="event_msg", payload=body)
                         for time, body in events)
             (self.root / f"{thread}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
-        case = self.audit("jsonl")
-        self.assertEqual(case["action"], "RECOVER")
-        self.assertEqual(case["pending"], ["items"])
+        for cutoff, expected in (("05.000001", "FIX"), ("05.000002", "RECOVER"),
+                                 ("05.000003", "PASS"), ("10", "PASS")):
+            with self.subTest(cutoff=cutoff):
+                self.entry["at"] = f"1970-01-01T00:00:{cutoff}Z"
+                case = self.audit("jsonl")
+                self.assertEqual(case["action"], expected)
+                self.assertEqual(case["pending"], ["items"] if expected == "RECOVER" else [])
+                self.assertEqual(case["withdrawal_evidence"][0]["relative_to_response"], "after")

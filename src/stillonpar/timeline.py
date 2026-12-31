@@ -93,30 +93,49 @@ def _supplied_pins(ref):
     return pins
 
 
+def _choices(ref, by_turn):
+    key = label(ref.get("thread"), "thread"), label(ref.get("turn"), "turn")
+    version = label(ref["source_version"], "source version") if "source_version" in ref else None
+    choices = [turn for turn in by_turn.get(key, ())
+               if all(k not in ref or ref[k] == turn[k] for k in ("branch", "revision"))
+               and (version is None or version in full_sources(turn))]
+    return key, version, choices
+
+
 def bind(entry, by_turn):
     """Resolve ordered, human-assigned aliases without discarding missing links."""
     aliases, gaps, refs = set(), [], []
     visible = []
+    withdrawals = {rule["until"] for rule in records(entry.get("requirements", []), "requirements")
+                   if isinstance(rule.get("until"), str)}
+    references = records(entry.get("turns", []), "turns")
+    source_end = None
+    if withdrawals and references and references[-1].get("id") == entry.get("source"):
+        _, _, sources = _choices(references[-1], by_turn)
+        if len(sources) == 1 and turn_end_us(sources[0]) is not None:
+            source_end = bounds(sources[0], "completed_at")[1]
     previous_start = latest_start = None
     session_starts = {}
     cutoff = epoch_us(strict_instant(entry["at"]))
     selected = set()
-    for ref in records(entry.get("turns", []), "turns"):
+    for ref in references:
         alias = label(ref.get("id"), "turn alias")
         if alias in aliases:
             raise ValueError("duplicate turn alias")
         aliases.add(alias)
-        key = label(ref.get("thread"), "thread"), label(ref.get("turn"), "turn")
-        version = label(ref["source_version"], "source version") if "source_version" in ref else None
-        choices = [turn for turn in by_turn.get(key, ())
-                   if all(k not in ref or ref[k] == turn[k] for k in ("branch", "revision"))
-                   and (version is None or version in full_sources(turn))]
+        key, version, choices = _choices(ref, by_turn)
         found = choices[0] if len(choices) == 1 else None
         excluded = []
         when, latest = bounds(found, "started_at") if found else (None, None)
+        # A named withdrawal may have its own later turn, even after the
+        # delivery session closed. Keep its exact pin and excluded positions.
+        # It does not have to overlap the source to establish its own time.
+        withdrawal = (alias in withdrawals and alias != entry.get("source") and when is not None
+                      and (when > cutoff or (source_end is not None and when > source_end)))
         if when is not None and when > cutoff:
             gaps.append(f"{alias} starts after the declaration")
-            found = None
+            if not withdrawal:
+                found = None
         if not found:
             reason = "missing or future" if len(choices) < 2 else "ambiguous"
             gaps.append(f"{alias} has a {reason} turn reference")
@@ -133,7 +152,7 @@ def bind(entry, by_turn):
                 # Even a missing or coarse start cannot follow a proven end.
                 if bounds(found, "completed_at")[1] < previous_start:
                     raise ValueError("list bound turns in chronological order")
-            if when is not None:
+            if when is not None and not withdrawal:
                 if previous_start is not None and latest < previous_start:
                     # The explicit source stays last even if its session was
                     # already open when another session supplied a clarification.

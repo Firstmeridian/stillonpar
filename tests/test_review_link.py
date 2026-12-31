@@ -215,7 +215,15 @@ class LinkedReview(unittest.TestCase):
         save(current, page)
         self.cli("prepare", "draft", *self.scope, "--all-turns", "--id", self.name,
                  "--rules", "terms.json", "--out", "replacement.json", "--map", "D=" + self.d)
-        (self.cwd / "replacement.json").replace(self.cwd / "draft.json")
+        self.assertIn("clause 2", self.cli("prepare", "approve", *self.scope, "--input",
+                                          "replacement.json", error=True))
+        # Keep withdrawal scope certain while testing the missing final answer.
+        turn = page["data"][0]
+        turn["items"][0]["completedAt"] = turn["startedAt"] + 1
+        save(current, page)
+        self.cli("prepare", "draft", *self.scope, "--all-turns", "--id", self.name,
+                 "--rules", "terms.json", "--out", "dated.json", "--map", "D=" + self.d)
+        (self.cwd / "dated.json").replace(self.cwd / "draft.json")
         self.approve()
         row, = self.cli("audit", *self.scope, "--input", "approved.json")["cases"]
         self.assertEqual(row["versions"]["D"], self.d)

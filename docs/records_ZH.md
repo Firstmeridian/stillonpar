@@ -235,3 +235,13 @@ S00 集成 `python3 tools/verify.py` · 72 项通过、16 对文档、四个隔�
 `c970c11` 的[五个作业均通过](https://github.com/Firstmeridian/stillonpar/actions/runs/52804127829)。在 Python 3.15.2 上，整个归档只读时通过 449 项测试、34 对文档检查、四个隔离样例及两组回放。229 个文件的内容与权限保持不变。
 
 升级合并日志最初未通过构建来源检查。补充来源标识后，使用 pip 26.3.1 和 setuptools 84.2.1 运行 `python -I tools/upgrade_trial.py`，九次安装全部通过。只有原版 RC1 构建出现 `stillonpar.skill` 警告。历史输入和 pip 原始诊断均保留。
+
+## RC3 · 证据可靠性与现场验证
+
+### 01 · 交接修订 · 2026-12-31 UTC
+
+[PR #3](https://github.com/Firstmeridian/stillonpar/pull/3) 合入 `main`，提交为 [2207f08](https://github.com/Firstmeridian/stillonpar/commit/2207f08693554f1297b8aa446c8047422c365ae9)。本地和远程分支头一致。[运行 52806190643](https://github.com/Firstmeridian/stillonpar/actions/runs/52806190643) 的 Python 3.11–3.15 五个 Linux 作业及各步骤均通过。全新远程克隆及其不可写 Git 归档分别运行 `python -I -B tools/verify.py`，首跑均通过 449 项测试、34 对文档、四项隔离审计、关联审查及留存研究回放。归档 229 个文件的内容与权限均未变。另查试点计量时如期返回 1，缺少输入和输出令牌数、模型及计量匹配依据。
+
+构建环境使用 Python 3.12.14、pip 26.3.1、setuptools 84.2.1、wheel 0.48.0、build 1.6.1、tzdata 2026.6、系统 Git 2.47.3、终端 Git 2.56.1 和 Node 24.22.3。将 `SOURCE_DATE_EPOCH` 设为合并时间后，直接构建和从源码包重建的 wheel 完全一致。各自干净安装的 32 份运行时文件均与源码一致，均通过 `pip check`、九项集成测试及隔离 CLI 样例。安装后的独立对照复核了 324 组类型比较、两种编程语言演示、全对对照、P03 交付失败且报告准确，以及严重误驳后改判。`python -I tools/wsl_trial.py` 返回 Linux 合成输入，八个 D/N 位置缺一个 D，人工时间未知。此处将源码工具与安装产物分开验证。
+
+原验收遗漏三个新反例。1.5 秒提出条款，5 秒答复，6 秒交付，关联第 8 秒的完整撤回后失败变为 UNKNOWN。先导入八次成功及八次失败，再圈定前八次为基线，得到 RECHECK_DECLINE 和 p = 0.0078125。普通属主无法用 `review report` 读取 0500 目录下的 0400 账本。对照要求见 [RC3 验收](implementation/plan_ZH.md)。

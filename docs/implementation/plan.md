@@ -2,13 +2,28 @@
 
 [简体中文](plan_ZH.md) · [WSL setup](wsl.md) · [Local goal](goal.md) · [T01 brief](first-task.md)
 
-**2026-12-30 · Linux candidate 0.1.0rc2 · Merged into `main` and unreleased**
+**RC3 · Evidence Reliability & Field Validation · Candidate branch based on `main` (0.1.0rc2 at `2207f08`) · Unreleased**
 
 **Did Your Agent Regress?**
 
 StillOnPar is a tool for continuous evaluation and retrospective auditing of AI coding agents. It helps developers detect regressions, audit past deliveries and assess reviewer reliability. It is independently designed, with Codex as the first target. The name and positioning were agreed on December 30, 2026. The original task estimates below are planning assumptions. We did not measure actual person-days.
 
-**Current scope** · PR #1 completed S00. PR #2 merged CI, evidence collection, T05–T07 and the R01 paper into `main`. Follow-up maintenance covers verification from read-only archives and bilingual Skill packaging. Offline engineering checks and limited pilots support evaluation of the candidate. Live inference, real WSL and the prospective studies remain open. Use [the handoff](../handoff.md) and [the log](../records.md) for the verified scope and [the workflow](../workflow.md) for acceptance.
+## RC3 acceptance
+
+PRs #1–#3 established the offline CLI and the RC2 controls. Keep the original milestones below for their test requirements. See [the log](../records.md) for dated observations and [the handoff](../handoff.md) for the latest reproducible scope. A pull request for review is the delivery boundary. Do not merge or publish this candidate.
+
+| Package | Observation required before acceptance | Counterexample or missing evidence |
+|---|---|---|
+| 01 · Baseline | Inspect remote CI. Rebuild both artifacts and replay tests, examples, studies and upgrades from the merge. | Compare writable and read-only archives. Record failures even if the next run succeeds. |
+| 02 · Effective requirements | Check withdrawal before and after declaration with manual, prepared and linked inputs. Keep response and D times separate. | A later withdrawal cannot erase a failure at D. An ambiguous event cannot settle the question. Assess N independently. |
+| 03 · Comparison | Bind the plan before observation, lock baseline separately, match conditions and require independent confirmation. | Select the first eight of sixteen after import. Show the change descriptively. Suppress alerts for unknown order, incomplete or mixed windows. |
+| 04 · Custody | Read a 0400 ledger under a 0500 directory as its ordinary owner. Verify concurrent reads, exclusive appends and unchanged original bytes and modes. | Invalid records, interrupted writes and failed queries cannot appear as clean rounds. |
+| 05 · Field | Select and correct approved copies. Record missingness, actions, elapsed time, corrections and equally scoped operator costs. | Separate synthetic runs, selected histories, actual WSL and measured human outcomes. Unobserved costs stay unknown. |
+| 06 · Reviews | Use common material for G1B and G2. Retain G1A process scope, G3 first reading, same-session check, dissent, absence and amendments. | Test contaminated sessions and missing permission. Separate program checks, real client discovery, simulated exchange and live inference. |
+| 07 · Guides | Test both languages, commands, diagrams and local links. Distinguish candidate from main and proposed settings from available flags. | Recheck an example from a new directory and preserve the first error. |
+| 08 · Presentation | Compare offline audit, review and probe HTML with the same JSON. Test two languages, themes, filtering and evidence in a browser. | No network requests, raw private material or execution of evidence. Keep long text, zero results and unknowns legible. |
+| 09 · Research | Recheck sources, replay old criteria and add a separately identified independent reference. Report harmful decisions, ties and negative results. | Incomplete metering, missing follow-up or unavailable sources cannot support a gain claim. |
+| 10 · Candidate | Verify pre-RC, RC1 and RC2 upgrades, fresh installs, Skill, read-only checks, independent review and actual PR CI. | Keep earlier files, scores and receipts. Record gaps and require a separate release decision. |
 
 ## 1. What decision should the first release support?
 

@@ -32,7 +32,8 @@ def register(sub):
         output_format(p, html=action in ("report", "compare"))
         p.set_defaults(handler=handle)
         if action in ("sample", "followup"):
-            p.add_argument("--input", type=Path, required=True, help="Local probe-frame-1 file")
+            p.add_argument("--input", type=Path, required=True, help="Local probe-frame-1 or probe-frame-2 file")
+            p.add_argument("--store", type=Path, help="Read-only trial directory, required for probe-frame-2")
             if action == "sample":
                 p.add_argument("--out", type=Path, required=True, help="New private labels file")
             else:
@@ -105,12 +106,16 @@ def handle(args):
         from . import sampling
         try:
             frame = loads(args.input.read_text(encoding="utf-8"))
-            if args.action == "sample":
-                key, labels = sampling.sample(frame)
-                private_file(args.out, labels)
-                return key, sampling.render_key
-            labels = loads(args.labels.read_text(encoding="utf-8"))
-            return sampling.followup(frame, labels), sampling.render
+            from contextlib import nullcontext
+            with ledger(args.store, read_only=True) if args.store else nullcontext() as log:
+                if args.action == "followup":
+                    labels = loads(args.labels.read_text(encoding="utf-8"))
+                    return sampling.followup(frame, labels, log), sampling.render
+                if args.store and args.out.resolve().is_relative_to(args.store.resolve()):
+                    raise ValueError("keep the labels file outside the trial ledger")
+                key, labels = sampling.sample(frame, log)
+            private_file(args.out, labels)
+            return key, sampling.render_key
         except FileExistsError as exc:
             raise ValueError("choose a new output file for the blind labels") from exc
         except OSError as exc:

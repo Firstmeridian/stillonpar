@@ -1,4 +1,4 @@
-"""Blinded recent-work sampling. All evidence and dates are collector declarations."""
+"""Blind handoff samples with declared or ledger-derived comparison evidence."""
 from bisect import bisect_right
 from collections import Counter
 from datetime import timedelta
@@ -6,7 +6,7 @@ import re
 
 from .records import digest, identifier, session_key
 from .tasks import ROLES, TASKS, VERSION, dimensions
-from ..timeline import instant, records
+from ..timeline import instant, records, strict_instant
 
 STRATA = ("flagged", "unflagged")
 VALID = ("STABLE_PASS", "STABLE_FAIL", "FAIL_TO_PASS")
@@ -15,7 +15,7 @@ GAPS = ("MISSING_BASELINE", "PENDING", "TIMEOUT", "BROKEN_GRADER", "LOST_INSTRUC
 LABEL = dict(defect=None, through=None, as_of=None, correction=None, initial_minutes=None,
              post_review_minutes=None)
 LIMITS = ("Descriptive only. Bounds cover missing labels. Sampling uncertainty is unmeasured. "
-          "Assessment independence and signals rely on declarations. "
+          "Clocks, collection and independent assessment rely on declarations. "
           "No attribution or automatic rework recommendation.")
 
 
@@ -96,6 +96,54 @@ def _history(family):
     return sorted(events), events
 
 
+def _comparison_event(log, receipt, dimension, deadline):
+    """Derive one private stratum decision. Never accept a collector's alert flag."""
+    from .analysis import compare
+    result = compare(log, plan=receipt)
+    signal = next(row for row in result["signals"] if row["dimension"] == dimension)
+    event = dict(at=deadline.isoformat(), plan=receipt, evidence=digest(result),
+                 decision="insufficient", available=None)
+    if result["design"] != "prospective" or not signal["eligible"]:
+        return event
+    # The later grade of a pair is the current one for an eligible comparison.
+    ready = max(strict_instant(p["after_receipts"]["grade"]["at"]) for p in result["pairs"])
+    decision = "unflagged"
+    if signal["status"] == "RECHECK_DECLINE":
+        confirmation = signal.get("confirmation")
+        if confirmation not in ("CORROBORATED", "NOT_CORROBORATED"):
+            return dict(event, decision="pending" if confirmation == "PENDING" else "insufficient")
+        # Submission follows both the independent inspection and the fresh grade.
+        ready = max(ready, strict_instant(result["independent_review"]["at"]))
+        if confirmation == "CORROBORATED":
+            decision = "flagged"
+    return dict(event, decision=decision, available=max(deadline, ready).isoformat())
+
+
+def _registered(family, log, start):
+    _fields(family, "id", "criterion", "anchor", "dimension", "valid_days")
+    _binding(family["criterion"])
+    _positive(family["valid_days"], "valid_days")
+    anchor = log.registrations.get(identifier(family["anchor"]))
+    dimension = family["dimension"]
+    if not anchor or dimension not in anchor["plan"]["dimensions"]:
+        raise ValueError("supply a registered anchor receipt and prespecified dimension")
+    # Include *all* matching windows. Choosing an older registration cannot
+    # hide a more recent incomplete window or an ambiguous deadline.
+    keys = ("comparison", "task", "role", "material", "version", "grader", "conditions")
+    events = {}
+    for receipt, registration in log.registrations.items():
+        plan = registration["plan"]
+        if dimension not in plan["dimensions"] or any(plan[k] != anchor["plan"][k] for k in keys):
+            continue
+        deadline = strict_instant(plan["until"])
+        if (deadline - start).days >= 56 or (start - deadline).days >= family["valid_days"]:
+            continue
+        if deadline in events:
+            raise ValueError("ambiguous matching plan deadlines for a sampling family")
+        events[deadline] = _comparison_event(log, receipt, dimension, deadline)
+    return sorted(events), events
+
+
 def _classify(history, at, valid_days):
     times, events = history
     pos = bisect_right(times, at)
@@ -105,6 +153,10 @@ def _classify(history, at, valid_days):
     if (at - latest).days >= valid_days:
         return "expired"
     signal = events[latest]
+    if "decision" in signal:
+        if signal["available"] is not None and strict_instant(signal["available"]) >= at:
+            return "pending"
+        return signal["decision"]
     change = signal["change"]
     if change in GAPS:
         return change.lower()
@@ -116,17 +168,20 @@ def _classify(history, at, valid_days):
     return "unflagged"
 
 
-def _draw(frame):
+def _draw(frame, log):
     _fields(frame, "format", "start", "seed", "per_stratum", "families", "deliveries")
-    if frame["format"] != "probe-frame-1":
-        raise ValueError("expected probe-frame-1")
+    if frame["format"] not in ("probe-frame-1", "probe-frame-2"):
+        raise ValueError("expected probe-frame-1 or probe-frame-2")
+    if (frame["format"] == "probe-frame-2") != (log is not None):
+        raise ValueError("use --store only and always with probe-frame-2")
     start, seed = _time(frame["start"]), identifier(frame["seed"])
     _positive(frame["per_stratum"], "per_stratum")
     families = _index(frame["families"], "families")
     deliveries = _index(frame["deliveries"], "deliveries")
     if not families or not deliveries:
         raise ValueError("declare families and dated deliveries")
-    histories = {f: _history(spec) for f, spec in families.items()}
+    histories = {f: _registered(spec, log, start) if log is not None else _history(spec)
+                 for f, spec in families.items()}
     groups = {(f, p): dict(family=f, period=p, flagged=[], unflagged=[], unclassifiable=Counter())
               for f in sorted(families) for p in (1, 2)}
     for alias, row in sorted(deliveries.items()):
@@ -164,10 +219,14 @@ def _draw(frame):
     return list(groups.values()), cases, receipt
 
 
-def sample(frame):
-    _, cases, receipt = _draw(frame)
+def _basis(log):
+    return "registered-ledger" if log is not None else "collector-declared-exploratory"
+
+
+def sample(frame, log=None):
+    _, cases, receipt = _draw(frame, log)
     order = sorted(cases.values(), key=lambda row: row["case"])
-    key = dict(format="probe-sample-1", receipt=receipt, cases=order,
+    key = dict(format="probe-sample-1", receipt=receipt, cases=order, basis=_basis(log),
                instructions="Keep this key private. Give assessors only blind materials and labels.")
     labels = dict(format="probe-labels-1", receipt=receipt, independent_blind=False,
                   labels=[dict(case=row["case"], **LABEL) for row in order])
@@ -254,8 +313,8 @@ def _compare(group):
         group["comparison_gap"] = "incomplete follow-up"
 
 
-def followup(frame, labels):
-    groups, cases, receipt = _draw(frame)
+def followup(frame, labels, log=None):
+    groups, cases, receipt = _draw(frame, log)
     _fields(labels, "format", "receipt", "independent_blind", "labels")
     if labels["format"] != "probe-labels-1" or labels["receipt"] != receipt:
         raise ValueError("labels do not match the sampling frame")
@@ -273,12 +332,12 @@ def followup(frame, labels):
             group[state] = _stratum(eligible, [outcomes[d] for d in chosen])
         _compare(group)
     return dict(format="probe-followup-1", receipt=receipt, independent_blind=blind,
-                groups=groups, limits=LIMITS)
+                groups=groups, limits=LIMITS, basis=_basis(log))
 
 
 def render_key(key):
     heading = f"{len(key['cases'])} sampled. Case  delivery  version  criterion  handoff"
-    return "\n".join([key["instructions"], key["receipt"], heading] + [
+    return "\n".join([key["instructions"], key["basis"], key["receipt"], heading] + [
         "{case}  {delivery}  {version}  {criterion}  {at}".format(**case) for case in key["cases"]])
 
 
@@ -295,7 +354,7 @@ def _reasons(counts):
 
 
 def render(report):
-    lines = [report["limits"], f"independent_blind={report['independent_blind']}"]
+    lines = [report["limits"], report["basis"], f"independent_blind={report['independent_blind']}"]
     for g in report["groups"]:
         lines.append(f"{g['family']} period {g['period']}  classifiable={g['classifiable']}/"
                      f"{g['deliveries']}  unclassifiable={sum(g['unclassifiable'].values())} "

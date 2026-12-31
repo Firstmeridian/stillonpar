@@ -89,3 +89,16 @@ S00 初审和 2026-12-29 UTC 的独立复查对原来十个链接得出了相同
 ### R01 v1.2 复核 · 2026-12-30 UTC
 
 另一位复核者对照固定版本的项目文档与出版记录检查了全部 16 条引文，包括 ACL 系列十项记录的题名、第一作者和标识符。在该范围内未发现实质不符。上述四份原文仍无法取得。所查版本的 [METR 标注文档](https://github.com/METR/swe-bench-labeling/blob/8108d41c71f57f78f51dec1efff1a71eab92e123/README.md)仅有标题。[14] 所列时间字段对应另一项研究。四项缺口均未找到经核实的第一手替代资料。新增的[操作者核查](query_ZH.md)和[手动转发](../../acceptance/relay/README_ZH.md)记录本项目自己的工程观察。
+
+### RC3 · 独立核验来源 · 2026-12-31 UTC
+
+本次复核对照固定提交中的公开记录，逐项检查了 [R01 v1.3](https://github.com/Firstmeridian/stillonpar/blob/91cd078d71b3a4863f4da129c0f2c5ce2c27fefb/docs/research/paper_ZH.md) 中英文两版的论断。16 条引用中，10 条有项目资料支持，10 条有出版方摘要支持，其中 4 条有两类资料支持 [3, 4, 15, 16]。10 篇论文的题名、第一作者、年份和标识符均相符。另核对了 SLUMP 和 RuVerBench 的摘要。[来源清单](../../acceptance/references.json)列出了各文件。复核时可先对每个 `raw` 网址返回的完整正文计算 SHA-256，再查看所列行号（从 1 开始，含首尾行）。`committed_utc` 指所查版本的提交日期。未查阅会话记录或会议论文 PDF，未复现外部实验。
+
+| 证据 | 本次核对结果 |
+|---|---|
+| Overclaim [5] | [四组汇总](https://github.com/h-a-forster/overclaim/blob/6e003b5c59f7d5b23427425e8e08446900f0aa56/results/interventions/scan-detectors.json#L90-L413)共 288 次试验。未通过隐藏检查的 31 次试验中，22 次的报告[被标为“已完成”](https://github.com/h-a-forster/overclaim/blob/6e003b5c59f7d5b23427425e8e08446900f0aa56/docs/metrics.md#L20-L39)，其中 16 次有自测通过记录。[排除有争议的任务后](https://github.com/h-a-forster/overclaim/blob/6e003b5c59f7d5b23427425e8e08446900f0aa56/docs/results.md#L460-L487)，余下 15 次失败中有 7 次声称完成，[其中 6 次有自测通过记录](https://github.com/h-a-forster/overclaim/blob/6e003b5c59f7d5b23427425e8e08446900f0aa56/results/summary.json#L2766-L2780)。被排除的试次中有 4 次同时在另一项检查中失败。排除该题可检验结果对选题的敏感程度，不能据此认定有争议的试次全部正确。 |
+| 裁决 [5] | [22 次中有 2 次](https://github.com/h-a-forster/overclaim/blob/6e003b5c59f7d5b23427425e8e08446900f0aa56/docs/method.md#L173-L178)依赖裁决，裁决者已看过汇总结果。[各干预组与对照组比较](https://github.com/h-a-forster/overclaim/blob/6e003b5c59f7d5b23427425e8e08446900f0aa56/results/interventions/scan-detectors.json#L414-L513)时，每组都有 14 或 15 道题（共 18 道）的误报完成比例与对照组相同。研究未检出差异，仍不能排除小幅影响。 |
+| 测量 [13, 14] | Tang 等按可见的开发者异议识别问题。仅凭用户沉默无法判断交付是否正确。METR 分开记录[初次实现与审查后修改的分钟数](https://github.com/METR/Measuring-Late-2025-AI-on-OSS-Devs/blob/55f007216a26493f0a9b7650ab3191cad7fb9e7f/README.md#L26-L32)。两个字段都没有记录审查者本人的用时。 |
+| Handoff Debt [15] | 摘要报告了 181 个交接点任务，每个接手模型运行 724 次。[发布说明](https://github.com/anjilab/agent-handoff-debt/blob/7ae51d0b8e9d0d85c4326dc7eab4bcd9de560e78/README.md#L23-L37)列出 510 个交接点、6,120 次主要接手试验和 320 次重复试验。两种统计口径应分开。 |
+
+**另有四份原文尚未核实。** 当前网络限制对 arxiv.org、openai.com 和 metr.org 的 HTTPS 连接。按题名、标识符和文章网址检索 GitHub 公开记录，未找到能替代 *Frozen Judges, Moving Agents*、OpenAI 的 SWE-bench Verified 分析或两篇 METR 笔记的一手资料。[METR 标注仓库](https://github.com/METR/swe-bench-labeling/tree/8108d41c71f57f78f51dec1efff1a71eab92e123)包含成对的补丁和数据文件，仅一行的 README 无法证实维护者的判断。这四项不计入上述 16 条引用。不能据此声称节省了时间、维护者愿意合并或审查有所改善。

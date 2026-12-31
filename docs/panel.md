@@ -186,6 +186,10 @@ Use the same issue ID as the match for both supported findings. The grader check
 
 ## Storage and limits
 
+An ordinary Linux user can inspect an owner-only, read-only review store (`ledger.jsonl` mode `0400` in a `0500` directory). Reports, previews, draft generation and G2 adapter checks open the ledger read-only under a shared lock. Give a draft its own new file in a writable location. Export, import, absence, notes and revocation require a writable ledger and an exclusive lock through the append. A read-only copy of the source checkout tests a different condition.
+
+If the ledger is empty, incomplete or fails validation, both readers and writers stop. Preserve the damaged copy and check a separate trusted backup before continuing. The commands do not change file modes or repair the ledger.
+
 The owner-only `ledger.jsonl` retains the case, event times, receipts, submitted replies, frozen slate and appended notes. Each record includes its predecessor digest. Save the latest `ledger_head` separately to detect a truncated suffix. Digests check content consistency. They provide no signer authentication or protection against a writer replacing the entire history. Protect or remove the store, exports and backups according to your retention policy. Losing evidence can prevent re-verification.
 
 New rounds use protocol 6. Explain the evidence for a decision, even when a check or observation is missing. A placeholder such as `N/A`, `TBD` or `not_collected` cannot serve as a rule, summary, rationale, observation, counterexample or reference. For a literal output such as `null` write “The observed JSON value was null.” Selected source files keep their exact text. A request or conflict may leave `evidence` empty and explain the gap in `reason`. Use an empty array when no counterevidence exists. A dismissal or downgrade still needs concrete counterevidence. The program detects common omissions. A reviewer must check the substance.

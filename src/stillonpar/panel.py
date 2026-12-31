@@ -283,7 +283,10 @@ def _apply(stream, state, event, data, *, existing=None):
     row = {"index": index, "previous": previous, "at": at, "event": event, "data": data}
     row["digest"] = digest(row)
     if existing is not None:
-        require(existing == row, "altered, missing or reordered review ledger record")
+        # JSON false and 0.0 compare equal to index 0 in Python, but cannot
+        # stand in for the integer covered by this receipt.
+        require(type(existing["index"]) is int and existing == row,
+                "altered, missing or reordered review ledger record")
     if state is None:
         require(event == "init", "missing initial review case")
         keys = "case nonce protocol" if isinstance(data, dict) and "protocol" in data else "case nonce"
@@ -306,8 +309,8 @@ def _apply(stream, state, event, data, *, existing=None):
 
 
 @contextmanager
-def _session(store, new=None, *, audit_binding=None):
-    """Serialize readers and writers. The chain detects edits, not signer identity."""
+def _session(store, new=None, *, audit_binding=None, write=False):
+    """Replay under a shared read lock or an exclusive lock held through append."""
     try:
         import fcntl
     except ImportError as exc:
@@ -315,22 +318,24 @@ def _session(store, new=None, *, audit_binding=None):
     if new is not None:
         screen_disclosure(material(new))
         store.mkdir(mode=0o700)
+        write = True
     directory = os.open(store, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
     try:
         info = os.fstat(directory)
         require(info.st_uid == os.getuid() and not info.st_mode & 0o077,
                 "select an owner-only review directory")
-        flags = os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK
+        flags = os.O_NOFOLLOW | os.O_NONBLOCK
+        flags |= (os.O_RDWR | os.O_APPEND) if write else os.O_RDONLY
         if new is not None:
             flags |= os.O_CREAT | os.O_EXCL
         fd = os.open("ledger.jsonl", flags, 0o600, dir_fd=directory)
     finally:
         os.close(directory)
-    with os.fdopen(fd, "a+b") as stream:
+    with os.fdopen(fd, "a+b" if write else "rb") as stream:
         info = os.fstat(fd)
         require(info.st_uid == os.getuid() and stat.S_ISREG(info.st_mode) and
                 info.st_nlink == 1 and not info.st_mode & 0o077, "select a private regular ledger")
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        fcntl.flock(fd, fcntl.LOCK_EX if write else fcntl.LOCK_SH)
         stream.seek(0)
         state = None
         for line in stream:
@@ -480,7 +485,8 @@ def _run(args):
         elif any(v is not None for v in (args.audit, args.entry, args.repo, args.index,
                                           args.file, args.snapshot, args.reword)):
             raise ValueError("audit selection requires a linked draft from review prepare")
-    with _session(args.store, new, audit_binding=binding) as (state, stream):
+    write = action in ("export", "import", "append", "absent", "revoke")
+    with _session(args.store, new, audit_binding=binding, write=write) as (state, stream):
         if action == "report":
             return state.report(_read(args.reference) if args.reference else None), _render
         if action in ("preview", "export"):

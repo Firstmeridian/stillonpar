@@ -20,11 +20,11 @@ class PanelCounterexamples(unittest.TestCase):
             pass
 
     def record(self, event, data):
-        with panel._session(self.store) as (state, stream):
+        with panel._session(self.store, write=True) as (state, stream):
             panel._apply(stream, state, event, data)
 
     def export(self, role, slate=None):
-        with panel._session(self.store) as (state, stream):
+        with panel._session(self.store, write=True) as (state, stream):
             packet = state.preview(role, slate)
             panel._apply(stream, state, "export", dict(role=role, packet=packet["id"], slate=slate))
             return packet

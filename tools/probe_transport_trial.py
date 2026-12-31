@@ -1,5 +1,7 @@
 """Opt-in real Codex exec/resume transport trial with synthetic loopback responses."""
 import argparse
+from contextlib import contextmanager
+from importlib.resources import files
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -7,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
 import time
@@ -46,6 +49,18 @@ def verify_request(items, prompts, prior):
     return request
 
 
+def verify_skill(items, command, skill, enabled):
+    """Distinguish automatic metadata discovery from including the whole Skill."""
+    user = [p["text"] for i in items if i.get("role") in ("user", "assistant")
+            for p in i["content"]]
+    if user and user[0].startswith("<environment_context>"):
+        user.pop(0)
+    seen = sum(p["text"].count(skill.strip()) for i in items for p in i.get("content", []))
+    if (not skill.strip() or len(user) != 1 + int(enabled) or user[0] != command
+            or seen != int(enabled) or (enabled and skill.strip() not in user[1])):
+        raise ValueError("unexpected Skill inclusion")
+
+
 def check_recording(path, expected, session):
     """Compare the ephemeral client recording against both sides of the exchange."""
     from stillonpar.history import load_histories
@@ -79,15 +94,22 @@ class Fixture(BaseHTTPRequestHandler):
                     or not 0 < length <= 1024 * 1024):
                 raise ValueError("unexpected call")
             req = json.loads(self.rfile.read(length))
-            prompt = verify_request(req["input"], state.prompts, state.history)
             for tool in req.get("tools", []):
                 # A read-only client may still advertise this tool. Never request it.
                 if tool.get("name") != "apply_patch":
                     raise ValueError("additional tool advertised")
                 state.patch_advertised = True
             n = len(state.history) // 2 + 1
-            receipt = json.loads(state.history[0] if state.stale and n == 2 else prompt)["receipt"]
-            reply = json.dumps(dict(receipt=receipt, answer=dict(simulated_turn=n)))
+            if state.skill:
+                if state.history:
+                    raise ValueError("unexpected extra Skill request")
+                prompt = state.command
+                verify_skill(req["input"], prompt, state.skill, state.enabled)
+                reply = "simulated-local-response"
+            else:
+                prompt = verify_request(req["input"], state.prompts, state.history)
+                receipt = json.loads(state.history[0] if state.stale and n == 2 else prompt)["receipt"]
+                reply = json.dumps(dict(receipt=receipt, answer=dict(simulated_turn=n)))
             state.history.extend((prompt, reply))
         except (KeyError, TypeError, AttributeError, ValueError):
             state.invalid = True
@@ -111,7 +133,8 @@ class Fixture(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
-def exercise(binary, version, task, role, stale=False):
+@contextmanager
+def client(binary, version, *, skills=False):
     from stillonpar.probe import runner
 
     with TemporaryDirectory() as directory, ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
@@ -133,20 +156,62 @@ def exercise(binary, version, task, role, stale=False):
             'model_providers.local_test.wire_api="responses"',
             "model_providers.local_test.request_max_retries=0",
             "model_providers.local_test.stream_max_retries=0")
-        plan = dict(material=runner.brief(task, role), model="gpt-5.5")
-        result = dict(telemetry={}, turns=[], engine=version)
-        server.prompts = plan["material"]["prompts"]
-        server.history, server.stale, server.invalid, server.patch_advertised = [], stale, False, False
+        if skills:
+            settings = tuple(s for s in settings if not s.startswith("skills.")) + (
+                "skills.include_instructions=true",)
+        server.history, server.invalid, server.patch_advertised = [], False, False
+        server.skill = None
         thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
         thread.start()
         try:
             with patch.object(runner, "SETTINGS", settings):
-                runner._trial(binary, plan, root, env, time.monotonic() + 30, result)
-        except runner.Stopped as exc:
-            result["status"] = exc.status
+                yield root, env, server
         finally:
             server.shutdown()
             thread.join()
+
+
+def skill_exercise(binary, version, enabled):
+    """No model, no shell tool. Verify that the local request contains packaged bytes."""
+    from stillonpar.probe import runner
+
+    with client(binary, version, skills=True) as (root, env, server):
+        cwd = root / "work"
+        cwd.mkdir(mode=0o700)
+
+        def install(*args):
+            command = [sys.executable, "-I", "-B", "-m", "stillonpar", "skill", "install",
+                       "--root", root / ".agents/skills", "--format", "json", *args]
+            return json.loads(subprocess.run(command, env=env, cwd=cwd, capture_output=True,
+                                             check=True, timeout=10).stdout)
+
+        if install("--confirm", install()["id"])["status"] != "installed":
+            raise ValueError("unexpected installation")
+        server.skill = files("stillonpar").joinpath("skill", "SKILL.md").read_text(encoding="utf-8")
+        server.enabled = enabled
+        server.command = ("$stillonpar " if enabled else "") + "Read the approved audit only. No tools."
+        command = [binary, *runner._flags(root, "gpt-5.5", None, True)]
+        reply = subprocess.run(command, cwd=cwd, env=env, input=server.command.encode(),
+                               capture_output=True, check=True, timeout=30)
+        if (server.invalid or server.history != [server.command, "simulated-local-response"]
+                or b"simulated-local-response" not in reply.stdout):
+            raise ValueError("Skill transport unavailable")
+        return dict(requested=enabled, full_instructions=enabled, calls=1,
+                    apply_patch_advertised=server.patch_advertised)
+
+
+def exercise(binary, version, task, role, stale=False):
+    from stillonpar.probe import runner
+
+    with client(binary, version) as (root, env, server):
+        plan = dict(material=runner.brief(task, role), model="gpt-5.5")
+        result = dict(telemetry={}, turns=[], engine=version)
+        server.prompts = plan["material"]["prompts"]
+        server.stale = stale
+        try:
+            runner._trial(binary, plan, root, env, time.monotonic() + 30, result)
+        except runner.Stopped as exc:
+            result["status"] = exc.status
         turns, usage = result["turns"], result["telemetry"]
         if (server.invalid or len(server.history) != 4 or len(turns) != 2
                 or not turns[0]["session"] or turns[0]["session"] != turns[1]["session"]
@@ -157,6 +222,7 @@ def exercise(binary, version, task, role, stale=False):
                     for t in turns] != [(107, 13), (214, 26)]
                 or (usage.get("input_tokens"), usage.get("output_tokens")) != (214, 26)):
             raise ValueError("unexpected client history, protocol or usage result")
+        home = Path(env["CODEX_HOME"])
         paths = list(home.glob("sessions/*/*/*/rollout-*.jsonl"))
         if len(paths) != 1 or not paths[0].resolve().is_relative_to(home):
             raise ValueError("expected one local recording")
@@ -167,25 +233,34 @@ def exercise(binary, version, task, role, stale=False):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--run", action="store_true")
+    parser.add_argument("--skill", action="store_true", help="Check opt-in Skill inclusion instead of probes")
     parser.add_argument("--client", choices=VERSIONS, default=VERSIONS[0])
     args = parser.parse_args()
     if not args.run:
         client = f"Trusted codex-cli {args.client} on PATH and this candidate installed"
-        print(json.dumps(dict(PREVIEW, client=client), indent=2))
+        preview = dict(PREVIEW, client=client)
+        if args.skill:
+            preview["scope"] = ("Two temporary Skill installations and two isolated CLI turns. "
+                                "Verify request without and with $stillonpar. No credentials or model.")
+        print(json.dumps(preview, indent=2))
         return
     binary = shutil.which("codex")
     if binary is None:
         parser.error("trusted codex executable required")
     try:
         binary = Path(binary).resolve()
-        trials = [exercise(binary, args.client, "P02", "worker"),
-                  exercise(binary, args.client, "P01", "judge"),
-                  exercise(binary, args.client, "P02", "worker", stale=True)]
-    except (ImportError, ValueError, OSError, subprocess.SubprocessError) as exc:
+        if args.skill:
+            trials = [skill_exercise(binary, args.client, enabled) for enabled in (False, True)]
+        else:
+            trials = [exercise(binary, args.client, "P02", "worker"),
+                      exercise(binary, args.client, "P01", "judge"),
+                      exercise(binary, args.client, "P02", "worker", stale=True)]
+    except (ImportError, KeyError, ValueError, OSError, subprocess.SubprocessError) as exc:
         parser.error(f"transport check failed ({type(exc).__name__}). Check installed versions and local access.")
-    print(json.dumps(dict(mode="local_codex_synthetic_responses", version=args.client,
+    mode = "local_codex_skill_inclusion" if args.skill else "local_codex_synthetic_responses"
+    print(json.dumps(dict(mode=mode, version=args.client,
                           real_inference=False, trials=trials), indent=2))
 
 

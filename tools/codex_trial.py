@@ -253,7 +253,7 @@ def trial(root, binary, *, installed=False):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--run", action="store_true", help="Start the local synthetic-only experiment")
     parser.add_argument("--installed", action="store_true",
                         help="Exercise the package installed in this interpreter, in isolated mode")

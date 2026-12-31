@@ -13,11 +13,10 @@ import time
 from unittest.mock import patch
 
 
-VERSION = "0.172.0-alpha.2"
+VERSIONS = ("0.172.0-alpha.2", "0.180.0")
 PREVIEW = {
     "mode": "preview", "real_inference": False,
     "endpoint": "Temporary HTTP fixture on 127.0.0.1 only",
-    "client": f"Trusted codex-cli {VERSION} on PATH and this candidate installed",
     "scope": "Three isolated conversations, up to six CLI turns. P02 worker and P01 judge. "
              "Re-import only the new rollout from each temporary home. "
              "No credentials, synthetic usage and replies, no ledger.",
@@ -112,7 +111,7 @@ class Fixture(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
-def exercise(binary, task, role, stale=False):
+def exercise(binary, version, task, role, stale=False):
     from stillonpar.probe import runner
 
     with TemporaryDirectory() as directory, ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
@@ -124,7 +123,7 @@ def exercise(binary, task, role, stale=False):
                    HTTPS_PROXY="http://127.0.0.1:1")
         check = subprocess.run([binary, "--version"], cwd=root, env=env, capture_output=True,
                                timeout=10, check=True)
-        if check.stdout.strip() != f"codex-cli {VERSION}".encode():
+        if check.stdout.strip() != f"codex-cli {version}".encode():
             raise ValueError("use the pinned CLI for this optional test")
         # Change only the provider for this isolated test process. The installed
         # product accepts neither custom endpoints nor arbitrary trial prompts.
@@ -135,7 +134,7 @@ def exercise(binary, task, role, stale=False):
             "model_providers.local_test.request_max_retries=0",
             "model_providers.local_test.stream_max_retries=0")
         plan = dict(material=runner.brief(task, role), model="gpt-5.5")
-        result = dict(telemetry={}, turns=[], engine=VERSION)
+        result = dict(telemetry={}, turns=[], engine=version)
         server.prompts = plan["material"]["prompts"]
         server.history, server.stale, server.invalid, server.patch_advertised = [], stale, False, False
         thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
@@ -154,6 +153,8 @@ def exercise(binary, task, role, stale=False):
                 or [t["delivered"] for t in turns] != [True, not stale]
                 or result["status"] != ("protocol_error" if stale else "complete")
                 or result.get("usage_basis") != "thread_total"
+                or [(t["usage"]["input_tokens"], t["usage"]["output_tokens"])
+                    for t in turns] != [(107, 13), (214, 26)]
                 or (usage.get("input_tokens"), usage.get("output_tokens")) != (214, 26)):
             raise ValueError("unexpected client history, protocol or usage result")
         paths = list(home.glob("sessions/*/*/*/rollout-*.jsonl"))
@@ -168,19 +169,23 @@ def exercise(binary, task, role, stale=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", action="store_true")
-    if not parser.parse_args().run:
-        print(json.dumps(PREVIEW, indent=2))
+    parser.add_argument("--client", choices=VERSIONS, default=VERSIONS[0])
+    args = parser.parse_args()
+    if not args.run:
+        client = f"Trusted codex-cli {args.client} on PATH and this candidate installed"
+        print(json.dumps(dict(PREVIEW, client=client), indent=2))
         return
     binary = shutil.which("codex")
     if binary is None:
         parser.error("trusted codex executable required")
     try:
         binary = Path(binary).resolve()
-        trials = [exercise(binary, "P02", "worker"), exercise(binary, "P01", "judge"),
-                  exercise(binary, "P02", "worker", stale=True)]
+        trials = [exercise(binary, args.client, "P02", "worker"),
+                  exercise(binary, args.client, "P01", "judge"),
+                  exercise(binary, args.client, "P02", "worker", stale=True)]
     except (ImportError, ValueError, OSError, subprocess.SubprocessError) as exc:
         parser.error(f"transport check failed ({type(exc).__name__}). Check installed versions and local access.")
-    print(json.dumps(dict(mode="local_codex_synthetic_responses", version=VERSION,
+    print(json.dumps(dict(mode="local_codex_synthetic_responses", version=args.client,
                           real_inference=False, trials=trials), indent=2))
 
 

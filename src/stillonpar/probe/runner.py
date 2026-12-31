@@ -102,9 +102,10 @@ def _thread(value, seen, turn):
 
 
 def _usage(result):
-    """Codex 0.172.0-alpha.2 emits the thread total again on each resume."""
+    """Only attribute totals on clients checked with the two-turn transport trial."""
     turns = result["turns"]
-    basis = "thread_total" if result.get("engine") == "0.172.0-alpha.2" else "cli_snapshot"
+    cumulative = result.get("engine") in ("0.172.0-alpha.2", "0.180.0")
+    basis = "thread_total" if cumulative else "cli_snapshot"
     if conflicting_sessions(turns):
         basis = "inconsistent"
     telemetry = result["telemetry"]

@@ -159,7 +159,7 @@ def run_server(binary, env, directory, version):
         proc.stdout.close()
 
 
-def trial(root, binary):
+def trial(root, binary, *, installed=False):
     start = time.perf_counter()
     home, codex, local = (root / name for name in ("home", "codex", "work"))
     for path in (home, codex, local):
@@ -174,6 +174,8 @@ def trial(root, binary):
     version = call(binary, "--version").strip()
     if not re.fullmatch(r"codex-cli [0-9][A-Za-z0-9.+-]{0,60}", version):
         raise RuntimeError("Cannot identify the installed Codex version")
+    package = (call(sys.executable, "-I", "-B", "-m", "stillonpar", "--version").strip()
+               if installed else None)
     sample = root / "demo"
     call(sys.executable, "-I", ROOT / "acceptance/demo.py", sample)
     repo = sample / "repo"
@@ -184,6 +186,9 @@ def trial(root, binary):
     def cli(*args):
         nonlocal calls
         calls += 1
+        if installed:
+            return json.loads(call(sys.executable, "-I", "-B", "-m", "stillonpar",
+                                   *args, "--format", "json"))
         entry = ("import sys\nsys.path.insert(0, sys.argv.pop(1))\n"
                  "from stillonpar.cli import main\nraise SystemExit(main())")
         return json.loads(call(sys.executable, "-I", "-B", "-c", entry, ROOT / "src",
@@ -236,6 +241,7 @@ def trial(root, binary):
     if case["verdicts"] != {"D": "FAIL", "N": "PASS"} or case["action"] != "NOT_REPRODUCED":
         raise RuntimeError("Unexpected report")
     return {"mode": "local_codex_synthetic", "version": version, "network_guard": True,
+            "distribution": package, "execution": "installed" if installed else "checkout",
             "pages": 2, "turns": len(inventory["turns"]), "page_gaps": len(inventory["gaps"]),
             "rollout_gaps": len(raw["gaps"]), "items_list_error": items_error,
             "git_candidates": len(inventory["git_candidates"]), "clauses": len(rules),
@@ -249,8 +255,12 @@ def trial(root, binary):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", action="store_true", help="Start the local synthetic-only experiment")
-    if not parser.parse_args().run:
-        print(json.dumps(PREVIEW, indent=2))
+    parser.add_argument("--installed", action="store_true",
+                        help="Exercise the package installed in this interpreter, in isolated mode")
+    args = parser.parse_args()
+    if not args.run:
+        execution = "installed" if args.installed else "checkout"
+        print(json.dumps(dict(PREVIEW, execution=execution), indent=2))
         return 0
     binary = shutil.which("codex")
     if not binary:
@@ -261,7 +271,7 @@ def main():
         parser.error("Linux libseccomp.so.2 network guard unavailable. Codex was not started.")
     try:
         with tempfile.TemporaryDirectory(prefix="stillonpar-local-") as folder:
-            result = trial(Path(folder), str(Path(binary).absolute()))
+            result = trial(Path(folder), str(Path(binary).absolute()), installed=args.installed)
     except (OSError, ValueError, KeyError, StopIteration, subprocess.SubprocessError, RuntimeError) as exc:
         reason = str(exc) if type(exc) is RuntimeError else type(exc).__name__
         parser.error(f"local synthetic experiment failed ({reason})")

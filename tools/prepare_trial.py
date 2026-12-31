@@ -112,7 +112,7 @@ def run_arm(work, sample, evidence, guided):
     preview = call(*approval)
     proposed, = preview["entries"]
     # Only this generated sample is confirmed by a script. No personal inputs are accepted.
-    if (proposed["requirements"] != [dict(r, approved=True) for r in RULES]
+    if (preview["saved"] or proposed["requirements"] != [dict(r, approved=False) for r in RULES]
             or proposed["source"] != "U2" or not proposed["delivery_confirmed"]
             or any(proposed["versions"][s] != observations.get(s, {}).get("version") for s in "DN")):
         raise ValueError("synthetic approval mismatch")

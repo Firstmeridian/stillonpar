@@ -261,7 +261,7 @@ def _approve(args):
                                          **({"reason": c["reason"]} if args.include_text else {})}
                                         for c in case["corrections"]],
                         **{k: case[k] for k in ("withdrawal_cutoff", "withdrawal_evidence") if k in case},
-                        "requirements": [r if args.include_text else
+                        "requirements": [dict(r, approved=args.confirm is not None) if args.include_text else
                                          {k: r[k] for k in ("id", "from", "until", "check") if k in r}
                                          for r in entry["requirements"]]})
     # Preserve the serialized envelope when rebuilding an unchanged approval.
@@ -369,6 +369,8 @@ def _observation_rows(args):
 
 def _render(data):
     lines = []
+    if data.get("saved") is False:
+        lines.append("Preview only. No declarations or approvals saved.")
     if "matches" in data:
         lines.append(f"Matches  {data['matches']}  time zone={data['timezone']}")
     for row in data.get("turns", []):

@@ -108,6 +108,20 @@ class GuidedPreparation(unittest.TestCase):
             self.assertIs(r["approved"], False)
         self.assertNotIn("secret_key", json.dumps(row))
 
+    def test_preview_never_labels_a_draft_as_approved(self):
+        self.prepare("draft", *self.files, "--all-turns", "--expect", "U1", "version", "1",
+                     "--out", "draft.json")
+        args = ("approve", *self.files, "--input", "draft.json", "--include-text")
+        preview = self.prepare(*args)
+        self.assertIs(preview["saved"], False)
+        self.assertIs(preview["entries"][0]["requirements"][0]["approved"], False)
+        display = invoke(self.root, "prepare", *args, *self.repo)
+        self.assertIn("Preview only", display.stdout)
+        result = self.prepare(*args, "--confirm", preview["confirmation"], "--out", "approved.json")
+        self.assertIs(result["saved"], True)
+        self.assertIs(result["entries"][0]["requirements"][0]["approved"], True)
+        self.assertIs(read(self.root / "draft.json")["entries"][0]["requirements"][0]["approved"], False)
+
     def test_typed_literals_remain_unapproved_and_retain_manual_gaps(self):
         self.edit_message(2, "ready=true retired=null values=[1,1] old=2")
         self.edit_message(1, "withdraw old. Keep the external check.")

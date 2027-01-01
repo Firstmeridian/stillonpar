@@ -44,7 +44,9 @@ class LocalClients(unittest.TestCase):
         body = user("<skill>\n" + skill + "</skill>")
         verify([index, command], "Task", skill, False)
         verify([index, enabled, body], "$stillonpar Task", skill, True)
-        for items, present in [([index, enabled], True), ([index, enabled, user("HEADER")], True),
+        for items, present in [([index, dict(enabled, role="assistant"), body], True),
+                               ([index, enabled, dict(body, role="assistant")], True),
+                               ([index, enabled], True), ([index, enabled, user("HEADER")], True),
                                ([index, enabled, body, body], True), ([index, body, enabled], True),
                                ([index, enabled, body], False), ([index, command], False)]:
             with self.subTest(present=present):

@@ -51,7 +51,8 @@ class TransportTrial(unittest.TestCase):
     def test_real_client_check_requires_both_rounds_in_the_selected_recording(self):
         from stillonpar.probe.records import digest
         check = runpy.run_path(str(SCRIPT))["check_recording"]
-        meta = dict(id="local", cli_version="0.172.0-alpha.2", history_mode="paginated")
+        version = "0.172.0-alpha.2"
+        meta = dict(id="local", cli_version=version, history_mode="paginated")
         rows = [dict(type="session_meta", payload=meta)]
         texts = ["prompt", "PRIVATE_FIRST", "changed", "PRIVATE_SECOND"]
         for n in (0, 1):
@@ -64,21 +65,32 @@ class TransportTrial(unittest.TestCase):
             path = Path(tmp) / "recording.jsonl"
             lines = [json.dumps(dict(row, ordinal=i)) + "\n" for i, row in enumerate(rows)]
             path.write_text("".join(lines))
-            result = check(path, texts, digest("local"))
+            result = check(path, texts, digest("local"), version)
             self.assertNotIn("PRIVATE", str(result))
             self.assertEqual(result["messages"], 4)
             for wanted, session in ((texts[::-1], "local"), (texts, "different")):
                 with self.assertRaises(ValueError):
-                    check(path, wanted, digest(session))
-            path.write_text("".join(lines[:3] + lines[4:]))
+                    check(path, wanted, digest(session), version)
             with self.assertRaises(ValueError):
-                check(path, texts, digest("local"))
+                check(path, texts, digest("local"), "0.180.0")
+            for change in (dict(type="turn_aborted"), dict(error="unfinished")):
+                last = json.loads(lines[-1])
+                last["payload"].update(change)
+                path.write_text("".join(lines[:-1]) + json.dumps(last) + "\n")
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    check(path, texts, digest("local"), version)
+            for incomplete in ("", "".join(lines[:3] + lines[4:])):
+                path.write_text(incomplete)
+                with self.assertRaises(ValueError):
+                    check(path, texts, digest("local"), version)
 
     def test_require_exact_history_and_hide_future_instructions(self):
+        from stillonpar.probe.runner import ENVELOPE
+
         verify = runpy.run_path(str(SCRIPT))["verify_request"]
 
-        def payload(n):
-            return json.dumps(dict(prompt=f"part {n}", receipt=str(n)*32, instructions="return"))
+        def payload(n, instructions=ENVELOPE):
+            return json.dumps(dict(prompt=f"part {n}", receipt=str(n)*32, instructions=instructions))
 
         def item(text, role="user"):
             return dict(type="message", role=role, content=[dict(
@@ -91,6 +103,13 @@ class TransportTrial(unittest.TestCase):
         prior = [payload(1), '{"stub":1}']
         self.assertEqual(verify([first], plan, []), payload(1))
         self.assertEqual(verify([first, reply, follow], plan, prior), payload(2))
+        with self.assertRaises(ValueError):
+            verify([item('{"instructions":"changed",' + payload(1)[1:])], plan, [])
+        for instructions in (None, "changed"):
+            with self.subTest(turn=1, instructions=instructions), self.assertRaises(ValueError):
+                verify([item(payload(1, instructions))], plan, [])
+            with self.subTest(turn=2, instructions=instructions), self.assertRaises(ValueError):
+                verify([first, reply, item(payload(2, instructions))], plan, prior)
         for history, previous in (([follow], []), ([first, follow], []), ([follow], prior),
                                   ([first, follow], prior), ([first, reply, first], prior),
                                   ([first, item('{"stub":1}'), follow], prior),

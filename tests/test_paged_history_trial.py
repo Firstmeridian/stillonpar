@@ -35,10 +35,12 @@ class PagedHistoryTrial(unittest.TestCase):
             self.assertEqual(list(Path(home).iterdir()), [])
 
     def test_extra_environment_on_resume_cannot_silently_change_the_fixture(self):
+        from stillonpar.probe.runner import ENVELOPE
+
         verify = runpy.run_path(str(TRANSPORT))["verify_request"]
         def message(role, text):
             return dict(role=role, content=[dict(text=text)])
-        first, second = [json.dumps(dict(prompt=p, instructions="answer", receipt=str(i)*32))
+        first, second = [json.dumps(dict(prompt=p, instructions=ENVELOPE, receipt=str(i)*32))
                          for i, p in enumerate(("one", "two"))]
         context = message("user", "<environment_context>test</environment_context>")
         items = [context, message("user", first), message("assistant", "answer"), message("user", second)]

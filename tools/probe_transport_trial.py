@@ -32,6 +32,9 @@ PREVIEW = {
 
 def verify_request(items, prompts, prior):
     """Require the exact user/assistant exchange, excluding client environment metadata."""
+    from stillonpar.evaluate import loads
+    from stillonpar.probe.runner import ENVELOPE
+
     exchange = [(item["role"], part["text"]) for item in items
                 if item.get("role") in ("user", "assistant") for part in item["content"]]
     if exchange and exchange[0][0] == "user" and exchange[0][1].startswith("<environment_context>"):
@@ -42,18 +45,20 @@ def verify_request(items, prompts, prior):
             or exchange[-1][0] != "user" or index >= len(prompts)):
         raise ValueError("unexpected request history")
     request = exchange[-1][1]
-    msg = json.loads(request)
+    msg = loads(request)
     if (set(msg) != {"prompt", "receipt", "instructions"} or msg["prompt"] != prompts[index]
+            or msg["instructions"] != ENVELOPE
             or not re.fullmatch("[0-9a-f]{32}", msg["receipt"])
-            or (prior and msg["receipt"] == json.loads(prior[0])["receipt"])):
+            or (prior and msg["receipt"] == loads(prior[0])["receipt"])):
         raise ValueError("unexpected prompt or receipt")
     return request
 
 
 def verify_skill(items, command, skill, enabled):
     """Distinguish automatic metadata discovery from including the whole Skill."""
-    user = [p["text"] for i in items if i.get("role") in ("user", "assistant")
-            for p in i["content"]]
+    if any(i.get("role") == "assistant" for i in items):
+        raise ValueError("unexpected assistant history in a fresh Skill request")
+    user = [p["text"] for i in items if i.get("role") == "user" for p in i["content"]]
     if user and user[0].startswith("<environment_context>"):
         user.pop(0)
     seen = sum(p["text"].count(skill.strip()) for i in items for p in i.get("content", []))
@@ -62,7 +67,7 @@ def verify_skill(items, command, skill, enabled):
         raise ValueError("unexpected Skill inclusion")
 
 
-def check_recording(path, expected, session, *, check_pages=None):
+def check_recording(path, expected, session, version, *, check_pages=None):
     """Compare the ephemeral client recording against both sides of the exchange."""
     from stillonpar.history import load_histories
     from stillonpar.probe.records import digest
@@ -70,12 +75,14 @@ def check_recording(path, expected, session, *, check_pages=None):
     if path.is_symlink() or not path.is_file():
         raise ValueError("expected a client recording")
     before = path.read_bytes()
-    header = json.loads(before.splitlines()[0])
+    header = json.loads(before.partition(b"\n")[0])
     history = load_histories([path], include_text=True)
     turns = history["turns"]
     items = [i for t in turns for i in t["items"]]
     if (before != path.read_bytes() or header["payload"].get("history_mode") != "paginated"
-            or len(turns) != 2 or any(not t["complete"] or digest(t["thread"]) != session for t in turns)
+            or header["payload"].get("cli_version") != version or len(turns) != 2
+            or any(not t["complete"] or t["status"] != "completed" or digest(t["thread"]) != session
+                   for t in turns)
             or any([i["type"] for i in t["items"]] != ["userMessage", "agentMessage"] for t in turns)
             or not all(i["complete"] for i in items) or [i.get("text") for i in items] != expected):
         raise ValueError("installed reader did not reproduce the generated conversation")
@@ -243,7 +250,7 @@ def exercise(binary, version, task, role, stale=False, *, paged=False):
                                         paged_turns=recorded)
             return dict(checked, network_guard=True)
 
-        recording = check_recording(paths[0], server.history, turns[0]["session"],
+        recording = check_recording(paths[0], server.history, turns[0]["session"], version,
                                     check_pages=pages if paged else None)
         return dict(task=task, role=role, stale_receipt=stale, status=result["status"], recording=recording,
                     exact_resume=True, delivered=[t["delivered"] for t in turns],

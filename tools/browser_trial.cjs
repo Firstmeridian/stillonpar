@@ -11,7 +11,7 @@ const { chromium } = require('playwright-core');
 
 const { values } = parseArgs({ options: {
   cli: { type: 'string' }, chromium: { type: 'string' },
-  out: { type: 'string' }, memory: { type: 'boolean' },
+  out: { type: 'string' }, memory: { type: 'boolean' }, mermaid: { type: 'string' },
 } });
 const root = path.resolve(__dirname, '..');
 const sample = name => path.join(root, 'acceptance', name);
@@ -168,6 +168,46 @@ async function check(page, {name, url, count, status, matches}, out) {
 }
 
 
+async function checkGuides(context, errors, out) {
+  // Only the documentation trial loads this pinned, locally supplied renderer.
+  // No report embeds Mermaid or depends on any other file.
+  const page = await context.newPage();
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('request', () => errors.push('unexpected diagram request'));
+  await page.setViewportSize({width: 1200, height: 800});
+  await page.addScriptTag({path: path.resolve(values.mermaid)});
+  await page.evaluate(() => mermaid.initialize({
+    startOnLoad: false, securityLevel: 'strict', flowchart: {htmlLabels: false}, theme: 'neutral',
+  }));
+  const diagrams = {};
+  for (const name of ['architecture', 'configuration', 'examples']) {
+    for (const suffix of ['', '_ZH']) {
+      const stem = name + suffix;
+      const text = fs.readFileSync(path.join(root, 'docs', stem + '.md'), 'utf8');
+      const blocks = Array.from(text.matchAll(/^(\x60{3}|~{3})mermaid\n(.*?)^\1$/gms), match => match[2]);
+      assert(blocks.length > 0);
+      if (suffix) assert.equal(blocks.length, diagrams[name]);
+      diagrams[stem] = blocks.length;
+      for (const [i, code] of blocks.entries()) {
+        const id = stem + '-' + i;
+        const rendered = await page.evaluate(async ({code, id}) => {
+          const {svg} = await mermaid.render(id, code);
+          document.body.innerHTML = svg;
+          const diagram = document.querySelector('svg');
+          const bounds = diagram.viewBox.baseVal;
+          return bounds.width > 0 && bounds.height > 0 &&
+            diagram.querySelectorAll('.node, .actor').length >= 2 &&
+            !diagram.querySelector('script, image, .error-icon');
+        }, {code, id});
+        assert(rendered, 'empty or invalid diagram ' + id);
+        if (values.out) await page.locator('svg').first().screenshot({path: path.join(out, id + '.png')});
+      }
+    }
+  }
+  await page.close();
+  return diagrams;
+}
+
 async function main() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sop-browser-'));
   let browser;
@@ -195,11 +235,12 @@ async function main() {
     await staticView.locator('summary').first().click();
     assert(await staticView.locator('.entry dl').first().isVisible());
     assert.equal(await staticView.locator('button:visible').count(), 0);
+    const diagrams = values.mermaid ? await checkGuides(context, errors, out) : null;
     assert.deepEqual(errors, []);
     console.log(JSON.stringify({format: 'browser-trial-1', chromium: browser.version(), scope: 'offline_synthetic',
       navigation: values.memory ? 'in_memory' : 'file_url',
       installed: execFileSync(cli, ['--version'], {encoding: 'utf8'}).trim(), reports: pages.map(row => row.name),
-      viewports: [1280,820,390,320], unexpected_requests: 0, script_disabled: true, errors}));
+      viewports: [1280,820,390,320], unexpected_requests: 0, script_disabled: true, diagrams, errors}));
   } finally {
     if (browser) await browser.close();
     fs.rmSync(tmp, {recursive: true, force: true});

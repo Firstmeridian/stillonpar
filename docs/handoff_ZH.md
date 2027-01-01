@@ -1,38 +1,26 @@
-# StillOnPar 0.1.0rc2 · 候选版交接
+# StillOnPar 0.1.0rc3 · 候选版交接
 
-[English](handoff.md) · [开始使用](../README_ZH.md) · [完整记录](records_ZH.md) · [Page 更新稿](page_ZH.md) · [PR #2](https://github.com/Firstmeridian/stillonpar/pull/2)
+[English](handoff.md) · [安装](../README_ZH.md) · [日志](records_ZH.md) · [Page 增补稿](page_ZH.md) · [验收条件](implementation/plan_ZH.md)
 
-**状态 · 2026-12-30 UTC**　候选版已合入 `main`，适合在 Linux 上由人监督开展离线审计和可复现实验。在线模型适配器仍属实验功能。暂缓稳定发布、服务商比较及自动重新分派历史任务。
+**证据可靠性与现场验证** · `dev/rc3-evidence-reliability` 从 `main` 的 [0.1.0rc2 · 2207f08](https://github.com/Firstmeridian/stillonpar/commit/2207f08693554f1297b8aa446c8047422c365ae9) 起步。参阅[封存的 RC2 交接](https://github.com/Firstmeridian/stillonpar/blob/2207f08693554f1297b8aa446c8047422c365ae9/docs/handoff_ZH.md)。本次交付待审分支。RC3 尚未获准合并、上传 PyPI、正式发布或打标签。
 
-## 确认构建版本
+## 需要核验的内容
 
-交接起点为 `f75057c615e389b98d41b676ebb3e8369d0db0e3`。[PR #1](https://github.com/Firstmeridian/stillonpar/pull/1) 合入修正后的审计功能。[PR #2](https://github.com/Firstmeridian/stillonpar/pull/2) 将候选版合入 [`c45f737`](https://github.com/Firstmeridian/stillonpar/commit/c45f7376c60c4623bb2fe381b0f19bb21753e17a)。[PR 分支头](https://github.com/Firstmeridian/stillonpar/actions/runs/52784973867)和[合并提交](https://github.com/Firstmeridian/stillonpar/actions/runs/52791507274)各有五个 Linux 作业通过。合并后的干净检出通过 444 项测试、34 对文档检查、四个隔离审计和两组回放。
-
-后续只读样例和 Skill 打包修正沿用 `0.1.0rc2`。本次构建的标识如下。请记录 `git rev-parse HEAD`，将新结果绑定到实际检出的提交。表中标识覆盖包源码、测试和构建输入，详见[复验记录](records_ZH.md)。
-
-| 修正后的对象 | 标识 |
-|---|---|
-| 包源码树 | `3c613026342ef92643922c7d368d3e7a8ce7e7d0` |
-| 测试树 | `188dd235ddf69ae45523c808f1fd88f56ada3371` |
-| [构建输入摘要](implementation/upgrade_ZH.md) | `85ab8db467db004cd891d459db84e76c558a261b419ed2728409ca4dc44b0707` |
-
-## 逐项复查
-
-| 范围 | 已实现及实测 | 尚存限制 |
+| 工作包 | 复验入口 | 结果覆盖范围 |
 |---|---|---|
-| S00 · T01–T04 | 干净基线 60 项测试、16 对文档、四个隔离案例。新增反例涉及数字精度、Git 状态、截止时间和归因。修正分支合并前通过 72 项测试。[失败与修复](records_ZH.md) | 丢失的未提交交付仍为未知。旧快照不能证明未记录的索引状态。 |
-| S01 | Linux [CI](../.github/workflows/) 覆盖 Python 3.11–3.15、Node 24、真实 Git、时区检查、干净安装、离线 wheel 测试和源码包重建 | 工具准备可能下载依赖，未声明系统级断网。 |
-| S02 | [准备](prepare_ZH.md)选定会话、撤回、人工核准、Git 校正和观察。真实本地 Codex App Server 0.172.0-alpha.2 使用合成数据。Linux 三个任务调用 23 次，六处版本映射缺一处，草稿校正两次 | 未取得获准的私人历史、真人节省时间或真实 WSL 实测。测试所用旧记录不支持逐项分页。 |
-| T05 | [探针](probe_ZH.md)覆盖九种任务与职责编排、首次尝试、重试、重评及配对窗口。[近期工作抽样](sampling_ZH.md)区分报警和对照。真实客户端与本地合成回复验证续接及拒绝过期回执 | 在线 CLI 未完成，出现错误或超时。不能推断整个平台退化，长期预测价值未知。 |
-| T06 | [四个职责](panel_ZH.md)、[关联审查](../acceptance/linked/README_ZH.md)、手工与 API 边界、[Skill](integrations_ZH.md) 安装和本地发现。原意见、覆盖范围、异议和更正都能回放 | 真实独立 G2 与在线 Copilot 完成情况未验证。权限共用，包隔离不能证明模型或工具独立。 |
-| R01 | [双语论文](research/paper_ZH.md)和[试点](research/adjudication_ZH.md)。两个模型组各正确处置五项已知主张、一项保持未知。程序核验解决三项。未观察到分阶段裁决的优势 | 仅两份合成交付，用量记录不完整。30 个项目家族比较、因果结论和四个无法直连的原始链接仍待验证。 |
-| T07 | [公开留出](research/results_ZH.md)、[原始输入](research/query_ZH.md)、三条升级路径、九次安装及 25 个写入读取组合。校正后的 X 中各方法前五项均有三个真命中，未见提速 | 没有真人对照。ListCove 两个版本各有四项静态通过、两项未知。运行行为、导出及备份未验证。 |
+| 01、10 | [安装 wheel、源码包、只读源码](workflow_ZH.md)与[升级](implementation/upgrade_ZH.md) | Linux CLI、两份 Skill 文件、原始评分、四个历史构建和旧审查账本。追加新事件前请保留副本。 |
+| 02 | [时点决议](decisions/0003-cutoff_ZH.md)与[审计](usage_ZH.md) | 1.5 秒提出的获准条款、5 秒答复、6 秒交付，8 秒撤回仍保留交付时条款。顺序未知不能证明撤回已生效。D 和 N 分别检查。 |
+| 03 | [比较决议](decisions/0004-comparison_ZH.md)、[复测](probe_ZH.md)和[抽样](sampling_ZH.md) | 事后挑选的基线仅用于描述。先登记方案，另行冻结。把信号关联到交付前，核查首次尝试、评分和确认。 |
+| 04、06 | [审查组](panel_ZH.md)和[关联回放](../acceptance/linked/README_ZH.md) | 读取 0500 目录下仅属主可读的 0400 账本。保留异议和暂定结论。独立会话无法证明权限、服务商或工具各自独立。 |
+| 05、06 | [证据准备](prepare_ZH.md)、[WSL](implementation/wsl_ZH.md) 和[客户端](integrations_ZH.md) | 只读选定文件。用合成历史测试客户端版本和发现机制。区分真实客户端行为和模拟的模型响应。 |
+| 07、08 | [新手入口](getting-started_ZH.md)、[图示](architecture_ZH.md)、[示例](examples_ZH.md)和[报告设置](configuration_ZH.md) | 双语离线 HTML 摘要复用 CLI 判定。复验需另存原始 JSON 和输入。 |
+| 09 | [论文](research/paper_ZH.md)、[公开结果](research/results_ZH.md)、[裁决](research/adjudication_ZH.md)和[引文](research/validation_ZH.md) | 回放保留未提速和打平的结果。虚构随访对照不能证明现场预测价值。 |
 
 ## 复现与续接
 
-使用包含历史提交的完整干净检出。在空虚拟环境里联网安装先决工具。验证本身使用随附输入。Git、Node 及系统要求见 [WSL 准备](implementation/wsl_ZH.md)。
+按 [README 分支选择](../README_ZH.md)准备包含历史提交的新完整检出。编辑前记录精确提交号和各树标识。下列步骤使用可写的一次性检出。只有准备工具时需要软件包索引。另需系统 Git、Node.js 和时区数据。浏览器检查与只读源码复验是[工作流](workflow_ZH.md)中的独立步骤。
 
-```bash
+~~~bash
 git status --short --branch
 git rev-parse HEAD HEAD:src HEAD:tests
 work="$(mktemp -d)"
@@ -40,28 +28,26 @@ python3 -m venv "$work/verify"
 source "$work/verify/bin/activate"
 python -m pip install --upgrade 'pip>=23' 'setuptools>=77' wheel build tzdata
 export PIP_NO_INDEX=1 PIP_DISABLE_PIP_VERSION_CHECK=1
-python tools/verify.py
-python -I tools/upgrade_trial.py
+python -I -B tools/verify.py
+python -I -B tools/upgrade_trial.py
 python -m pip install --no-build-isolation --no-deps .
 python -m pip check
 stillonpar audit --input acceptance/synthetic/evidence.json
-python -I acceptance/linked/replay.py
-python -I tools/verify_studies.py
-python -I tools/wsl_trial.py
-```
+python -I -B acceptance/linked/replay.py
+python -I -B tools/verify_studies.py
+python -I -B tools/rework_trial.py
+python -I -B tools/wsl_trial.py --installed > "$work/field.json"
+python -I -B tools/wsl_trial.py --check "$work/field.json"
+~~~
 
-选用隔离检出，或将虚拟环境放在项目以外。审计预期各有一项 FIX、RECOVER、NOT_REPRODUCED 和 PASS。单独执行 `python -I tools/verify_studies.py --check-metering acceptance/adjudication` 应以退出码 **1** 结束，eligible 为 false。计量不足的试点须保留资格缺口。[升级指南](implementation/upgrade_ZH.md)列出跨版本交换流程。[独立复验目标](implementation/goal_ZH.md)涵盖两种编程语言的示例。
+预期 FIX、RECOVER、NOT_REPRODUCED、PASS 各一项。对 `acceptance/adjudication` 和 `acceptance/rc3-adjudication` 分别单独执行 `python -I tools/verify_studies.py --check-metering DIRECTORY`，预期退出码 **1** 且资格为假。两次对照都没有完整的预算计量。实测修订见[验证日志](records_ZH.md)。代码或数据再变化就要重跑。
 
-### 检查失败时
+### 保留证据
 
-保留提交、工具版本、最小可分享复现、预期与实际判断。对安装后的候选版运行相关测试。修正可证实的问题，重新执行全量验证后再追加证据。已冻结的评估方案按原规则评分。输入校正或新增指标另作注明日期的补充。
+保留首次失败输入和可安全复现的最小样例，记录版本、预期与实测判断。用一次性副本验证改动。保留历史协议、评分版本和原环境以便回退。新账本可能包含旧版无法读取的事件。不要覆盖定制 Skill、执行会话命令或回退被审计项目。
 
-原件私下保管。升级前备份账本，保留旧环境。用一次性副本做兼容检查。如需回退，重新启用旧环境和它原有的副本，另存较新的事件。不要强迫旧版读取新版记录、覆盖定制 Skill、执行会话中的命令或回退被审计项目。
+### 尚需补充的证据
 
-### 后续值得收集的证据
-
-1. 在获准的 WSL 主机上对预选副本执行[本地练习](prepare_ZH.md)。回传前先审查汇总结果。私人消息、源码、路径和凭据留在当地。
-2. 使用单独获准的账号和主机核验 Codex 及 Copilot 在线完成、会话连续性、权限、可用工具及实际成本。每个客户端版本都应重查发现机制。模拟结果保持明确标注。
-3. 在新的项目家族上用独立真人操作者和封存参照重做等预算比较，纳入无命中批次与未报警样本。没有可证实的收益前，仅自动执行可复现核查，有歧义时交给人复核。
-
-候选版不含 PyPI 上传、发布标签或正式发布。
+- 执行[本地 WSL 目标](implementation/goal_ZH.md)，将获准历史与同范围的真人独立检查比较。经授权回传前只审阅脱敏汇总。
+- 只在获准的主机与账号上核验真实模型行为、费用和工具隔离。内部材料保密。真实独立 G2 和原会话在线复核仍需验证。
+- [ListCove](research/results_ZH.md) 动态行为保留未验，等待单独授权。还需独立项目家族、无命中批次、未报警样本和完整随访。目前证据支持有人监督的离线试用。稳定发布需另行决定。

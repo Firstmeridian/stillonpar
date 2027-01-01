@@ -2,7 +2,7 @@
 
 [简体中文](plan_ZH.md) · [WSL setup](wsl.md) · [Local goal](goal.md) · [T01 brief](first-task.md)
 
-**RC3 · Evidence Reliability & Field Validation · Candidate branch based on `main` (0.1.0rc2 at `2207f08`) · Unreleased**
+**0.1.0rc3 · Evidence Reliability & Field Validation · Candidate branch based on `main` (0.1.0rc2 at `2207f08`) · Unreleased**
 
 **Did Your Agent Regress?**
 

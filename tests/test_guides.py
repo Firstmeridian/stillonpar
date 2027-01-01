@@ -65,3 +65,41 @@ class CandidateGuides(unittest.TestCase):
                     self.assertTrue((ROOT / path).is_file())
                     if path.endswith(".md"):
                         self.assertEqual(path.endswith("_ZH.md"), guide.name.endswith("_ZH.md"))
+
+    def test_readme_introduces_the_same_product_in_both_languages(self):
+        for path, text in guides("README"):
+            with self.subTest(guide=path):
+                self.assertTrue(text.startswith(
+                    "# StillOnPar\n\n### Did Your Agent Regress?\n\n"
+                    "StillOnPar is a tool for continuous evaluation and retrospective auditing of AI coding agents.\n"))
+                for stem in ("getting-started", "examples", "configuration", "architecture"):
+                    self.assertIn("](docs/" + stem + ("_ZH.md)" if "_ZH" in path.name else ".md)"), text)
+
+    def test_review_branch_is_selected_before_installation(self):
+        # Remove this gate at merge, when main itself carries the candidate.
+        for stem in START:
+            for path, text in guides(stem):
+                with self.subTest(guide=path):
+                    commands = "\n".join(block for _, block in SHELL.findall(text))
+                    clone = commands.index("git clone ")
+                    switch = commands.find("git switch dev/rc3-evidence-reliability", clone)
+                    self.assertTrue(clone < switch < commands.index(" -m venv ", clone))
+                    self.assertIn("0.1.0rc2", text)
+
+    def test_reader_examples_match_and_figures_are_paired(self):
+        fence = re.compile(r"^(\x60{3}|~{3})mermaid\n(.*?)^\1$", re.M | re.S)
+        for stem, minimum in (("getting-started", 0), ("configuration", 1), ("architecture", 4), ("examples", 1)):
+            with self.subTest(stem=stem):
+                pair = list(guides("docs/" + stem))
+                scripts = [[code for _, code in SHELL.findall(body)] for _, body in pair]
+                self.assertEqual(*scripts)
+                if stem in ("getting-started", "examples"):
+                    self.assertTrue(scripts[0])
+                figures = [[body.splitlines()[0] for _, body in fence.findall(text)] for _, text in pair]
+                self.assertEqual(*figures)
+                self.assertGreaterEqual(len(figures[0]), minimum)
+                if stem == "architecture":
+                    self.assertIn("sequenceDiagram", figures[0])
+                    for _, text in pair:
+                        for role in ("G1A", "G1B", "G2", "G3", "G3-check"):
+                            self.assertIn(role, text)

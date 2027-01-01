@@ -2,7 +2,7 @@
 
 [English](plan.md) · [WSL 准备](wsl_ZH.md) · [本地目标](goal_ZH.md) · [T01 任务单](first-task_ZH.md)
 
-**RC3 · 证据可靠性与现场验证 · 候选分支基于 `main`（0.1.0rc2，`2207f08`）· 未发布**
+**0.1.0rc3 · 证据可靠性与现场验证 · 候选分支基于 `main`（0.1.0rc2，`2207f08`）· 未发布**
 
 **Did Your Agent Regress?**　你的 Agent 真的降智了吗？
 

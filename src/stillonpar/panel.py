@@ -81,6 +81,12 @@ class _Round:
         # A missing first reading must not unlock later hints on an old ledger.
         parts = {"material": self.public, **self.replies, "slate": self.slate}
         gaps = dict(session_gaps(self.replies))
+        # Internal excerpts and absence reasons never enter the blind packets.
+        if gap := explanation_gap(self.case["process"]):
+            gaps["process"] = gap
+        for role, record in self.roles.items():
+            if record["status"] in ABSENCES and (gap := explanation_gap(record)):
+                gaps[role] = gap
         for key, part in parts.items():
             gap = explanation_gap(part)
             if not gap and key != "G1A":
@@ -195,6 +201,8 @@ class _Round:
             require(role in ROLES and self.roles[role]["status"] == "missing" and
                     data["status"] in ABSENCES, "invalid or repeated absence")
             text(data["reason"], "absence reason")
+            if not replay:
+                require_explanation(data)
             self.roles[role] = dict(at=at, status=data["status"], reason=data["reason"])
         elif event == "append":
             require(replay or not self.version_gap, self.version_gap)

@@ -226,6 +226,10 @@ def material(case, *, protocol=CURRENT_PROTOCOL, replay=False):
     result.update(clauses=clauses, files=files)
     if protocol >= 6:
         require_explanation(result)
+    # Process excerpts stay outside the common material and its digest.
+    # Earlier ledgers can contain placeholders even under protocol 6.
+    if not replay:
+        require_explanation(case["process"])
     screen_process(case, result, strict=not replay)
     return result
 

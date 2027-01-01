@@ -274,7 +274,7 @@ class PanelCounterexamples(unittest.TestCase):
             self.record("import", changed)
         self.record("import", self.reply)
 
-    def legacy_round(self, excerpt=None, *, protocol=1, version=None):
+    def legacy_round(self, excerpt=None, *, protocol=1, version=None, process=None):
         # A v1 ledger has no explicit protocol field in its initial record.
         ledger = self.store / "ledger.jsonl"
         row = json.loads(ledger.read_bytes())
@@ -285,6 +285,8 @@ class PanelCounterexamples(unittest.TestCase):
             row["data"]["case"]["version"] = version
         if excerpt:
             row["data"]["case"]["files"][0]["delivered"] = excerpt
+        if process:
+            row["data"]["case"]["process"][0]["text"] = process
         del row["digest"]
         row["digest"] = panel.digest(row)
         ledger.write_bytes(panel.encoded(row) + b"\n")
@@ -500,6 +502,64 @@ class PanelCounterexamples(unittest.TestCase):
         source["files"][0]["delivered"] = "null"
         source["checks"] = []
         self.assertEqual(panel.material(source)["files"][0]["delivered"], "null")
+
+    def test_process_excerpts_need_context_before_starting_a_round(self):
+        config = case()
+        for i, marker in enumerate(("TBD", "N/A", "not\ncollected", "未记录", "\u2800")):
+            with self.subTest(marker=marker):
+                store = self.store.parent / f"draft-{i}"
+                config["process"][0]["text"] = marker
+                with self.assertRaisesRegex(ValueError, "placeholder"), panel._session(store, config):
+                    pass
+                self.assertFalse(store.exists())
+        config["process"][0]["text"] = 'The tool printed the literal "N/A".'
+        with panel._session(self.store.parent / "valid", config) as (state, _):
+            self.assertEqual(state.preview("G1A")["process"], config["process"])
+            self.assertEqual(state.material_id, self.report()["material"])
+            self.assertFalse(state.evidence_gaps)
+
+    def test_absence_requires_an_explanation_without_filling_the_slot_on_error(self):
+        ledger = self.store / "ledger.jsonl"
+        before = ledger.read_bytes()
+        for role, reason in zip(panel.ROLES, ("N/A", "TBD", "未记录", "not_collected", "\u2800")):
+            with self.subTest(role=role), self.assertRaisesRegex(ValueError, "placeholder"):
+                self.record("absent", dict(role=role, status="declined", reason=reason))
+        self.assertEqual(ledger.read_bytes(), before)
+        reason = 'The reviewer declined and returned only "N/A".'
+        self.record("absent", dict(role="G2", status="declined", reason=reason))
+        report = self.report()
+        self.assertEqual(report["roles"]["G2"]["reason"], reason)
+        self.assertIsNone(report["coverage"]["G2"])
+        self.assertNotIn("evidence_gaps", report)
+
+    def test_replay_retains_old_process_and_absence_placeholders_with_warnings(self):
+        ledger = self.store / "ledger.jsonl"
+        original = ledger.read_bytes()
+        material = self.report()["material"]
+        for protocol in range(1, panel.CURRENT_PROTOCOL + 1):
+            with self.subTest(protocol=protocol):
+                ledger.write_bytes(original)
+                self.legacy_round(protocol=protocol, process="TBD")
+                data = json.loads(ledger.read_bytes())["data"]
+                packet = panel.packet(data["case"], panel.digest(data["nonce"]), "G1A",
+                                      protocol=protocol, replay=True)
+                self.legacy_record(ledger, "export", dict(role="G1A", packet=packet["id"], slate=None))
+                reply = answer(packet, [finding()])
+                self.legacy_record(ledger, "import", reply)
+                self.legacy_record(ledger, "absent", dict(role="G2", status="declined", reason="N/A"))
+                before = ledger.read_bytes()
+                report = self.report()
+                self.assertEqual(report["material"], material)
+                self.assertEqual(report["exports"]["G1A"], packet["id"])
+                self.assertEqual(report["roles"]["G1A"]["result"], reply)
+                self.assertEqual(report["roles"]["G2"]["reason"], "N/A")
+                self.assertIsNone(report["coverage"]["G2"])
+                self.assertEqual(set(report.get("evidence_gaps", {})), {"process", "G2"})
+                self.assertIn("placeholder", panel._render(report))
+                self.assertFalse(report["allow_external"])
+                with self.assertRaisesRegex(ValueError, "incomplete evidence"):
+                    self.export("G1B")
+                self.assertEqual(ledger.read_bytes(), before)
 
     def test_incomplete_first_reading_cannot_unlock_candidates(self):
         for role in ("G1A", "G1B", "G2", "G3"):

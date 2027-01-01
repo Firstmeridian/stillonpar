@@ -21,7 +21,7 @@ stillonpar skill install --root "$root" --confirm "$id"
 
 > $stillonpar 仅用已安装的 CLI 审计 acceptance/synthetic/evidence.json。缺失交付单列。不要联网、委派模型或执行项目。
 
-Codex 自身回答时可能需要联网，离线 CLI 可以独立工作。[本地 API 试验](../tools/codex_trial.py)默认仅预览。加 `--run` 后在全新临时主目录安装，通过 `skills/list` 核对启用状态和准确路径，再验证[合成历史](prepare_ZH.md)。Linux 上的 Codex 0.172.0-alpha.2 已通过此试验。只验证发现，不发起模型轮次。[官方 App Server 协议](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/app-server/README.md)介绍了发现和调用。
+Codex 自身回答时可能需要联网，离线 CLI 可以独立工作。[本地 API 试验](../tools/codex_trial.py)默认仅预览。加 `--run` 后在全新临时主目录安装，通过 `skills/list` 核对启用状态和准确路径，再验证[合成历史](prepare_ZH.md)。Linux 上的 Codex CLI 0.172.0-alpha.2 和 0.180.0 均已通过此试验。只验证发现，不发起模型轮次。[官方 App Server 协议](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/app-server/README.md)介绍了发现和调用。
 
 ## 复验集成
 
@@ -31,15 +31,17 @@ Codex 自身回答时可能需要联网，离线 CLI 可以独立工作。[本�
 python3 -I tools/codex_trial.py --installed
 python3 -I tools/probe_transport_trial.py --client 0.180.0
 python3 -I tools/probe_transport_trial.py --skill --client 0.180.0
+python3 -I tools/probe_transport_trial.py --paged --client 0.180.0
 python3 -I tools/copilot_trial.py --api-only
 python3 -I tools/copilot_trial.py
 ~~~
 
 | 检查 | 实际操作 | 边界 |
 |---|---|---|
-| App Server | 在全新主目录加载两个虚构旧格式回合，分页读取条目，核对已安装 Skill 的准确路径 | 须启用 Linux 套接字限制。只测发现及本地读取。 |
+| App Server | 在全新主目录分页读取两个虚构旧格式回合，检查条目接口和已安装 Skill 的准确路径 | 须启用 Linux 套接字限制。只测发现及本地读取。 |
 | 传输 | 真实 `exec` 和 `resume`，P02 执行者、P01 裁决者及过期回执对照各两轮 | 本机回环提供模拟答复与用量。对照须返回 `protocol_error`。 |
 | 传输加 `--skill` | 分别在独立临时主目录发普通请求和明确点名 `$stillonpar` 的请求，核对仅点名时送达完整安装指令 | 无推理或工具调用。请求中出现指令不能证明模型会遵循它。 |
+| 传输加 `--paged` | 将新录制的两页完整回合和四页条目与已知本地消息对照。 | 默认摘要、未加载条目和缺少较早分页时均须报告缺口。 |
 | G2 API | 向本地函数传入获准的虚构材料包。验证显式导入，以及导出前和撤销后仍有空位时均拒绝交接。 | `--api-only` 不需要 Copilot 客户端。须启用 Linux 套接字限制。 |
 | G2 预检 | 加测原生 Copilot 版本、帮助、最低额度和缺少认证时的行为 | 不向客户端提供凭据或审查包。未验在线响应和计费。 |
 

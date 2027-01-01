@@ -190,6 +190,8 @@ When two files expose the same issue, both may be valid places to report it. Hav
 
 Use the same issue ID as the match for both supported findings. The grader checks that each cited file is in scope, under the same clause and outside clean controls. It does not infer equivalence. A match at any listed site counts as one hit for that reviewer. Without a hit, counting a miss requires inspection of **all** listed sites and no uncertain match there. Otherwise record the issue as uninspected or uncertain. Distinct IDs remain distinct even for a shared clause. If the link cannot be established, label it `unknown`. Adjudication still counts decisions per candidate. Keep reports under different references or graders separate.
 
+For a [local summary](configuration.md), run `review report --format html` with the same store and optional reference. Open the findings and compare original decisions with later changes. An item may match both the dispute and unresolved filters. The private JSON retains the explanations.
+
 ## Storage and limits
 
 An ordinary Linux user can inspect an owner-only, read-only review store (`ledger.jsonl` mode `0400` in a `0500` directory). Reports, previews, draft generation and G2 adapter checks open the ledger read-only under a shared lock. Give a draft its own new file in a writable location. Export, import, absence, notes and revocation require a writable ledger and an exclusive lock through the append. A read-only copy of the source checkout tests a different condition.
@@ -202,7 +204,7 @@ New rounds use protocol 6. Explain the evidence for a decision, even when a chec
 
 Versions 1–5 retain their original wording and packet IDs on replay. Version 5 added session, metadata and shared context instructions to version 4's inventory and duplicate instructions. A missing protocol field means version 1. A legacy round with an all-zero delivery ID retains the responses, flags `version_gap`, and leaves all findings unresolved. Scoring, new packets and new opinions require a fresh round with an exact version.
 
-A placeholder in earlier material, replies or the candidate slate produces `evidence_gaps`. Retain the original round, keep findings open and start a fresh round before scoring or sharing. A placeholder in a later note flags that finding in `legacy_gaps` and keeps dependent duplicates open. It leaves the first score intact.
+Use an empty process list when no approved excerpts are available. An internal excerpt or absence reason needs context. For example, write “The tool returned the literal N/A.” A placeholder alone is rejected. On replay, including earlier protocol 6 records, a placeholder in process evidence, an absence reason, material, replies or the candidate slate produces `evidence_gaps`. Retain the original round, keep findings open and start a fresh round before scoring or sharing. A placeholder in a later note flags that finding in `legacy_gaps` and keeps dependent duplicates open. It leaves the first score intact.
 
 For earlier G3 follow-ups, keep the original session alias even if the old instructions ask for a unique one. Replay leaves the ledger unchanged. A missing or reused initial session alias appears in `legacy_gaps` and `evidence_gaps`. This gap or detected internal text in shared material or a blind reply keeps the findings open and blocks new sharing, adjudication and scoring. Preserve that round and open a fresh one.
 

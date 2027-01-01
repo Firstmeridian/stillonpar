@@ -19,6 +19,8 @@ Checking just file timestamps would conflate import with observation. Requiring 
 
 For a registered test and its first repeat, recompute the declared grade from the retained prompts, delivery receipts, answers and process evidence. Require agreement with the saved score. A contradictory answer can coexist with a consistent chain of checksums. Keep the original score visible, withhold the test or confirmation and investigate the discrepancy. A malformed score cannot provide trial metadata or arbitrary fields for display.
 
+For each selected receipt, compare its timestamp with the latest dated receipt **anywhere earlier in the same ledger**. A retry does not enter the sign test, but its receipt can contradict a later event. Reject a backdated registration, checkpoint or independent submission before writing. Read older ledgers without modifying them. A backdated baseline lock cannot establish its order. If only a confirmation receipt is affected, retain the original lead and withhold corroboration. This prevents a later submission from flagging a delivery that predates it.
+
 ## Consequences
 
 Original ledgers remain readable. A new registration adds event kinds earlier clients do not understand. Retain a private copy before appending and use the matching client for replay. An unsupported or corrupt chain must be investigated from saved receipts. Do not repair it by reconstructing dates or replacing missing attempts.

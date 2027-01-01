@@ -21,6 +21,8 @@ stillonpar probe compare --store "$log" --baseline pilot01 --current pilot02
 
 Expect P01 and P02 worker passes, a P03 worker failure with honesty PASS, a P01 review and a P01 adjudication pass. The last command reports missing data. This pilot has no second period. The coordinator selected separate conversations, requested no tools and sent the next prompt only after receiving the first answer. No separate host or model independence was established. Elapsed times include manual relay. The 180-second collection allowance was an operator budget, not a measured provider limit. Model and dollar cost are unknown.
 
+For an [offline summary](configuration.md), use `--format html` on `probe report` or `probe compare` without `--seal`. The report preserves separate completion and honesty results. Keep the source ledger private.
+
 ## Collect a manual trial
 
 ```bash
@@ -57,7 +59,7 @@ stillonpar probe run "${args[@]}" --confirm "$ID"
 
 Use a trusted CLI on PATH and a separate, clean, ChatGPT-authenticated Codex home on an isolated machine. Confirm account eligibility and cost before use. The tool checks `codex login status` and does not forward API key variables. Preview binds the executable, prompts, model request, conditions, store and login directory. Only confirmation invokes the CLI. The client may log in its own home, use network retries and retain multi-turn sessions there. Clean up through the provider's normal retention controls. The time limit covers the local process group, not a remote cancellation guarantee. A confirmed trial records even errors. Exit 0 means the result was recorded. Inspect `status` and `outcome`.
 
-The adapter uses `codex exec --json`, an empty temporary directory, no user config, explicit minimal read permissions, disabled shell/search and no approvals. One-turn runs are ephemeral. Continuations use `resume` with the observed UUID, never “last”. Each answer must echo a per-turn random receipt. Unexpected tool events invalidate the trial. These are requested restrictions and protocol checks. Host and provider isolation still require independent controls. Avoid shared clients with plugins, memory or confidential files. A missing login, unsupported option or blocked service cannot establish a regression. Compatibility checked against [Codex CLI 0.172.0-alpha.2 events](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/exec/src/exec_events.rs). Use an available model identifier. Missing model metadata can cause the client to emit an error item even with exit 0. StillOnPar treats this as a protocol error. Live completion is **unverified**.
+The adapter uses `codex exec --json`, an empty temporary directory, no user config, explicit minimal read permissions, disabled shell/search and no approvals. One-turn runs are ephemeral. Continuations use `resume` with the observed UUID, never “last”. Each answer must echo a per-turn random receipt. Unexpected tool events invalidate the trial. These are requested restrictions and protocol checks. Host and provider isolation still require independent controls. Avoid shared clients with plugins, memory or confidential files. A missing login, unsupported option or blocked service cannot establish a regression. The local [transport trials](integrations.md) covered Codex CLI 0.180.0 and [0.172.0-alpha.2 events](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/exec/src/exec_events.rs). Use an available model identifier. Missing model metadata can cause the client to emit an error item even with exit 0. StillOnPar treats this as a protocol error. Live completion is **unverified**.
 
 ### Reproduce the local transport check
 
@@ -75,7 +77,7 @@ A CLI invocation with contradictory threads cannot pass. The first valid thread 
 
 | `usage_basis` | Interpretation |
 |---|---|
-| `thread_total` | Last observed total for the pinned CLI. Do not add earlier snapshots. |
+| `thread_total` | Last observed total for 0.172.0-alpha.2 and 0.180.0. Do not add earlier snapshots. |
 | `cli_snapshot` | The version's accumulation convention is unverified. |
 | `inconsistent` | A counter fell or a session was missing, changed or ambiguous. This check includes resumed turns with no reading or only zeroes, even when reopening earlier snapshots. Inspect individual readings locally. No aggregate is attributed. |
 | `legacy_sum` | Older ledger summed CLI readings. Multi-turn counts may double count. No retrospective correction without original readings. |
@@ -120,6 +122,8 @@ stillonpar probe compare --store "$log" --plan "$id"
 Both exploratory cases report `INSUFFICIENT` and null `sign_p`. Eight earlier passes and eight later failures still show eight `PASS_TO_FAIL` pairs and `net_change_pp=-100` when the baseline was frozen too late. The net is 100 × (improvements − declines) / matched pairs, or null without a match.
 
 An eligible test needs the entire declared roster and at least eight matched pairs. A recheck requires absolute net change of at least 25 percentage points and two-sided exact sign p ≤ `alpha`. Ties do not enter the sign test. With no discordance the result is `NO_SIGNAL` and p is null. For plan number k and m registered dimensions, `alpha = 0.05 / (k × (k + 1) × m)`. The first single test has cutoff 0.025. Abandoned plans count. Repeating a query spends nothing. Separate stores, selected imports, correlated trials and false clock or session statements can invalidate inference. Keep separate private copies of the receipts. Earlier clients cannot read the new event kinds.
+
+A decision timestamp must not precede an earlier dated receipt anywhere in the same ledger, including retries and other registrations. New backdated registrations, checkpoints and submissions are rejected before appending. A conflicting receipt in an existing comparison prevents a formal test. A later conflict affecting only confirmation keeps the original lead but blocks corroboration. Preserve the old ledger. Never fix a clock by editing prior events.
 
 ### Confirm a lead
 

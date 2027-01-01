@@ -162,6 +162,14 @@ def session_key(value, *, grader=CURRENT):
     return key
 
 
+def evidence_alias(value):
+    """Reject placeholders and moving references in an evidence binding."""
+    name = identifier(value)
+    if not session_key(name) or name.casefold() in ("head", "latest") or not name.strip("0"):
+        raise ValueError("expected a resolved evidence alias")
+    return name
+
+
 def _receipt_session(turn, grader):
     """Earlier graders required identical raw spellings within a trial."""
     session = turn.get("session")
@@ -337,7 +345,7 @@ class Log:
             return enroll(self, event, entry)
         if kind in ("checkpoint", "confirmation"):
             from .confirmation import retain
-            return retain(self, event, entry)
+            return retain(self, event, entry, replay=replay)
         for key in ("plan_receipt", "baseline_digest"):
             if key in event:
                 entry[key] = event[key]

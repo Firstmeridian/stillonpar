@@ -4,7 +4,7 @@ from collections import Counter
 from datetime import timedelta
 import re
 
-from .records import digest, identifier, session_key
+from .records import digest, evidence_alias, identifier
 from .tasks import ROLES, TASKS, VERSION, dimensions
 from ..timeline import instant, records, strict_instant
 
@@ -29,14 +29,6 @@ def _positive(value, field):
         raise ValueError(f"{field} must be a positive integer")
 
 
-def _binding(value):
-    name = identifier(value)
-    if (not session_key(name) or name.casefold() in ("head", "unavailable", "latest", "pending")
-            or not name.strip("0")):
-        raise ValueError("expected a resolved evidence alias")
-    return name
-
-
 def _time(value):
     # fromisoformat silently truncates fractional seconds beyond microseconds.
     if not isinstance(value, str) or not re.fullmatch(
@@ -59,7 +51,7 @@ def _index(items, name, key="id"):
 def _history(family):
     _fields(family, "id", "task", "role", "dimension", "grader", "criterion", "valid_days", "signals")
     for field in ("task", "criterion", "grader"):
-        _binding(family[field])
+        evidence_alias(family[field])
     role = family["role"]
     task = family["task"].removesuffix("." + VERSION)
     dimension = family["dimension"]
@@ -96,12 +88,26 @@ def _history(family):
     return sorted(events), events, "no_signal"
 
 
-def _comparison_event(log, receipt, dimension, deadline):
+def _comparison_digest(result):
+    """Bind the selected grades, not the changing menu of other graders."""
+    pairs = []
+    for pair in result["pairs"]:
+        bound = pair.copy()
+        for side in ("before", "after"):
+            attempt = pair[side]
+            if attempt:
+                relevant = (attempt["grader"], attempt["evaluated_with"])
+                bound[side] = dict(attempt, available=[k for k in attempt["available"] if k in relevant])
+        pairs.append(bound)
+    return digest(dict(result, pairs=pairs))
+
+
+def _comparison_event(log, receipt, dimension, deadline, fingerprint):
     """Derive one private stratum decision. Never accept a collector's alert flag."""
     from .analysis import compare
     result = compare(log, plan=receipt)
     signal = next(row for row in result["signals"] if row["dimension"] == dimension)
-    event = dict(at=deadline.isoformat(), plan=receipt, evidence=digest(result),
+    event = dict(at=deadline.isoformat(), plan=receipt, evidence=fingerprint(result),
                  decision="insufficient", available=None)
     if result["design"] != "prospective" or not signal["eligible"]:
         return event
@@ -119,9 +125,9 @@ def _comparison_event(log, receipt, dimension, deadline):
     return dict(event, decision=decision, available=max(deadline, ready).isoformat())
 
 
-def _registered(family, log, start):
+def _registered(family, log, start, fingerprint):
     _fields(family, "id", "criterion", "anchor", "dimension", "valid_days")
-    _binding(family["criterion"])
+    evidence_alias(family["criterion"])
     _positive(family["valid_days"], "valid_days")
     anchor = log.registrations.get(identifier(family["anchor"]))
     dimension = family["dimension"]
@@ -146,7 +152,7 @@ def _registered(family, log, start):
             continue
         if deadline in events:
             raise ValueError("ambiguous matching plan deadlines for a sampling family")
-        events[deadline] = _comparison_event(log, receipt, dimension, deadline)
+        events[deadline] = _comparison_event(log, receipt, dimension, deadline, fingerprint)
     return sorted(events), events, prior_gap
 
 
@@ -174,7 +180,7 @@ def _classify(history, at, valid_days):
     return "unflagged"
 
 
-def _draw(frame, log):
+def _draw(frame, log, fingerprint=_comparison_digest):
     _fields(frame, "format", "start", "seed", "per_stratum", "families", "deliveries")
     if frame["format"] not in ("probe-frame-1", "probe-frame-2"):
         raise ValueError("expected probe-frame-1 or probe-frame-2")
@@ -186,13 +192,13 @@ def _draw(frame, log):
     deliveries = _index(frame["deliveries"], "deliveries")
     if not families or not deliveries:
         raise ValueError("declare families and dated deliveries")
-    histories = {f: _registered(spec, log, start) if log is not None else _history(spec)
+    histories = {f: _registered(spec, log, start, fingerprint) if log is not None else _history(spec)
                  for f, spec in families.items()}
     groups = {(f, p): dict(family=f, period=p, flagged=[], unflagged=[], unclassifiable=Counter())
               for f in sorted(families) for p in (1, 2)}
     for alias, row in sorted(deliveries.items()):
         _fields(row, "id", "version", "at", "family")
-        _binding(row["version"])
+        evidence_alias(row["version"])
         f, at = identifier(row["family"]), _time(row["at"])
         period = (at - start).days // 28 + 1
         if (f, period) not in groups:
@@ -264,7 +270,7 @@ def _outcomes(case, row):
     correction = row["correction"]
     if correction is not None:
         _fields(correction, "at", "criterion", "record")
-        _binding(correction["record"])
+        evidence_alias(correction["record"])
         when = _time(correction["at"])
         if (correction["criterion"] != case["criterion"] or when <= at
                 or (cutoff is not None and when > cutoff)):
@@ -322,6 +328,10 @@ def _compare(group):
 def followup(frame, labels, log=None):
     groups, cases, receipt = _draw(frame, log)
     _fields(labels, "format", "receipt", "independent_blind", "labels")
+    if log is not None and receipt != labels["receipt"]:
+        # Pre-release frame-2 receipts included the full grade menu. Recompute
+        # every decision from the same locked ledger before accepting one.
+        groups, cases, receipt = _draw(frame, log, fingerprint=digest)
     if labels["format"] != "probe-labels-1" or labels["receipt"] != receipt:
         raise ValueError("labels do not match the sampling frame")
     rows = _index(labels["labels"], "labels", "case")

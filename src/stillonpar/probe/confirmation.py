@@ -82,8 +82,14 @@ def annotate(log, result, owners, lost, seal):
             result["gaps"].append("retained checkpoint no longer supports confirmation")
         return
     status = "PENDING"
+    if not checkpoint and _repeat(log, registration["plan"]):
+        # The first repeat cannot be replaced or sealed retroactively.
+        result["gaps"].append("confirmation unavailable: first repeat preceded the checkpoint")
+        status = "INSUFFICIENT"
     if checkpoint:
         try:
+            if result["independent_review"]:
+                records.evidence_alias(result["independent_review"]["review"]["evidence"])
             if log.clock_conflict(checkpoint, result["independent_review"]):
                 raise ValueError("confirmation timestamp predates an earlier ledger receipt")
             if _proof(log, result)[0] != checkpoint["evidence"]:
@@ -108,7 +114,7 @@ def annotate(log, result, owners, lost, seal):
             signal["confirmation"] = "CORROBORATED" if agrees else "NOT_CORROBORATED"
 
 
-def retain(log, event, entry):
+def retain(log, event, entry, *, replay=False):
     """Validate new entries and replay each against its original ledger prefix."""
     receipt = records.identifier(event["plan_receipt"])
     result = compare(log, plan=receipt)
@@ -137,6 +143,8 @@ def retain(log, event, entry):
             or set(review["corroborates"]) != set(template["corroborates"])
             or any(type(v) is not bool for v in review["corroborates"].values())):
         raise ValueError("supply a bound independent inspection for every recheck")
+    if not replay:
+        records.evidence_alias(review["evidence"])
     if (not strict_instant(result["checkpoint"]["at"]) < strict_instant(review["reviewed_at"])
             < strict_instant(repeat["started"]) or at <= strict_instant(repeat["grade"]["at"])):
         raise ValueError("inspect after sealing and before the repeat, submit after its grade")

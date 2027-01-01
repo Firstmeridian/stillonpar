@@ -220,3 +220,23 @@ class ReceiptClock(unittest.TestCase):
         self.assertEqual(result["checkpoint"]["evidence"], proof)
         self.assertEqual(result["signals"][0]["status"], "INSUFFICIENT")
         self.assertIn("retained checkpoint no longer supports confirmation", result["gaps"])
+
+    def test_unresolved_inspection_alias_is_retained_but_cannot_confirm_a_lead(self):
+        log = self.ledger()
+        study = collect(log)
+        with patch.object(records, "now", return_value=CHECKPOINT_AT):
+            checkpoint = study.compare(seal=True)
+        repeat = fresh()
+        study.record(repeat, at=REPEAT_END)
+        for alias in ("HEAD", "latest", "000"):
+            with self.subTest(alias=alias), patch.object(records, "now", return_value=SUBMIT_AT):
+                with self.assertRaisesRegex(ValueError, "evidence"):
+                    confirmation.confirm(log, review(checkpoint, evidence=alias))
+        inspection = review(checkpoint, evidence="HEAD")
+        reopened = historical(log, kind="confirmation", at=SUBMIT_AT, plan_receipt=study.receipt,
+                              repeat_receipt=log.trials[repeat["trial"]]["finish"]["receipt"], review=inspection)
+        result = analysis.compare(reopened, plan=study.receipt)
+        self.assertEqual(result["independent_review"]["review"], inspection)
+        self.assertIn("evidence", str(result["gaps"]))
+        self.assertEqual(result["signals"][0]["confirmation"], "INSUFFICIENT")
+        self.assertEqual(sampling.sample(frame(study), reopened)[0]["cases"], [])

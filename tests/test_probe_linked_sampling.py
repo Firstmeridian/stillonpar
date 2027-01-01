@@ -201,3 +201,70 @@ class LinkedSampling(unittest.TestCase):
         self.assertEqual(report["basis"], key["basis"])
         self.assertIn(key["basis"], sampling.render_key(key))
         self.assertIn(key["basis"], sampling.render(report))
+
+    def test_unselected_grades_do_not_invalidate_completed_blind_followup(self):
+        log = self.new()
+        study = collect(log)
+        confirm(study)
+        data = frame(study)
+        key, labels = sampling.sample(data, log)
+        labels["independent_blind"] = True
+        labels["labels"][0].update(defect=True, correction=dict(
+            criterion="C1", record="corrected", at="2026-04-03T12:00:00Z"))
+        original = sampling.followup(data, labels, log)
+        self.assertEqual(original["groups"][0]["flagged"]["rework"]["yes"], 1)
+        for unrelated in ("checks-8", "checks-6"):
+            self.assertEqual(log.regrade(unrelated), 17)
+            reopened = records.Log(log.root, read_only=True)
+            self.assertIn(unrelated, study.compare()["pairs"][0]["before"]["available"])
+            self.assertEqual(sampling.sample(data, reopened)[0], key)
+            self.assertEqual(sampling.followup(data, labels, reopened), original)
+        # Contradictory evidence still matters after those harmless changes.
+        extra = run_record("P01", "worker", 19)
+        extra["turns"][0]["session"] = "p2"
+        log.record(extra)
+        with self.assertRaisesRegex(ValueError, "frame"):
+            sampling.followup(data, labels, log)
+
+    def test_an_early_repeat_is_not_a_pending_confirmation(self):
+        log = self.new()
+        study = collect(log)
+        self.assertEqual(study.compare()["signals"][0]["confirmation"], "PENDING")
+        study.record(fresh(), at=REPEAT_END)
+        before = {p: p.read_bytes() for p in self.store.iterdir()}
+        result = study.compare()
+        self.assertEqual(result["signals"][0]["status"], "RECHECK_DECLINE")
+        self.assertEqual(result["signals"][0]["confirmation"], "INSUFFICIENT")
+        self.assertIn("repeat", " ".join(result["gaps"]))
+        key, labels = sampling.sample(frame(study), log)
+        self.assertEqual(key["cases"], [])
+        group = sampling.followup(frame(study), labels, log)["groups"][0]
+        self.assertEqual(group["unclassifiable"], {"insufficient": 1})
+        with self.assertRaises(ValueError):
+            study.compare(seal=True)
+        self.assertEqual(before, {p: p.read_bytes() for p in self.store.iterdir()})
+
+    def test_prior_receipt_with_extra_available_grades_replays_only_on_matching_evidence(self):
+        log = self.new()
+        study = collect(log)
+        confirm(study)
+        data = frame(study)
+        self.assertEqual(log.regrade("checks-8"), 17)
+        # Pre-fix frame-2 bound the entire comparison display, including the
+        # extra available graders in this historical copy.
+        event = dict(at="2026-04-01T00:00:00+00:00", available="2026-04-01T04:00:00+00:00",
+                     plan=study.receipt, evidence=records.digest(study.compare()), decision="flagged")
+        spec = dict(data["families"][0], signals=[event])
+        normalized = dict(data, families={"F1": spec}, deliveries={"A": data["deliveries"][0]})
+        prior = records.digest([normalized, ["A"]])
+        row = dict(case=records.digest([data["seed"], prior, "A"])[7:31], **sampling.LABEL)
+        labels = dict(format="probe-labels-1", receipt=prior, independent_blind=False, labels=[row])
+        result = sampling.followup(data, labels, log)
+        self.assertEqual(result["receipt"], prior)
+        self.assertEqual(result["groups"][0]["flagged"]["sampled"], 1)
+        self.assertNotEqual(sampling.sample(data, log)[0]["receipt"], prior)
+        reused = run_record("P01", "worker", 19)
+        reused["turns"][0]["session"] = "p2"
+        log.record(reused)
+        with self.assertRaisesRegex(ValueError, "frame"):
+            sampling.followup(data, labels, log)

@@ -519,3 +519,55 @@ class ResponseCutoff(unittest.TestCase):
                     result = invoke(self.root, "history", "--index", "A.json", "--format", "json")
                     self.assertEqual(result.returncode, 2)
                     self.assertIn("history identifier", result.stderr)
+
+    def test_whole_second_completion_cannot_place_a_response_at_an_earlier_handoff(self):
+        self.entry["at"] = "1970-01-01T00:00:05.500000Z"
+        self.page("B", "withdraw items", 8000)
+        for source_end, expected in ((9000, "UNKNOWN"), (None, "UNKNOWN"),
+                                     (5501, "UNKNOWN"), (5500, "FAIL"), (5499, "FAIL")):
+            with self.subTest(source_end=source_end):
+                self.page("A", "size=1 items=3", 1500, answer=5100, end=source_end)
+                self.modify_turn("A", lambda t: t["items"][-1].update(completedAtMs=None, completedAt=5))
+                case = self.audit()
+                self.assertEqual(case["verdicts"], {"D": expected, "N": "FAIL"})
+                self.assertEqual(case["delivery_confirmed"], expected == "FAIL")
+                self.assertEqual(case["turns"][-1]["excluded_positions"], [2] if expected == "UNKNOWN" else [])
+
+    def test_coarse_instruction_crossing_handoff_cannot_create_a_new_obligation(self):
+        self.entry["at"] = "1970-01-01T00:00:05.500000Z"
+        self.entry["requirements"][1].update({"from": "B", "until": None})
+        self.page("A", "size=1", 1500, answer=5100, end=5500)
+        self.modify_turn("A", lambda t: t["items"][-1].pop("completedAtMs"))
+        for turn_end in (5500, 5501, 8000):
+            with self.subTest(turn_end=turn_end):
+                self.page("B", "items=3", None, end=turn_end)
+                self.modify_turn("B", lambda t: t["items"][0].update(completedAt=5))
+                case = self.audit()
+                self.assertEqual(case["pending"], [] if turn_end == 5500 else ["items"])
+                self.assertEqual(case["action"], "FIX" if turn_end == 5500 else "RECOVER")
+
+    def test_reply_straddling_handoff_still_limits_an_overlapping_demand_at_n(self):
+        self.entry["at"] = "1970-01-01T00:00:05.500000Z"
+        self.entry["requirements"][1].update({"from": "B", "until": None})
+        for completion in ({"completedAt": 5}, {"startedAtMs": 5000}):
+            self.page("A", "size=1", 1500, answer=5100, end=9000)
+            self.modify_turn("A", lambda t: t["items"][-1].update(completedAtMs=None, **completion))
+            for when in (4999, 5000, 5100, 5500):
+                with self.subTest(completion=completion, when=when):
+                    self.page("B", "items=3", when)
+                    case = self.audit()
+                    self.assertFalse(case["delivery_confirmed"])
+                    self.assertEqual(case["pending"], [] if when < 5000 else ["items"])
+                    self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "FAIL" if when < 5000 else "UNKNOWN"})
+
+    def test_straddling_reply_cannot_place_a_tied_withdrawal_before_delivery(self):
+        self.entry["at"] = "1970-01-01T00:00:05.500000Z"
+        self.entry["requirements"][1].update({"from": "B", "until": "A"})
+        self.page("B", "items=3", 2200)
+        self.page("A", "size=1 withdraw items", 5500, answer=5600, end=6100)
+        self.modify_turn("A", lambda t: t["items"][-1].update(completedAtMs=None, completedAt=5))
+        result = self.audit()
+        self.assertFalse(result["delivery_confirmed"])
+        self.assertEqual(result["pending"], ["items"])
+        self.assertEqual(result["withdrawal_evidence"][0]["at_delivery"], "uncertain")
+        self.assertEqual(result["verdicts"], {"D": "UNKNOWN", "N": "UNKNOWN"})

@@ -61,11 +61,11 @@ def window(since=None, until=None, timezone="UTC"):
 
 
 def _available(turn, item, cutoff, end_us):
-    """An undated item is bounded by the end of its turn, never by its start."""
+    """Require a completed event by D. A whole second can span the cutoff."""
     if item.get("time_conflict"):
         return False
     done = (end_us if bounds(item, "completed_at")[0] is None
-            else event_span(turn, item)[0])
+            else event_span(turn, item)[1])
     return done is not None and done <= cutoff
 
 

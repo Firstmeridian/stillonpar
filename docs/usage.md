@@ -35,7 +35,7 @@ Use [prepare](prepare.md) for a guided first audit. It lists selected sessions, 
 | `snapshot` | `--repo` and one or more `--file` paths | Preview selected paths. Save only with both `--confirm` and `--out`. |
 | `audit` | `--input`, plus `--index` and `--repo` for `review-1` | Present a prioritized report. Repeat `--index` for more threads, `--snapshot` for more saved files. |
 
-All commands support `--format text` (default) or `--format json`. Exit 0 means the operation completed, even with findings. Exit 2 indicates invalid inputs or usage. Exit 1 indicates an internal failure. Inspect report counts before making decisions. No command edits the audited sources or rolls back code.
+All commands support `--format text` (default) or `--format json`. For a private, self-contained summary, use [`audit --format html`](configuration.md). Exit 0 means the operation completed, even with findings. Exit 2 indicates invalid inputs or usage. Exit 1 indicates an internal failure. Inspect report counts before making decisions. No command edits the audited sources or rolls back code.
 
 ## Prepare evidence
 
@@ -43,7 +43,7 @@ All commands support `--format text` (default) or `--format json`. Exit 0 means 
 
 Use [the example index](../acceptance/synthetic/codex/index.json) as a template. This is a StillOnPar envelope for saved [Codex App Server](https://developers.openai.com/codex/app-server/) `thread/turns/list` result bodies. Each page is a separate sibling file without the JSON-RPC envelope. Use one index per thread and sort direction. Retain the exact source version, thread ID, cursors and `itemsView` from the request and response. Add `archived` (boolean) or `branch` (identifier) where applicable. Supply only selected, sanitized local copies.
 
-The compatibility reference is `codex-cli 0.172.0-alpha.2`. A local App Server trial used synthetic input. Other versions are flagged. For the experimental rollout adapter, specify one selected uncompressed `.jsonl` with a `session_meta` header per `--index`. See [source limitations](prepare.md) first. The audit never opens an account or discovers histories. Command-only `history.jsonl` is insufficient. It preserves source positions for identical occurrences and flags divergent revisions. Unknown, truncated or partial items limit coverage. Text and command bodies are hidden by default. `--include-text` is for pre-sanitized exports only. Simple display filtering cannot guarantee removal of sensitive data.
+Local App Server checks used Codex CLI `0.172.0-alpha.2` and `0.180.0` on synthetic legacy and newly recorded paginated threads. [Source coverage](prepare.md) differs by history format. Other client versions are flagged. For the experimental rollout adapter, specify one selected uncompressed `.jsonl` with a `session_meta` header per `--index`. See [source limitations](prepare.md) first. The audit never opens an account or discovers histories. Command-only `history.jsonl` is insufficient. It preserves source positions for identical occurrences and flags divergent revisions. Unknown, truncated or partial items limit coverage. Text and command bodies are hidden by default. `--include-text` is for pre-sanitized exports only. Simple display filtering cannot guarantee removal of sensitive data.
 
 ### 2. Declare work and confirm requirements
 
@@ -72,7 +72,7 @@ The smaller `example-1` [observation file](../acceptance/synthetic/evidence.json
 
 #### Check withdrawal timing
 
-Keep `until` even if the withdrawal came later. Include its turn before the final `source` reference, including when that turn started after delivery. With `prepare draft`, select the turns explicitly using `--turn` and supply the actual handoff with `--at`. The audit checks the full user messages and their order. An alias identifies a whole turn. A later alias alone cannot establish a later instruction.
+Keep `until` even if the withdrawal came later. Its turn is independent context and need not overlap a dated response when the source turn has no end. Include its turn before the final `source` reference, including when that turn started after delivery. With `prepare draft`, select the turns explicitly using `--turn` and supply the actual handoff with `--at`. The audit checks the full user messages and their order. An alias identifies a whole turn. A later alias alone cannot establish a later instruction.
 
 Suppose the original requirement was `items=3`, the answer came at 5 seconds and delivery was declared at 6 seconds.
 
@@ -106,7 +106,7 @@ A capture includes selected paths, base blob IDs, index bytes and working bytes.
 
 Reports may include compared values, IDs, file names and supplied reasons. Inspect them before sharing. There is no service-wide quality estimate or model-routing inference. Run [fixed trials](probe.md) or organize [independent review](panel.md) separately.
 
-A declared handoff must have a complete agent response (final or without a phase) available at the declaration. Commentary alone cannot anchor D. An undated item uses the turn end as an upper bound. If this is missing, inconsistent or later than the handoff, supply better evidence. The full timeline stays visible. JSON decimals that would silently change value during parsing are unsupported.
+A declared handoff must have a complete agent response (final or without a phase) available at the declaration. Commentary alone cannot anchor D. An explicit completion time can be coarse. Its latest possible instant must be at or before the handoff. For an item without a completion stamp, verify the [listed turn end](prepare.md) against the handoff. If that end is missing, inconsistent or later, supply better evidence. The full timeline stays visible. JSON decimals that would silently change value during parsing are unsupported.
 
 ## Compare scoped observations without a conversation
 

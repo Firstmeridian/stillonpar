@@ -35,7 +35,9 @@ def _lookup(link, history):
                     if item.get("time_conflict") or earliest is None or earliest <= cutoff:
                         # A reply possibly present at handoff makes an earlier
                         # one unsafe to attribute. Ignore provably future replies.
-                        items.append(dict(item, complete=False, time_conflict=True))
+                        # A valid interval straddling D still limits the scope
+                        # of independently checkable requirements at N.
+                        items.append(dict(item, complete=False, excluded=True))
             turn = dict(turn, items=items)
         result[ref["id"]] = turn
     return result
@@ -101,7 +103,8 @@ def _withdrawal(turn, messages, response, cutoff):
             delivery_order.add("after")
         elif high is not None and high < cutoff:
             delivery_order.add("before")
-        elif turn is source and not item.get("excluded") and earlier is True:
+        elif (turn is source and earlier is True and not item.get("excluded")
+              and not reply.get("excluded")):
             # Local item order can place an undated instruction before a
             # response available at handoff. Never transfer that order across turns.
             delivery_order.add("before")

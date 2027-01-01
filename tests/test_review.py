@@ -181,12 +181,20 @@ class EvidenceBoundaries(unittest.TestCase):
         for offset, item in zip((1, 5, 6, 7), turn["items"]):
             item["completedAt"] = turn["startedAt"] + offset
         path.write_text(json.dumps(page))
+        # The recorded completion second begins at the declaration, but it
+        # can extend past it. Retain the command only at a proven boundary.
+        ambiguous, = self.run_review(self.good)["cases"]
+        self.assertIsNone(ambiguous["self_check"])
+        self.assertIn("test command missing or ambiguous", ambiguous["gaps"])
+        turn["items"][1]["completedAtMs"] = turn["items"][1]["completedAt"] * 1000
+        path.write_text(json.dumps(page))
         case, = self.run_review(self.good)["cases"]
         self.assertEqual(case["active"], ["R1", "R3"])
         self.assertEqual(case["self_check"]["exit_code"], 0)
         self.assertFalse(case["edit_after_test"])
         self.assertFalse(case["edit_after_command"])
         self.assertTrue(case["gaps"])
+        turn["items"][1].pop("completedAtMs")
         turn["items"][1]["completedAt"] += 1
         path.write_text(json.dumps(page))
         case, = self.run_review(self.good)["cases"]
@@ -230,7 +238,10 @@ class EvidenceBoundaries(unittest.TestCase):
                 original_case, = self.run_review(self.good)["cases"]
                 self.assertEqual(original_case["verdicts"], {
                     "D": "UNKNOWN", "N": "PASS" if damage == "truncated" else "UNKNOWN"})
-                self.assertEqual(original_case["pending"], [] if damage == "truncated" else ["R2"])
+                # In the future-reply case the new requirement also has an
+                # explicit coarse completion spanning D, with no local witness.
+                pending = {"truncated": [], "future": ["R2", "R3"]}.get(damage, ["R2"])
+                self.assertEqual(original_case["pending"], pending)
                 # Keep the independent positive N control with the withdrawal
                 # dated unambiguously before D in all four missing-reply cases.
                 turn["items"][0]["completedAt"] = turn["startedAt"] + 1

@@ -35,7 +35,7 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 | `snapshot` | `--repo` 及一个或多个 `--file` 路径 | 预览选定范围。只有同时指定 `--confirm` 与 `--out` 才会保存。 |
 | `audit` | `--input`，若为 `review-1` 还需 `--index` 和 `--repo` | 按建议优先级生成报告。可重复指定 `--index` 选取多个线程，或重复指定 `--snapshot` 选取多个快照。 |
 
-全部命令都支持 `--format text`（默认）或 `--format json`。退出码 0 表示操作完成，仍可能发现问题。2 表示输入或用法错误，1 表示程序内部失败。做决定前检查报告计数。所有命令均不编辑被审来源，不回退代码。
+全部命令都支持 `--format text`（默认）或 `--format json`。用 [`audit --format html`](configuration_ZH.md) 生成自包含的私有摘要。退出码 0 表示操作完成，仍可能发现问题。2 表示输入或用法错误，1 表示程序内部失败。做决定前检查报告计数。所有命令均不编辑被审来源，不回退代码。
 
 ## 准备证据
 
@@ -43,7 +43,7 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 
 以[示例索引](../acceptance/synthetic/codex/index.json)为模板。这是 StillOnPar 为已保存的 [Codex App Server](https://developers.openai.com/codex/app-server/) `thread/turns/list` 返回体定义的封装。每页单独保存在索引同目录文件中，省略 JSON-RPC 外层。每个线程和排序方向使用一个索引。保留实际来源版本、线程 ID、游标和请求、返回中的 `itemsView`。需要时添加 `archived` 布尔值或 `branch` 分支标识。只使用明确选择且已脱敏的本地副本。
 
-兼容性参照是 `codex-cli 0.172.0-alpha.2`，本地 App Server 试验使用合成输入。其他版本会提示差异。试验性 rollout 适配器允许每个 `--index` 指定一个带 `session_meta` 头的未压缩 `.jsonl` 文件。请先看[来源限制](prepare_ZH.md)。审计不登录账号、不自动扫描历史，仅有命令记录的 `history.jsonl` 不足以审计。同一记录重复出现时保留各来源位置，内容不同的修订单独提示。未知、截断或只有摘要的内容会限制验收覆盖。默认不显示原文或命令正文。`--include-text` 仅供已经脱敏的导出使用，简单的显示过滤无法保证移除所有敏感材料。
+本地 App Server 使用 Codex CLI `0.172.0-alpha.2` 和 `0.180.0`，对旧格式合成记录及新录制的合成分页会话做了检查。历史格式不同，[来源覆盖](prepare_ZH.md)也会不同。其他客户端版本会提示差异。试验性 rollout 适配器允许每个 `--index` 指定一个带 `session_meta` 头的未压缩 `.jsonl` 文件。请先看[来源限制](prepare_ZH.md)。审计不登录账号、不自动扫描历史，仅有命令记录的 `history.jsonl` 不足以审计。同一记录重复出现时保留各来源位置，内容不同的修订单独提示。未知、截断或只有摘要的内容会限制验收覆盖。默认不显示原文或命令正文。`--include-text` 仅供已经脱敏的导出使用，简单的显示过滤无法保证移除所有敏感材料。
 
 ### 2. 标注工作与核准要求
 
@@ -72,7 +72,7 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 
 #### 核对撤回时点
 
-即使在交付后才撤回，也应保留 `until`。将撤回所在回合列在最后的 `source` 引用之前，即使该回合在交付后才开始。使用 `prepare draft` 时，用 `--turn` 逐一选择回合，并用 `--at` 指定实际交付时点。审计会核实完整的用户消息及先后顺序。一个别名指向整个回合，仅凭别名在列表中靠后不能认定指令发生得更晚。
+即使在交付后才撤回，也应保留 `until`。撤回所在回合属于独立上下文，来源回合缺少结束时间时也无需证明撤回与有时间记录的答复重叠。将撤回所在回合列在最后的 `source` 引用之前，即使该回合在交付后才开始。使用 `prepare draft` 时，用 `--turn` 逐一选择回合，并用 `--at` 指定实际交付时点。审计会核实完整的用户消息及先后顺序。一个别名指向整个回合，仅凭别名在列表中靠后不能认定指令发生得更晚。
 
 假设原始要求为 `items=3`，第 5 秒收到答复，第 6 秒声明交付。
 
@@ -106,7 +106,7 @@ stillonpar versions --repo repo --input review.json --snapshot capture.json
 
 报告可能包含参与比较的值、标识符、文件名和填写的理由。分享前请检查。不估计服务级质量或推断模型路由。[固定复测](probe_ZH.md)与[独立审查](panel_ZH.md)需单独运行。
 
-已声明的交付在声明时须有可用的完整答复（最终答复或未标阶段），仅有进度说明无法定位 D。无时间的条目以回合终点为上界，缺失、矛盾或晚于交付时需补证。完整时间线仍保留。不支持解析时数值会悄然改变的 JSON 小数。
+已声明的交付在声明时须有可用的完整答复（最终答复或未标阶段），仅有进度说明无法定位 D。若完成时间只精确到秒，最晚可能完成的时刻也不能晚于交付。对缺少完成时间的条目，请结合实际交付核实[列出的回合终点](prepare_ZH.md)。终点缺失、矛盾或晚于交付时需补证。完整时间线仍保留。不支持解析时数值会悄然改变的 JSON 小数。
 
 ## 无会话记录时比较指定观测
 

@@ -687,3 +687,28 @@ class ResponseCutoff(unittest.TestCase):
             id="check", type="commandExecution", command="recorded", completedAtMs=7100,
             status="completed", exitCode=0)))
         self.assertIn("self-check after the delivery response", " ".join(self.audit()["gaps"]))
+
+    def test_waiver_in_another_session_does_not_establish_order_for_a_new_demand(self):
+        self.entry["at"] = "1970-01-01T00:00:06Z"
+        self.entry["requirements"][0]["until"] = "B"
+        self.entry["requirements"][1].update({"from": "B", "until": None})
+        self.page("B", "withdraw size and require items=3", 5500, end=5600)
+        self.modify_turn("B", lambda t: t.update(startedAtMs=5400))
+        for reply in ("undated", None, 4500, 5500, 5700):
+            with self.subTest(reply=reply):
+                self.page("A", "size=1", 1400, answer=reply, end=None)
+                if reply == "undated":
+                    self.modify_turn("A", lambda t: t["items"][-1].pop("completedAtMs"))
+                case = self.audit()
+                self.assertEqual([row["id"] for row in case["withdrawn"]], ["size"])
+                self.assertEqual(case["pending"], [] if reply == 5700 else ["items"])
+                self.assertEqual(case["verdicts"], dict.fromkeys("DN", "FAIL" if reply == 5700 else "UNKNOWN"))
+                self.assertEqual(case["delivery_confirmed"], isinstance(reply, int))
+        # A demand that ended before the source started remains auditable at N.
+        self.page("B", "items=3", 2500, end=2800)
+        self.page("A", "size=1", 3450, end=None)
+        self.modify_turn("A", lambda t: t.update(startedAtMs=3000))
+        self.entry["requirements"][0].pop("until")
+        case = self.audit()
+        self.assertEqual(case["active"], ["size", "items"])
+        self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "FAIL"})

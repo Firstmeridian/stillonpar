@@ -58,8 +58,13 @@ class _Response:
     reply: dict | None = None
     span: tuple[int | None, int | None] | None = None
 
-    @property
-    def dated(self):
+    def requires_order(self, origin):
+        # A waiver can be linked to an open source without proof of overlap.
+        # This exception never establishes the order of a separate demand
+        # from that session. Keep earlier independent instructions usable.
+        if (self.source and self.source is not origin
+                and bounds(self.source, "completed_at")[1] is None):
+            return True
         return self.span is not None or bool(
             self.reply and not self.reply.get("time_conflict")
             and any(bounds(self.reply, k)[0] is not None for k in ("started_at", "completed_at")))
@@ -67,6 +72,11 @@ class _Response:
     def follows(self, event):
         if self.reply:
             return precedes(event, (self.source, self.reply))
+        if self.span is None and self.source and consistent_turn(self.source) and not event[1].get("time_conflict"):
+            first = bounds(self.source, "started_at")[0]
+            high = event_span(*event)[1]
+            if high is not None and first is not None and high < first:
+                return True
         if self.span is not None and not event[1].get("time_conflict"):
             first, last = self.span
             low, high = event_span(*event)
@@ -180,7 +190,7 @@ def _clauses(entry, turns, response, gaps):
                 if late := _late(response, event):
                     reason = f"user instruction at {start} {late}"
                     break
-                if response.dated and response.follows(event) is None:
+                if response.requires_order(origin) and response.follows(event) is None:
                     reason = f"user instruction at {start} cannot be ordered against the delivery response"
                     break
         if rule.get("until") is not None:

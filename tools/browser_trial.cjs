@@ -86,6 +86,31 @@ async function fit(page, name) {
   assert(widths[0] <= widths[1], name + ' overflows: ' + widths);
 }
 
+async function checkControlContrast(page) {
+  // A hovered button can hide a faint resting border.
+  await page.mouse.move(0, 0);
+  const controls = await page.locator('button:enabled, select:enabled').evaluateAll(nodes => nodes.map(node => {
+    const style = getComputedStyle(node);
+    const outside = getComputedStyle(node.closest('header') || document.body).backgroundColor;
+    return [node.id, style.borderTopWidth, style.borderTopColor, style.backgroundColor, outside];
+  }));
+  function luminance(color) {
+    const rgb = color.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+    assert(rgb, 'Expected an opaque sRGB color: ' + color);
+    const [r, g, b] = rgb.slice(1).map(v => v / 255)
+      .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  for (const [id, width, border, ...surfaces] of controls) {
+    assert(parseFloat(width) > 0, id + ' has no visible border');
+    for (const surface of surfaces) {
+      const [a, b] = [border, surface].map(luminance);
+      const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      assert(ratio >= 3, id + ' border contrast below 3:1 against ' + surface + ' (' + ratio + ')');
+    }
+  }
+}
+
 async function check(page, {name, url, count, status, matches}, out) {
   await page.setViewportSize({width: 1280, height: 900});
   await openReport(page, url);
@@ -98,6 +123,7 @@ async function check(page, {name, url, count, status, matches}, out) {
   const all = page.locator('#filter option').first();
   assert.equal(await all.textContent(), initial === 'zh' ? '全部' : 'All');
   assert.equal(await html.getAttribute('data-theme'), 'light');
+  await checkControlContrast(page);
   assert.equal(await page.locator('img, iframe, object, link, [onerror], [src]').count(), 0);
   assert.equal(await page.evaluate(() => Boolean(window.injected)), false);
   const target = page.locator('#language bdi:visible');
@@ -137,6 +163,7 @@ async function check(page, {name, url, count, status, matches}, out) {
   assert.equal(await target.getAttribute('lang'), initial);
   await page.locator('#theme').click();
   assert.equal(await html.getAttribute('data-theme'), 'dark');
+  await checkControlContrast(page);
   if (count) {
     await page.locator('#filter').selectOption(status);
     assert.equal(await page.locator('.entry:visible').count(), matches);

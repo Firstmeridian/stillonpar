@@ -46,14 +46,14 @@ CSS = """
 :root {
   color-scheme: light;
   --bg: #f4f7f7; --panel: #fff; --ink: #122e37; --muted: #516972; --rule: #d9e3e5;
-  --accent: #086856; --tint: #e5f3ee; --subtle: #f6f9f9; --focus: #008b7c;
+  --accent: #086856; --tint: #e5f3ee; --subtle: #f6f9f9; --focus: #008b7c; --control-border: #758a91;
   --red: #a12d37; --red-bg: #ffe9e8; --amber: #834408; --amber-bg: #fff0d4;
   --green: #12634d; --green-bg: #daf4e9; --blue: #31578c; --blue-bg: #e7effd;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #0b181f; --panel: #12252f; --ink: #e3f1f1; --muted: #aac0c8; --rule: #314852;
-  --accent: #77e3c5; --tint: #173e39; --subtle: #10212a; --focus: #6cebd3;
+  --accent: #77e3c5; --tint: #173e39; --subtle: #10212a; --focus: #6cebd3; --control-border: #607f89;
   --red: #ffb7bd; --red-bg: #482831; --amber: #ffcf8b; --amber-bg: #423523;
   --green: #97efc9; --green-bg: #16443d; --blue: #b7d6fc; --blue-bg: #223c57;
 }
@@ -64,9 +64,9 @@ body {margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 syste
 [hidden], html[lang="en"] span[lang="zh"], html[lang="zh"] span[lang="en"],
 html:not(.enhanced) .interactive, [aria-pressed="true"] .closed, [aria-pressed="false"] .opened {display: none}
 h1, h2, p, dl, dd {margin: 0}
-button, select {font: inherit; color: inherit; border: 1px solid var(--rule); background: var(--panel);
+button, select {font: inherit; color: inherit; border: 1px solid var(--control-border); background: var(--panel);
   border-radius: 8px; cursor: pointer; padding: 8px 13px; min-height: 40px; max-width: 100%}
-button:disabled {cursor: default; opacity: .55}
+button:disabled {cursor: default; opacity: .55; border-color: var(--rule)}
 button:hover:not(:disabled), select:hover {border-color: var(--accent); background: var(--tint)}
 :focus-visible {outline: 3px solid var(--focus); outline-offset: 3px}
 header {background: #102f36; color: #fff; border-bottom: 1px solid #27505a}
@@ -76,7 +76,7 @@ header {background: #102f36; color: #fff; border-bottom: 1px solid #27505a}
 .bar {min-height: 72px; padding-block: 12px; flex-wrap: wrap}
 .brand {font-size: 20px; font-weight: 740; letter-spacing: -.5px}
 .utilities, .actions, .meta, footer {font-size: 14px}
-header button {border-color: #426068; background: #1b4049; color: #fff; --focus: #60e7c0}
+header button {border-color: #74969d; background: #1b4049; color: #fff; --focus: #60e7c0}
 header button:hover:not(:disabled), header button[aria-pressed="true"] {background: #32565f; border-color: #82e5cc}
 .local {color: #a8e9d7; margin-right: 12px}
 .intro {margin-block: 40px 24px}

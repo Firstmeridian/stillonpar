@@ -35,6 +35,10 @@ An independent clean install and four sequences of historical install, `--upgrad
 
 The first focused run had nine failures and four errors. Further negative controls caught changes to freeze time, predecessor, pair evidence and regrade fields. All 16 verifier tests then passed. The trial used Linux, Python 3.12.14, pip 26.3.1, setuptools 84.2.1, wheel 0.48.0 and system Git 2.47.3. These results concern temporary environments only. Recheck the printed input digest after package or Skill changes.
 
+### Repeat using the versioned candidate · 2027-01-01 UTC
+
+The clean `3f6d989` checkout declares `0.1.0rc3` directly. The [upgrade trial](../../tools/upgrade_trial.py) reported candidate input SHA-256 `a4eed19565872884b6fcaa9f8be7e3ba395b02be7d36f2acf5fff7a6d98c2509`. The same 13 installs, count and receipt checks passed. Both RC1 and RC2 now carry **different** Skill text from this candidate. In both cases `--upgrade` and `--force-reinstall` preserved the existing installation and rejected replacing a changed Skill. Preview the new Skill and install into a fresh destination. The original RC1 setuptools discovery warning still appears while building that archived source.
+
 ## Upgrade to 0.1.0rc2 · 2026-12-29 and 30 UTC
 
 An earlier repeat with protocol 4 used build input digest `6cd2f0debe0fbc10e5e50c3254a8189550b88a1e3493f91b3245255f9d839d84`. The repeat at `0aad639` used `0b80a9e7d9816a706b70800c6deda650027cab912b5f4f914f15f1fc2edbc02f`. At `e12de67` the input digest was `a918f154e3f218a224b2b830005a4ef240f8f150651a1f2b6f684033140a12e7`. At `555036f` the digest was `11474658cc8e123f997e6ee4cfd1e3b34fc6e8b5a9b15b3d1de82ff6398cbdd6`. The independent timing and adapter corrections at `1ddcdd3` gave `4eb7c03424fd6a56e166ca5f4ac52d5fbf213e035bc64f2b13363d268c7c34a4` on all three upgrade paths. These identify the source inputs. Archive metadata can vary between builds.
@@ -89,3 +93,7 @@ One wheel built from the package at `0aad639` passed all 25 ordered writer/reade
 The `e12de67` wheel (SHA-256 `01e00b0a4a876788b2b8d02a0b65aeaf81915c0161f56c669c59fa30255f7f1a`) passed all 25 pairs again. For each reader, `checks-7` and `checks-8` each appended nine grades then zero on repeat. Four failed controls first exposed missing coverage of the latest grader, a damaged new report, a replaced prior file and a changed prior report. The trial now reopens every earlier grade after each append and checks the unchanged receipt and all previously written bytes.
 
 The wheel built from `16a4c8e` (SHA-256 `8d4f4826d9ea4ba4baee90879baec0d78f5264a42f9c1f7556e752b23b9de06a`) uses the same package tree as `555036f`. All 25 pairs retained the `checks-6` receipt, all nine first results and the review history across three additions (`checks-7` to `checks-9`). Each addition wrote nine records then zero on repeat. This checks exchanges within RC2. It does not assert that an older application understands newer records.
+
+### RC3 interchange · 2027-01-01 UTC
+
+At `3f6d989` the direct wheel and the wheel rebuilt from its sdist with a common source epoch had SHA-256 `8232d80d522ab62f1eaa2fa6f28c3d0069ba6ae7e90fb1e3f29db5900e544add`. All 25 ordered writer and reader pairs on CPython 3.11.18, 3.12.14, 3.13.18, 3.14.10 and 3.15.2 retained the `checks-6` evidence and review round. Each later grader appended nine scores and zero on repeat. Candidate hashes vary with the exact source input and build epoch. Refer to the tested commit when comparing files.

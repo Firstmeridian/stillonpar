@@ -41,6 +41,15 @@ class HtmlCLI(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout
 
+    def linked_ledger(self, mode):
+        # An archive can be read-only and the runner may use a public umask.
+        # Always set the requested mode on the private disposable copy.
+        ledger = self.directory / "ledger.jsonl"
+        ledger.write_bytes((ROOT / "acceptance/linked/ledger.jsonl").read_bytes())
+        ledger.chmod(mode)
+        self.assertEqual(ledger.stat().st_mode & 0o777, mode)
+        return ledger
+
     def page(self, *args, options=()):
         source = self.command(*args, "--format", "html", *options)
         self.assertTrue(source.lower().startswith("<!doctype html>"))
@@ -113,9 +122,7 @@ class HtmlCLI(unittest.TestCase):
 
     def test_review_open_finding_and_original_decisions_on_read_only_store(self):
         linked = ROOT / "acceptance/linked"
-        ledger = self.directory / "ledger.jsonl"
-        ledger.write_bytes((linked / "ledger.jsonl").read_bytes())
-        ledger.chmod(0o400)
+        ledger = self.linked_ledger(0o400)
         self.directory.chmod(0o500)
         self.addCleanup(self.directory.chmod, 0o700)
         original = ledger.read_bytes()
@@ -189,7 +196,7 @@ class HtmlCLI(unittest.TestCase):
 
     def test_review_unknown_reference_is_not_zero_issues(self):
         linked = ROOT / "acceptance/linked"
-        (self.directory / "ledger.jsonl").write_bytes((linked / "ledger.jsonl").read_bytes())
+        self.linked_ledger(0o400)
         args = ("review", "report", "--store", self.directory)
         data = json.loads(self.command(*args, "--format", "json"))
         initial = next(f["id"] for f in data["findings"] if f["role"] == "G3")
@@ -207,8 +214,7 @@ class HtmlCLI(unittest.TestCase):
         self.assertNotIn(reference["source"], html)
 
     def test_filter_includes_disputed_findings_in_open_rows(self):
-        linked = ROOT / "acceptance/linked"
-        (self.directory / "ledger.jsonl").write_bytes((linked / "ledger.jsonl").read_bytes())
+        self.linked_ledger(0o600)
         args = ("review", "report", "--store", self.directory)
         data = json.loads(self.command(*args, "--format", "json"))
         decision = next(row["decision"] for row in data["latest_adjudication"].values()

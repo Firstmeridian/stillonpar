@@ -4,7 +4,7 @@
 
 ## 供 Page 维护者选用的 RC3 增补稿 · 2027-01-01 UTC
 
-[StillOnPar](https://github.com/Firstmeridian/stillonpar/tree/main) 用于持续评估和回溯审计 AI 编程智能体。[0.1.0rc2 基线](https://github.com/Firstmeridian/stillonpar/blob/main/README_ZH.md) 位于 `main`。[0.1.0rc3](https://github.com/Firstmeridian/stillonpar/tree/dev/rc3-evidence-reliability) 是单独提请复核的 Linux 候选版。两者均未在 PyPI 发布。
+[StillOnPar](https://github.com/Firstmeridian/stillonpar/tree/main) 用于持续评估和回溯审计 AI 编程智能体。[0.1.0rc2 基线](https://github.com/Firstmeridian/stillonpar/blob/main/README_ZH.md) 位于 `main`。[0.1.0rc3](https://github.com/Firstmeridian/stillonpar/tree/dev/rc3-evidence-reliability) 是单独提请复核的 Linux 候选版，见 [PR #4](https://github.com/Firstmeridian/stillonpar/pull/4)。两者均未在 PyPI 发布。
 
 智能体的测试通过了，交付的导出器却有问题。你后来撤回了一条要求。交付时究竟满足当时有效的约定吗？
 

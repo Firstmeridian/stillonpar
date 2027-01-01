@@ -4,6 +4,17 @@
 
 ## 未发布
 
+### 0.1.0rc3 · Evidence Reliability & Field Validation · 2027-01-01 UTC
+
+[PR #4](https://github.com/Firstmeridian/stillonpar/pull/4) 提交了基于 `2207f08`（`0.1.0rc2`）的 Linux 候选版。试用[升级](docs/implementation/upgrade_ZH.md)前请保留原账本和自定义 Skill。
+
+- [审计](docs/usage_ZH.md)保留交付后才撤回的条款。交付前的豁免可以使义务停止适用。答复后新增的要求保持待确认。混合精度、答复顺序矛盾和部分导出保留不确定性。
+- [准备流程](docs/prepare_ZH.md)筛选并关联指定会话，提出可编辑判据，支持用 CLI 更正和导入绑定的结果文件。新观察格式不合格时整批停止。实地汇总区分脚本耗时、操作者自报和独立对照。
+- [探针](docs/probe_ZH.md)增加前瞻性登记、独立基线冻结和确认。`matched-9` 对回溯比较和顺序未知的记录不给正式报警。[随访](docs/sampling_ZH.md)可依登记账本生成盲法样本。
+- [三组审查](docs/panel_ZH.md)保留过程范围、独立发现、匿名处置和异议。查询采用共享锁，可读取 0500 目录下仅属主可读的 0400 账本。本地客户端试验检查分页、显式 Skill 注入和受控交换。在线推理仍未验证。
+- 审计、审查或探针均可生成双语[离线 HTML 报告](docs/configuration_ZH.md)。新增[指南和图示](docs/architecture_ZH.md)说明 CLI 与证据流。CI 检查安装、升级、浏览器交互和图表渲染。
+- [方法论初稿 v1.4](docs/research/paper_ZH.md)补充时间与选样反例。两次小型裁决试点对已知主张的判断打平。公开比较未显示提速。合成随访不能证明实地节省成本或预测返工。
+
 ### 0.1.0rc2 · 2026-12-30 UTC
 
 - [PR #2](https://github.com/Firstmeridian/stillonpar/pull/2) 已合入 `main`。安装和复验示例改用默认分支，保留提交号区分同版本构建。

@@ -103,3 +103,28 @@ class CandidateGuides(unittest.TestCase):
                     for _, text in pair:
                         for role in ("G1A", "G1B", "G2", "G3", "G3-check"):
                             self.assertIn(role, text)
+
+    def test_shell_examples_across_the_documentation_stay_paired(self):
+        paths = set(ROOT.glob("*.md"))
+        for folder in ("docs", "acceptance", "src/stillonpar/skill"):
+            paths.update((ROOT / folder).rglob("*.md"))
+        for path in sorted(paths):
+            if path.stem.endswith("_ZH"):
+                continue
+            with self.subTest(guide=path.relative_to(ROOT)):
+                pair = list(guides(str(path.relative_to(ROOT).with_suffix(""))))
+                # Translate whole-line explanatory comments, never commands.
+                scripts = [[[line for line in block.splitlines() if not line.startswith("# ")]
+                            for _, block in SHELL.findall(body)] for _, body in pair]
+                self.assertEqual(*scripts)
+
+    def test_candidate_handoff_and_changelog_link_the_review(self):
+        # This check shares the pre-merge scope of the install instructions.
+        review = re.search(re.escape(REPOSITORY) + r"/pull/[1-9]\d*", next(guides("CHANGELOG"))[1])
+        self.assertIsNotNone(review)
+        for stem in ("README", "CHANGELOG", "docs/handoff", "docs/page"):
+            for path, text in guides(stem):
+                with self.subTest(guide=path):
+                    self.assertIn(PROJECT["version"], text)
+                    self.assertIn(f"]({review.group()})", text)
+                    self.assertIn("0.1.0rc2", text)

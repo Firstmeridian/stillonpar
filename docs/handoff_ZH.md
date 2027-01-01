@@ -2,7 +2,7 @@
 
 [English](handoff.md) · [安装](../README_ZH.md) · [日志](records_ZH.md) · [Page 增补稿](page_ZH.md) · [验收条件](implementation/plan_ZH.md)
 
-**证据可靠性与现场验证** · `dev/rc3-evidence-reliability` 从 `main` 的 [0.1.0rc2 · 2207f08](https://github.com/Firstmeridian/stillonpar/commit/2207f08693554f1297b8aa446c8047422c365ae9) 起步。参阅[封存的 RC2 交接](https://github.com/Firstmeridian/stillonpar/blob/2207f08693554f1297b8aa446c8047422c365ae9/docs/handoff_ZH.md)。本次交付待审分支。RC3 尚未获准合并、上传 PyPI、正式发布或打标签。
+**证据可靠性与现场验证** · `dev/rc3-evidence-reliability` 从 `main` 的 [0.1.0rc2 · 2207f08](https://github.com/Firstmeridian/stillonpar/commit/2207f08693554f1297b8aa446c8047422c365ae9) 起步。参阅[封存的 RC2 交接](https://github.com/Firstmeridian/stillonpar/blob/2207f08693554f1297b8aa446c8047422c365ae9/docs/handoff_ZH.md)。请在 [PR #4](https://github.com/Firstmeridian/stillonpar/pull/4) 查看验收报告并核对被测提交。RC3 尚未获准合并、上传 PyPI、正式发布或打标签。
 
 ## 需要核验的内容
 

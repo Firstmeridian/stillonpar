@@ -7,7 +7,7 @@ StillOnPar is a tool for continuous evaluation and retrospective auditing of AI 
 [简体中文](README_ZH.md) · [First run](docs/getting-started.md) · [Examples](docs/examples.md) · [Configuration](docs/configuration.md) · [Architecture](docs/architecture.md) · [Docs](docs/index.md)
 
 **0.1.0rc3 · Evidence Reliability & Field Validation**
-Linux candidate on `dev/rc3-evidence-reliability`. The starting point on `main` is [0.1.0rc2 at 2207f08](https://github.com/Firstmeridian/stillonpar/commit/2207f08693554f1297b8aa446c8047422c365ae9). Unreleased.
+[PR #4](https://github.com/Firstmeridian/stillonpar/pull/4) tracks the Linux candidate on `dev/rc3-evidence-reliability`. The starting point on `main` is [0.1.0rc2 at 2207f08](https://github.com/Firstmeridian/stillonpar/commit/2207f08693554f1297b8aa446c8047422c365ae9). Unreleased.
 
 An agent says the tests passed. The exporter still drops a duplicate tag. Which version did it test? Did the delivery fail? Does it still fail today?
 

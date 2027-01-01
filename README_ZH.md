@@ -9,7 +9,7 @@ StillOnPar 用于持续评估和回溯审计 AI 编程智能体。
 [English](README.md) · [首次使用](docs/getting-started_ZH.md) · [工作示例](docs/examples_ZH.md) · [配置](docs/configuration_ZH.md) · [架构](docs/architecture_ZH.md) · [文档索引](docs/index_ZH.md)
 
 **0.1.0rc3 · Evidence Reliability & Field Validation · 证据可靠性与现场验证**
-Linux 候选版位于 `dev/rc3-evidence-reliability`。起点为 `main` 上的 [0.1.0rc2，2207f08](https://github.com/Firstmeridian/stillonpar/commit/2207f08693554f1297b8aa446c8047422c365ae9)。尚未发布。
+Linux 候选版位于 `dev/rc3-evidence-reliability`，可在 [PR #4](https://github.com/Firstmeridian/stillonpar/pull/4) 复核。起点为 `main` 上的 [0.1.0rc2，2207f08](https://github.com/Firstmeridian/stillonpar/commit/2207f08693554f1297b8aa446c8047422c365ae9)。尚未发布。
 
 智能体说测试通过了，导出器却丢了一个重复标签。当时测的是哪一版？交付时是否有问题？今天还会复现吗？
 

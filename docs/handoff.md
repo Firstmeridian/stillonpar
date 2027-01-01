@@ -2,7 +2,7 @@
 
 [简体中文](handoff_ZH.md) · [Install](../README.md) · [Log](records.md) · [Page draft](page.md) · [Acceptance gates](implementation/plan.md)
 
-**Evidence Reliability & Field Validation** · `dev/rc3-evidence-reliability` starts from `main` at [0.1.0rc2 · 2207f08](https://github.com/Firstmeridian/stillonpar/commit/2207f08693554f1297b8aa446c8047422c365ae9). See the [archived RC2 handoff](https://github.com/Firstmeridian/stillonpar/blob/2207f08693554f1297b8aa446c8047422c365ae9/docs/handoff.md). The delivery is a review branch. No merge, PyPI upload, release or tag is authorized for RC3.
+**Evidence Reliability & Field Validation** · `dev/rc3-evidence-reliability` starts from `main` at [0.1.0rc2 · 2207f08](https://github.com/Firstmeridian/stillonpar/commit/2207f08693554f1297b8aa446c8047422c365ae9). See the [archived RC2 handoff](https://github.com/Firstmeridian/stillonpar/blob/2207f08693554f1297b8aa446c8047422c365ae9/docs/handoff.md). Review [PR #4](https://github.com/Firstmeridian/stillonpar/pull/4) and check the tested head in its verification report. No merge, PyPI upload, release or tag is authorized for RC3.
 
 ## What to verify
 

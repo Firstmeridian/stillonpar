@@ -4,7 +4,7 @@
 
 ## Optional RC3 update for the Page owner · 2027-01-01 UTC
 
-[StillOnPar](https://github.com/Firstmeridian/stillonpar/tree/main) is a tool for continuous evaluation and retrospective auditing of AI coding agents. The [0.1.0rc2 baseline](https://github.com/Firstmeridian/stillonpar/blob/main/README.md) is on `main`. [0.1.0rc3](https://github.com/Firstmeridian/stillonpar/tree/dev/rc3-evidence-reliability) is a separate Linux candidate for review. Neither version has been published to PyPI.
+[StillOnPar](https://github.com/Firstmeridian/stillonpar/tree/main) is a tool for continuous evaluation and retrospective auditing of AI coding agents. The [0.1.0rc2 baseline](https://github.com/Firstmeridian/stillonpar/blob/main/README.md) is on `main`. [0.1.0rc3](https://github.com/Firstmeridian/stillonpar/tree/dev/rc3-evidence-reliability) is a separate Linux candidate under review in [PR #4](https://github.com/Firstmeridian/stillonpar/pull/4). Neither version has been published to PyPI.
 
 The agent passed a test and delivered a broken exporter. You later waived one requirement. Did the delivery meet the terms in force at the time?
 

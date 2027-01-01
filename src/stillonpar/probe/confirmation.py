@@ -45,6 +45,8 @@ def _fresh(log, registration, checkpoint, owners, lost):
         raise ValueError("confirmation needs matched conditions and a fresh session")
     history = log.trials[run["trial"]]
     opening, closing, graded = history["start"], history["finish"], history["grades"][grade]
+    if log.clock_conflict(opening, closing, graded):
+        raise ValueError("fresh trial timestamp predates an earlier ledger receipt")
     started = strict_instant(run["started"])
     ended = started + timedelta(milliseconds=run["elapsed_ms"])
     if not (opening.get("plan_receipt") == registration["receipt"]
@@ -82,6 +84,8 @@ def annotate(log, result, owners, lost, seal):
     status = "PENDING"
     if checkpoint:
         try:
+            if log.clock_conflict(checkpoint, result["independent_review"]):
+                raise ValueError("confirmation timestamp predates an earlier ledger receipt")
             if _proof(log, result)[0] != checkpoint["evidence"]:
                 raise ValueError("comparison no longer matches the checkpoint")
             result["repeat"] = _fresh(log, registration, checkpoint, owners, lost)

@@ -223,6 +223,9 @@ def chronology(log, baselines, currents, timed, registration):
     order = _freeze_order(log, before, after, freezes)
     issues = []
     late_plan = False
+    if order == "before_current" and log.clock_conflict(*freezes):
+        issues.append("baseline timestamp predates an earlier ledger receipt")
+        order = "unknown"
     if order == "after_current":
         issues.append("baseline frozen after current observation or collection")
     if order == "unknown":
@@ -259,7 +262,8 @@ def chronology(log, baselines, currents, timed, registration):
                 if r["attempt"] == 1 and plan["grader"] in history["grades"]:
                     events.append(history["grades"][plan["grader"]])
             recorded = [strict_instant(e["at"]) for e in sorted(events, key=lambda e: e["sequence"])]
-            if any(a > b for a, b in zip(recorded, recorded[1:])):
+            if (log.clock_conflict(registration, *events)
+                    or any(a > b for a, b in zip(recorded, recorded[1:]))):
                 issues.append("ledger timestamps contradict event order")
             for r in timed:
                 problem = _trial_order(log, r, registration, log.baselines.get(r["period"]), binding)

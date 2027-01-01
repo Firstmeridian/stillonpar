@@ -255,6 +255,9 @@ class Log:
         self.assignments = {}
         self.checkpoints = {}
         self.confirmations = {}
+        self._latest_at = None
+        self._backdated = set()
+        archived = set()
         self.frozen = self.receipts.keys()
         names = sorted(p.name for p in root.iterdir())
         for name in names:
@@ -270,8 +273,27 @@ class Log:
                 self.apply(envelope["event"], replay=True)
             except (KeyError, TypeError, AttributeError, IndexError) as exc:
                 raise ValueError("invalid trial ledger event") from exc
+            self._index_clock(envelope["event"], archived)
             self.previous = envelope["digest"]
             self.size += 1
+        # Replay old checkpoints and confirmations under their original rules.
+        # Apply the additional clock check to all queries and new decisions.
+        self._backdated = archived
+
+    def _index_clock(self, event, conflicts):
+        """Compare every receipt to all earlier dated events, including retries."""
+        try:
+            at = strict_instant(event.get("at"))
+        except ValueError:
+            # Old undated events supply no bound. Selected times are checked separately.
+            return
+        if self._latest_at is not None and at < self._latest_at:
+            conflicts.add(self.size + 1)
+        else:
+            self._latest_at = at
+
+    def clock_conflict(self, *entries):
+        return any(e and e["sequence"] in self._backdated for e in entries)
 
     def filename(self):
         return f"{self.size + 1:08d}.json"
@@ -279,12 +301,16 @@ class Log:
     def append(self, event):
         if self.read_only:
             raise ValueError("cannot append to a read-only trial ledger")
+        if (event["kind"] in ("registration", "checkpoint", "confirmation")
+                and self._latest_at is not None and strict_instant(event.get("at")) < self._latest_at):
+            raise ValueError("decision timestamp predates an earlier ledger receipt")
         from .protocol import bind
         event = bind(self, event)
         self.apply(event)
         checksum = digest([self.previous, event])
         private_file(self.root / self.filename(), {"previous": self.previous, "event": event,
                                                    "digest": checksum})
+        self._index_clock(event, self._backdated)
         self.previous = checksum
         self.size += 1
 

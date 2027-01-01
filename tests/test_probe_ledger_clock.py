@@ -1,0 +1,153 @@
+"""Contradictions between collection receipts must not backdate a decision."""
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from probe_rehearsal import Study, spec_for
+from stillonpar.probe import analysis, confirmation, protocol, records, sampling
+from test_probe_linked_sampling import delivery, frame
+from test_probe_registration import (CHECKPOINT_AT, PERIODS, REPEAT_END, SUBMIT_AT,
+                                     collect, fresh, review)
+from test_probe_windows import run_record
+
+
+def historical(log, **event):
+    """Build a synthetic receipt under the earlier policy without changing its prefix."""
+    row = dict(previous=log.previous, event=event, digest=records.digest([log.previous, event]))
+    (log.root / log.filename()).write_bytes(records.canonical(row))
+    return records.Log(log.root)
+
+
+def retry(study, at, period="p15"):
+    extra = run_record("P01", "worker", 18)
+    extra.update(period=period)
+    if period == "repeat":
+        extra["started"] = "2026-04-01T03:02:00Z"
+    study.record(extra, at=at)
+
+
+class ReceiptClock(unittest.TestCase):
+    def ledger(self):
+        root = self.enterContext(TemporaryDirectory())
+        return self.enterContext(records.ledger(root))
+
+    def test_registration_cannot_predate_an_earlier_ledger_receipt(self):
+        log = self.ledger()
+        spec = spec_for(run_record("P01", "worker", 0), PERIODS)
+        for i, stamp in enumerate(["2025-12-31T00:00:00.000001Z", "2025-12-30T23:59:59Z"], 17):
+            with patch.object(records, "now", return_value=stamp):
+                log.record(dict(run_record("P01", "worker", i), started="2025-12-28T00:00:00Z"))
+        with self.assertRaisesRegex(ValueError, "ledger"):
+            Study(log, spec)
+        self.assertEqual(log.size, 2)
+        # A clock caught up to the previous maximum, expressed with another offset.
+        with patch.object(records, "now", return_value="2025-12-31T08:00:00.000001+08:00"):
+            self.assertEqual(protocol.register(log, spec)["number"], 1)
+
+    def test_old_registration_stays_descriptive_even_after_the_clock_recovers(self):
+        log = self.ledger()
+        with patch.object(records, "now", return_value="2025-12-31T00:01:00Z"):
+            log.record(dict(run_record("P01", "worker", 17), started="2025-12-30T12:00:00Z"))
+        rows = [run_record("P01", "worker", n) for n in range(16)]
+        spec = spec_for(rows[0], PERIODS)
+        log = historical(log, kind="registration", plan=spec, at="2025-12-31T00:00:00Z")
+        receipt = log.previous
+        for n, row in enumerate(rows):
+            at = "2026-03-09T11:00:00Z" if n < 8 else spec["until"]
+            with patch.object(records, "now", return_value=at):
+                log.record(row)
+            if n < 8:
+                log.append(dict(kind="baseline", period=row["period"], at=at))
+        result = analysis.compare(records.Log(log.root, read_only=True), plan=receipt)
+        signal, = result["signals"]
+        self.assertEqual((result["design"], signal["status"], signal["sign_p"]),
+                         ("unknown", "INSUFFICIENT", None))
+        self.assertEqual(signal["net_change_pp"], -100)
+
+    def test_unselected_event_before_freeze_or_grade_withholds_the_test(self):
+        for index in (0, 14):
+            with self.subTest(index=index):
+                log = self.ledger()
+                rows = [run_record("P01", "worker", n) for n in range(16)]
+                study = Study(log, spec_for(rows[0], PERIODS))
+                for n, row in enumerate(rows):
+                    study.record(row)
+                    if index == n == 0:
+                        study.record(run_record("P01", "reviewer", 20), at="2026-04-01T00:00:00Z")
+                    if index == n == 14:
+                        retry(study, "2026-04-01T00:00:00.000001Z", "p14")
+                    if n < 8:
+                        study.freeze(row["period"])
+                for ledger in (log, records.Log(log.root, read_only=True)):
+                    result = analysis.compare(ledger, plan=study.receipt)
+                    signal, = result["signals"]
+                    self.assertEqual(signal["changes"], {"PASS_TO_FAIL": 8})
+                    self.assertEqual((result["design"], signal["status"], signal["sign_p"]),
+                                     ("unknown", "INSUFFICIENT", None))
+                    self.assertIn("ledger", str(result["chronology_gaps"]))
+                    self.assertEqual(result["freeze_order"], "unknown" if index == 0 else "before_current")
+
+    def test_backdated_checkpoint_and_submission_cannot_be_appended(self):
+        for stage in ("checkpoint", "submission"):
+            with self.subTest(stage=stage):
+                log = self.ledger()
+                study = collect(log)
+                if stage == "submission":
+                    with patch.object(records, "now", return_value=CHECKPOINT_AT):
+                        checkpoint = study.compare(seal=True)
+                    study.record(fresh(), at=REPEAT_END)
+                retry(study, "2026-04-01T05:00:00Z", "p15" if stage == "checkpoint" else "repeat")
+                original = {p: p.read_bytes() for p in log.root.iterdir()}
+                with self.assertRaisesRegex(ValueError, "ledger"):
+                    if stage == "checkpoint":
+                        with patch.object(records, "now", return_value=CHECKPOINT_AT):
+                            study.compare(seal=True)
+                    else:
+                        with patch.object(records, "now", return_value=SUBMIT_AT):
+                            confirmation.confirm(log, review(checkpoint))
+                self.assertEqual({p: p.read_bytes() for p in log.root.iterdir()}, original)
+                self.assertEqual(study.compare()["signals"][0]["confirmation"], "PENDING")
+
+    def test_historical_rollback_cannot_enter_an_earlier_handoff(self):
+        for stage in ("checkpoint", "repeat", "submission", "valid"):
+            with self.subTest(stage=stage):
+                log = self.ledger()
+                study = collect(log)
+                if stage == "checkpoint":
+                    retry(study, "2026-04-01T05:00:00Z")
+                    proof, _ = confirmation._proof(log, study.compare())
+                    log = historical(log, kind="checkpoint", at=CHECKPOINT_AT,
+                                     plan_receipt=study.receipt, evidence=proof)
+                    study.log = log
+                else:
+                    with patch.object(records, "now", return_value=CHECKPOINT_AT):
+                        study.compare(seal=True)
+                if stage == "repeat":
+                    retry(study, "2026-04-01T03:01:00.000001Z")
+                repeat = fresh()
+                study.record(repeat, at=REPEAT_END)
+                if stage == "submission":
+                    retry(study, "2026-04-01T05:00:00Z", "repeat")
+                inspection = dict(format="probe-confirmation-1", plan_receipt=study.receipt,
+                                  checkpoint=log.checkpoints[study.receipt]["receipt"],
+                                  reviewer="audit-team", independent=True,
+                                  reviewed_at="2026-04-01T02:00:00Z", evidence="notes",
+                                  corroborates={"change": True})
+                log = historical(log, kind="confirmation", at=SUBMIT_AT, plan_receipt=study.receipt,
+                                 repeat_receipt=log.trials[repeat["trial"]]["finish"]["receipt"],
+                                 review=inspection)
+                if stage == "valid":
+                    study.log = log
+                    retry(study, "2026-04-01T05:00:00Z", "repeat")
+                before = {p: p.read_bytes() for p in log.root.iterdir()}
+                reopened = records.Log(log.root, read_only=True)
+                result = analysis.compare(reopened, plan=study.receipt)
+                self.assertEqual(result["independent_review"]["review"], inspection)
+                signal, = result["signals"]
+                self.assertEqual(signal["status"], "RECHECK_DECLINE")
+                self.assertEqual(signal["confirmation"],
+                                 "CORROBORATED" if stage == "valid" else "INSUFFICIENT")
+                data = frame(study, delivery("D", "2026-04-01T04:30:00Z"))
+                key, _ = sampling.sample(data, reopened)
+                self.assertEqual(len(key["cases"]), int(stage == "valid"))
+                self.assertEqual({p: p.read_bytes() for p in log.root.iterdir()}, before)

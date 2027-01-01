@@ -175,7 +175,8 @@ class ProtocolTests(unittest.TestCase):
 
     def test_registration_cannot_reuse_periods_or_rewrite_history(self):
         log = self.ledger()
-        log.record(run_record("P01", "worker", 0))
+        with patch.object(records, "now", return_value="2025-12-30T13:00:00Z"):
+            log.record(dict(run_record("P01", "worker", 0), started="2025-12-30T12:00:00Z"))
         spec = spec_for(run_record("P01", "worker", 0), PERIODS)
         with self.assertRaisesRegex(ValueError, "unused"):
             Study(log, spec)

@@ -93,7 +93,7 @@ def _history(family):
             if change not in VALID + GAPS:
                 raise ValueError("unknown first comparison status")
         events[at] = signal
-    return sorted(events), events
+    return sorted(events), events, "no_signal"
 
 
 def _comparison_event(log, receipt, dimension, deadline):
@@ -131,24 +131,30 @@ def _registered(family, log, start):
     # hide a more recent incomplete window or an ambiguous deadline.
     keys = ("comparison", "task", "role", "material", "version", "grader", "conditions")
     events = {}
+    prior_gap = "no_signal"
     for receipt, registration in log.registrations.items():
         plan = registration["plan"]
         if dimension not in plan["dimensions"] or any(plan[k] != anchor["plan"][k] for k in keys):
             continue
         deadline = strict_instant(plan["until"])
-        if (deadline - start).days >= 56 or (start - deadline).days >= family["valid_days"]:
+        if (deadline - start).days >= 56:
+            continue
+        if (start - deadline).days >= family["valid_days"]:
+            # Already expired at frame start. Preserve the exclusion reason
+            # without adding out-of-window evidence to the selection receipt.
+            prior_gap = "expired"
             continue
         if deadline in events:
             raise ValueError("ambiguous matching plan deadlines for a sampling family")
         events[deadline] = _comparison_event(log, receipt, dimension, deadline)
-    return sorted(events), events
+    return sorted(events), events, prior_gap
 
 
 def _classify(history, at, valid_days):
-    times, events = history
+    times, events, prior_gap = history
     pos = bisect_right(times, at)
     if not pos:
-        return "no_signal"
+        return prior_gap
     latest = times[pos - 1]
     if (at - latest).days >= valid_days:
         return "expired"
@@ -208,7 +214,7 @@ def _draw(frame, log):
             group[state] = len(pool), chosen
             selected.extend(chosen)
     specs = {f: dict(families[f], signals=[events[t] for t in times])
-             for f, (times, events) in histories.items()}
+             for f, (times, events, _) in histories.items()}
     normalized = dict(frame, families=specs, deliveries=deliveries)
     receipt = digest([normalized, sorted(selected)])
     cases = {}

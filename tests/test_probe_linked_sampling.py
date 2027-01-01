@@ -98,6 +98,28 @@ class LinkedSampling(unittest.TestCase):
             self.assertEqual(len(key["cases"]), 1)
             self.assertEqual(sampling.followup(data, labels, other)["groups"][0]["unflagged"]["eligible"], 1)
 
+    def test_signal_expired_before_the_frame_is_distinct_from_no_prior_signal(self):
+        log = self.new()
+        study = collect(log)
+        confirm(study)
+        # The deadline is April 1 UTC. Neither moving the frame by a
+        # microsecond nor putting the deadline outside the lookback should
+        # change the reason for excluding the same April 15 handoff.
+        row = delivery("late", "2026-04-15T00:00:01Z")
+        for start in ("2026-04-14T23:59:59.999999Z", "2026-04-15T00:00:00Z",
+                      "2026-04-15T00:00:00.000001Z"):
+            with self.subTest(start=start):
+                data = dict(frame(study, row), start=start)
+                key, labels = sampling.sample(data, log)
+                self.assertFalse(key["cases"])
+                group = sampling.followup(data, labels, log)["groups"][0]
+                self.assertEqual(group["unclassifiable"], {"expired": 1})
+                self.assertIsNone(group["extra_yield"])
+        early = frame(study, delivery("early", "2026-03-31T23:59:59Z"))
+        _, labels = sampling.sample(early, log)
+        group = sampling.followup(early, labels, log)["groups"][0]
+        self.assertEqual(group["unclassifiable"], {"no_signal": 1})
+
     def test_newer_incomplete_plan_displaces_older_lead_only_for_matched_conditions(self):
         from probe_rehearsal import Study
         log = self.new()

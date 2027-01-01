@@ -281,7 +281,7 @@ class Log:
         self._backdated = archived
 
     def _index_clock(self, event, conflicts):
-        """Compare every receipt to all earlier dated events, including retries."""
+        """Check receipt order and what an unscored retry can establish."""
         try:
             at = strict_instant(event.get("at"))
         except ValueError:
@@ -291,6 +291,19 @@ class Log:
             conflicts.add(self.size + 1)
         else:
             self._latest_at = at
+        if event["kind"] in ("start", "import", "finish"):
+            run = self.runs[event["trial"]]
+            if run["attempt"] > 1:
+                # Defer these conflicts during replay, just like clock
+                # reversals, so earlier checkpoints remain inspectable.
+                try:
+                    earliest = strict_instant(run["started"])
+                    if event["kind"] != "start" and run.get("elapsed_ms") is not None:
+                        earliest += timedelta(milliseconds=run["elapsed_ms"])
+                    if at < earliest:
+                        conflicts.add(self.size + 1)
+                except (ValueError, OverflowError):
+                    conflicts.add(self.size + 1)
 
     def clock_conflict(self, *entries):
         return any(e and e["sequence"] in self._backdated for e in entries)

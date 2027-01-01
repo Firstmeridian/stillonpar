@@ -167,13 +167,16 @@ def _freeze_order(log, before, after, freezes):
 
 
 def first_attempts_ordered(log, selected):
-    """An earlier import cannot break a tie between observations."""
+    """A selected trial must precede its retries, with consistent receipts."""
     starts = {(r["task"], r["role"], r["period"]): strict_instant(r["started"]) for r in selected}
     for retry in log.runs.values():
         if retry["attempt"] > 1:
             first = starts.get((retry["task"], retry["role"], retry["period"]))
-            if first is not None and strict_instant(retry["started"]) <= first:
-                return False
+            if first is not None:
+                receipts = log.trials[retry["trial"]]
+                if (strict_instant(retry["started"]) <= first
+                        or log.clock_conflict(receipts["start"], receipts.get("finish"))):
+                    return False
     return True
 
 
@@ -247,7 +250,7 @@ def chronology(log, baselines, currents, timed, registration):
                 late_plan = True
                 issues.append("plan registered after an observation")
             if not first_attempts_ordered(log, selected.values()):
-                issues.append("retry does not strictly follow the first observation")
+                issues.append("retry timing conflicts with the first observation or ledger receipts")
             starts = [strict_instant(selected[p]["started"]) for p in baselines + currents if p in selected]
             if any(a >= b for a, b in zip(starts, starts[1:])):
                 issues.append("first observations are tied or outside the registered period order")

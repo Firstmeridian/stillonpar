@@ -36,7 +36,7 @@ def _fresh(log, registration, checkpoint, owners, lost):
         return None
     grade = plan["grader"]
     if not first_attempts_ordered(log, [run]):
-        raise ValueError("retry does not strictly follow the first confirmation trial")
+        raise ValueError("retry timing conflicts with the first confirmation trial or ledger receipts")
     if not _complete(run, grade) or run.get("elapsed_ms") is None:
         raise ValueError("incomplete confirmation trial")
     if (any(run.get(k) != v for k, v in plan["conditions"].items())

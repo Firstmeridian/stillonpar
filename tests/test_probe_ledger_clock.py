@@ -151,3 +151,72 @@ class ReceiptClock(unittest.TestCase):
                 key, _ = sampling.sample(data, reopened)
                 self.assertEqual(len(key["cases"]), int(stage == "valid"))
                 self.assertEqual({p: p.read_bytes() for p in log.root.iterdir()}, before)
+
+    def test_future_or_unfinished_imported_retry_cannot_support_a_decline(self):
+        for elapsed, receipt, eligible in (
+                (0, "2026-04-01T08:00:00.000001+08:00", False),
+                (2, "2026-04-01T00:00:00.001000Z", False),
+                (2, "2026-04-01T00:00:00.002001Z", True),
+                (None, "2026-04-01T00:00:00.000001Z", False),
+                (None, "2026-04-01T00:00:00.000002Z", True)):
+            with self.subTest(elapsed=elapsed, receipt=receipt):
+                log = self.ledger()
+                study = collect(log)
+                extra = run_record("P01", "worker", 18)
+                extra.update(period="p15", started="2026-04-01T00:00:00.000002Z", elapsed_ms=elapsed)
+                if elapsed == 2:
+                    extra["started"] = "2026-04-01T00:00:00.000001Z"
+                study.record(extra, at=receipt)
+                initial = {p: p.read_bytes() for p in log.root.iterdir()}
+                for current in (log, records.Log(log.root, read_only=True)):
+                    result = analysis.compare(current, plan=study.receipt)
+                    signal, = result["signals"]
+                    self.assertEqual(signal["changes"], {"PASS_TO_FAIL": 8})
+                    self.assertEqual(signal["sign_p"], 0.0078125 if eligible else None)
+                    self.assertEqual(signal["status"], "RECHECK_DECLINE" if eligible else "INSUFFICIENT")
+                    if not eligible:
+                        self.assertIn("retry", str(result["chronology_gaps"]))
+                        with patch.object(records, "now", return_value=CHECKPOINT_AT), self.assertRaises(ValueError):
+                            study.compare(seal=True)
+                self.assertEqual(initial, {p: p.read_bytes() for p in log.root.iterdir()})
+
+    def test_mistimed_retry_blocks_only_confirmation_and_preserves_old_receipts(self):
+        log = self.ledger()
+        study = collect(log)
+        with patch.object(records, "now", return_value=CHECKPOINT_AT):
+            checkpoint = study.compare(seal=True)
+        repeat = fresh()
+        study.record(repeat, at=REPEAT_END)
+        retry(study, "2026-04-01T03:01:59.999999Z", "repeat")
+        inspection = review(checkpoint)
+        # An earlier build could accept this submission. The old event must
+        # remain readable, but cannot flag the next delivery.
+        old = historical(log, kind="confirmation", at=SUBMIT_AT, plan_receipt=study.receipt,
+                         repeat_receipt=log.trials[repeat["trial"]]["finish"]["receipt"], review=inspection)
+        initial = {p: p.read_bytes() for p in log.root.iterdir()}
+        result = analysis.compare(old, plan=study.receipt)
+        self.assertEqual(result["independent_review"]["review"], inspection)
+        signal, = result["signals"]
+        self.assertEqual(signal["status"], "RECHECK_DECLINE")
+        self.assertEqual(signal["confirmation"], "INSUFFICIENT")
+        self.assertIn("retry", str(result["gaps"]))
+        key, _ = sampling.sample(frame(study), old)
+        self.assertEqual(key["cases"], [])
+        self.assertEqual(initial, {p: p.read_bytes() for p in log.root.iterdir()})
+
+    def test_legacy_checkpoint_with_impossible_current_retry_remains_readable(self):
+        log = self.ledger()
+        study = collect(log)
+        extra = run_record("P01", "worker", 18)
+        extra.update(period="p15", started="2026-04-01T02:00:00Z")
+        study.record(extra, at="2026-04-01T00:10:00Z")
+        # The old seal covers the selected first grades only.
+        proof = records.digest([study.plan["comparison"], study.receipt, log.baselines,
+                                [log.trials[r["trial"]]["grades"][study.plan["grader"]]
+                                 for pair in study.compare()["pairs"] for r in (pair["before"], pair["after"])],
+                                {"change": "RECHECK_DECLINE"}])
+        saved = historical(log, kind="checkpoint", at=CHECKPOINT_AT, plan_receipt=study.receipt, evidence=proof)
+        result = analysis.compare(saved, plan=study.receipt)
+        self.assertEqual(result["checkpoint"]["evidence"], proof)
+        self.assertEqual(result["signals"][0]["status"], "INSUFFICIENT")
+        self.assertIn("retained checkpoint no longer supports confirmation", result["gaps"])

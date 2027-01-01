@@ -1,5 +1,7 @@
 """Join approved, dated clauses and independently observed outputs at exact versions."""
 
+from dataclasses import dataclass
+
 from .evaluate import evaluate
 from .history import load_histories
 from .labels import unreported
@@ -49,6 +51,32 @@ def _lookup(link, history):
     return result
 
 
+@dataclass(frozen=True)
+class _Response:
+    """Keep a last reply distinct from bounds on an unidentified last reply."""
+    source: dict | None
+    reply: dict | None = None
+    span: tuple[int | None, int | None] | None = None
+
+    @property
+    def dated(self):
+        return self.span is not None or bool(
+            self.reply and not self.reply.get("time_conflict")
+            and any(bounds(self.reply, k)[0] is not None for k in ("started_at", "completed_at")))
+
+    def follows(self, event):
+        if self.reply:
+            return precedes(event, (self.source, self.reply))
+        if self.span is not None and not event[1].get("time_conflict"):
+            first, last = self.span
+            low, high = event_span(*event)
+            if high is not None and first is not None and high < first:
+                return True
+            if low is not None and last is not None and last < low:
+                return False
+        return None
+
+
 def _delivery_response(source, gaps):
     """A truncated reply may still give a reliable cutoff, never proof of D."""
     if source and consistent_turn(source):
@@ -68,17 +96,25 @@ def _delivery_response(source, gaps):
                 # later demands, even if the last reply cannot be certified.
                 if not source["complete"]:
                     gaps.append("incomplete source, visible response used for timing only")
-                    return source, dict(last, complete=False)
-                return source, last
+                    return _Response(source, dict(last, complete=False))
+                return _Response(source, last)
             gaps.append("cannot establish the last delivery response")
-    return source, None
+            if not any(item.get("time_conflict") for item in replies):
+                # With a cycle, local position cannot select a final message.
+                # The time of the last response is still the maximum of
+                # the response times. An open upper bound stays open.
+                spans = [event_span(source, item) for item in replies]
+                first = max((lo for lo, _ in spans if lo is not None), default=None)
+                ends = [hi for _, hi in spans]
+                return _Response(source, span=(first, None if None in ends else max(ends)))
+    return _Response(source)
 
 
 def _late(response, event):
     """Use the source's full end interval if the final response is unavailable."""
-    source, reply = response
-    if reply and not reply.get("time_conflict"):
-        if precedes(response, event) is True:
+    source, reply = response.source, response.reply
+    if response.span is not None or (reply and not reply.get("time_conflict")):
+        if response.follows(event) is False:
             return "after the delivery response"
     elif source and consistent_turn(source) and not event[1].get("time_conflict"):
         _, end = bounds(source, "completed_at")
@@ -99,17 +135,17 @@ def _instructions(turn):
 def _withdrawal(turn, messages, response, cutoff):
     """Compare every possible withdrawal in the named turn to both boundaries."""
     delivery_order, response_order = set(), set()
-    source, reply = response
+    source, reply = response.source, response.reply
     for item in messages:
         event = turn, item
         low, high = event_span(*event)
-        earlier = precedes(event, response) if reply else None
+        earlier = response.follows(event)
         response_order.add({True: "before", False: "after", None: "uncertain"}[earlier])
         if low is not None and low > cutoff:
             delivery_order.add("after")
         elif high is not None and high < cutoff:
             delivery_order.add("before")
-        elif (turn is source and earlier is True and not item.get("excluded")
+        elif (turn is source and reply and earlier is True and not item.get("excluded")
               and not reply.get("excluded")):
             # Local item order can place an undated instruction before a
             # response available at handoff. Never transfer that order across turns.
@@ -139,15 +175,12 @@ def _clauses(entry, turns, response, gaps):
         elif not messages or any(m.get("excluded") for m in messages):
             reason = f"missing full user instruction at {start} by the declaration"
         else:
-            reply = response[1]
             for message in messages:
                 event = origin, message
                 if late := _late(response, event):
                     reason = f"user instruction at {start} {late}"
                     break
-                if (reply and not reply.get("time_conflict")
-                        and any(bounds(reply, field)[0] is not None for field in ("started_at", "completed_at"))
-                        and precedes(event, response) is None):
+                if response.dated and response.follows(event) is None:
                     reason = f"user instruction at {start} cannot be ordered against the delivery response"
                     break
         if rule.get("until") is not None:
@@ -257,7 +290,7 @@ def _case(entry, link, history, repo, selected):
             gaps.append(f"{stage} {ref['reason']}")
     versions = version_data["versions"]
     snapshots, sources, unchecked = _snapshots(entry, versions, gaps)
-    delivery_confirmed = bool(response[1] and response[1]["complete"])
+    delivery_confirmed = bool(response.reply and response.reply["complete"])
     if snapshots["D"] and not delivery_confirmed:
         # A verified object is not proof that it was handed over.
         snapshots["D"].pop("output_json", None)

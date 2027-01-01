@@ -660,3 +660,30 @@ class ResponseCutoff(unittest.TestCase):
                     self.assertTrue(case["delivery_confirmed"])
                     self.assertEqual(case["verdicts"], dict.fromkeys("DN", "FAIL" if start > 6050 else "UNKNOWN"))
                     self.assertEqual(case["pending"], [] if start > 6050 else ["items"])
+
+    def test_cyclic_replies_still_bound_a_cross_session_demand(self):
+        self.entry["at"] = "1970-01-01T00:00:08Z"
+        self.entry["requirements"][1].update({"from": "B", "until": None})
+        self.page("A", "size=1", 1500, answer=5800, end=8000)
+        def cycle(turn):
+            reply = turn["items"][-1]
+            turn["items"].extend((dict(reply, id="coarse", completedAtMs=None, completedAt=5),
+                                  dict(reply, id="early", completedAtMs=5100)))
+        self.modify_turn("A", cycle)
+        for when in (4000, 5000, 5799, 5800, 5950, 6100, 7000):
+            with self.subTest(when=when):
+                self.page("B", "items=3", when)
+                case = self.audit()
+                self.assertFalse(case["delivery_confirmed"])
+                self.assertIn("cannot establish the last delivery response", case["gaps"])
+                self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "FAIL" if when < 5800 else "UNKNOWN"})
+                self.assertEqual(case["pending"], [] if when < 5800 else ["items"])
+                if when >= 6000:
+                    self.assertIn("after the delivery response", " ".join(case["gaps"]))
+                elif when >= 5800:
+                    self.assertIn("cannot be ordered", " ".join(case["gaps"]))
+        self.entry["test"] = dict(source="B", item="check", assertion="items")
+        self.modify_turn("B", lambda t: t["items"].append(dict(
+            id="check", type="commandExecution", command="recorded", completedAtMs=7100,
+            status="completed", exitCode=0)))
+        self.assertIn("self-check after the delivery response", " ".join(self.audit()["gaps"]))

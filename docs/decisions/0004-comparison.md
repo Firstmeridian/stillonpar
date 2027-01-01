@@ -21,6 +21,8 @@ For a registered test and its first repeat, recompute the declared grade from th
 
 For each selected receipt, compare its timestamp with the latest dated receipt **anywhere earlier in the same ledger**. A retry does not enter the sign test, but its receipt can contradict a later event. Reject a backdated registration, checkpoint or independent submission before writing. Read older ledgers without modifying them. A backdated baseline lock cannot establish its order. If only a confirmation receipt is affected, retain the original lead and withhold corroboration. This prevents a later submission from flagging a delivery that predates it.
 
+A retry can also contradict its own receipt even when the ledger clock never goes backwards. In the selected periods a recorded start cannot follow the opening receipt. If duration is known, the resulting end cannot follow the import or finish receipt. A contradiction in the repeat period blocks confirmation only. Keep even contradictory older checkpoints readable. Append no new decision on that evidence. A repeat collected before the checkpoint permanently prevents confirmation of this lead. Mark it insufficient and plan a separate comparison.
+
 ## Consequences
 
 Original ledgers remain readable. A new registration adds event kinds earlier clients do not understand. Retain a private copy before appending and use the matching client for replay. An unsupported or corrupt chain must be investigated from saved receipts. Do not repair it by reconstructing dates or replacing missing attempts.

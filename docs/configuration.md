@@ -40,6 +40,8 @@ Text is the default. Use `--format json` to inspect the full local evidence. `au
 
 The self-contained HTML shows a limited projection of the same judgments, using aliases instead of local identifiers by default. Use `--include-labels` only after approving IDs, version and field labels for that file. The language, theme and filters run inside the page. Without JavaScript, expand individual entries manually. Evidence, status counts and patterns can still be sensitive. Keep the original JSON and inputs for replay.
 
+The audit view separates a captured command status from the process exit code. A failed command can have exit code 0. Check gaps such as a test after the response. Transcribed examples without an execution status only display the reported exit code. Neither number nor status certifies the delivery.
+
 ## Optional integrations
 
 [Skill installation](integrations.md) uses preview and confirmation. Live Codex trials and the Copilot G2 command are experimental and may cost money. Check grant, client version, permissions, model, budget and destination first. The API extension requires an operator-supplied adapter. Automatic history discovery, a hosted dashboard and automatic code changes are outside this release.

@@ -26,6 +26,10 @@ A reliably dated answer and a new instruction from another turn need a demonstra
 
 A recorded item completion must have its full feasible interval at or before the inclusive declaration boundary to establish availability. This applies to messages, tests and edits. A response spanning D still constrains a demand in another turn. Its local position cannot place a tied withdrawal before D. With an exact handoff at 5.5 s and a response completed in second 5, a precise turn end of 5.5 s establishes availability. An end of 5.501 s leaves D unknown. For items without a recorded completion, keep the legacy candidate turn end and require human confirmation of the declaration.
 
+**Evidence limits · 2027-01-01 UTC.** A correctly pinned summary or truncated page can still contain a dated answer. If a unique matching occurrence exists, retain its `timing_only` revision separately from the unresolved turn. It cannot supply a test, an approval, a complete source or a blind review. A full export by another client cannot complete this occurrence. For a source without an end, intersect the explicit response completion with its start before testing overlap.
+
+If local order and timestamps form a cycle among possible final responses, leave D unconfirmed. A demand later than every possible answer is still late. Use the maximum of the candidate lower bounds and the maximum of their upper bounds for the last completion. A missing upper bound keeps the upper side open. An ordering tie cannot support a new cross-session demand. A user message can both retire a clause and propose a new one. Check these separately. Even with a corrupted response time, a request proved earlier than the start of that source remains usable at N.
+
 Tests and edits after the declaration stay outside that delivery. An edit after a test but before delivery still warrants review. A named check after the response cannot establish coverage of the earlier claim. A later code correction or changed requirement needs separate evidence.
 
 ## Consequences and compatibility

@@ -118,13 +118,9 @@ def _raw_output(path, seen):
             if not stat.S_ISREG(info.st_mode) or identity in seen:
                 raise ValueError
             seen.add(identity)
-            raw = stream.read().decode("utf-8")
-        if not isinstance(loads(raw), dict):
-            raise ValueError
-        return raw
+            return stream.read().decode("utf-8")
     except (ValueError, OSError) as exc:
-        raise ValueError("select a separate regular UTF-8 file with one valid JSON object "
-                         "per result, without links") from exc
+        raise ValueError("select a separate regular UTF-8 file per result, without links") from exc
 
 
 def fill_results(records, requests, chosen, args):

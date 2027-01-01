@@ -351,8 +351,14 @@ def _observation_rows(args):
         for field in ("checker", "environment"):
             if unreported(label(row[field], field)):
                 raise ValueError(f"provide the actual {field} or leave the observation unfilled")
-        if not isinstance(row["output_json"], str):
-            raise ValueError("output_json must be the raw JSON result as a string")
+        # Validate both import routes before sealing. Keep literal whitespace
+        # and leave existing receipts readable under their original bindings.
+        raw = row["output_json"]
+        try:
+            if not isinstance(raw, str) or not isinstance(loads(raw), dict):
+                raise ValueError
+        except ValueError as exc:
+            raise ValueError("output_json must be a string containing one valid JSON object") from exc
         evidence = {k: v for k, v in row.items() if k not in ("entry", "stage")}
         evidence["encoding"] = encoding
         evidence["seal"] = digest(evidence)

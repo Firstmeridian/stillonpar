@@ -256,6 +256,50 @@ class GuidedPreparation(unittest.TestCase):
         case, = self.cli("audit", *self.repo, *self.files, "--input", "ready.json")["cases"]
         self.assertEqual(case["action"], "NOT_REPRODUCED")
 
+    def test_editable_template_requires_one_json_object_before_sealing_each_result(self):
+        self.raw_inputs()
+        template = read(self.root / "checks.json")
+        original = (self.root / "approved.json").read_bytes()
+        for row in template["records"]:
+            raw = (self.root / (row["stage"] + ".json")).read_bytes().decode("utf-8")
+            row.update(checker="fixture-1", environment="lab", output_json=raw)
+        current = template["records"][1]
+        valid = current["output_json"]
+        for i, bad in enumerate(("", '{"private-value":', '{"nested":{"x":1,"x":2}}',
+                                 '{"tags":NaN}', '{"x":0.10000000000000001}', "[]", "null")):
+            with self.subTest(output=bad):
+                current["output_json"] = bad
+                write(self.root / "edited.json", template)
+                name = f"bad-{i}.json"
+                self.prepare("observe", "--input", "approved.json", "--observations", "edited.json",
+                             "--out", name, error=True)
+                self.assertFalse((self.root / name).exists())
+                self.assertEqual((self.root / "approved.json").read_bytes(), original)
+
+        current["output_json"] = valid
+        write(self.root / "edited.json", template)
+        self.prepare("observe", "--input", "approved.json", "--observations", "edited.json",
+                     "--out", "ready.json")
+        entry, = read(self.root / "ready.json")["entries"]
+        for row in template["records"]:
+            self.assertEqual(entry["observations"][row["stage"]]["output_json"], row["output_json"])
+
+    def test_existing_sealed_malformed_result_stays_readable_and_unknown(self):
+        from stillonpar.prepare_bindings import digest
+
+        options = self.raw_inputs()
+        self.prepare(*options, "--result", "one", "D", self.d, "D.json", "--out", "partial.json")
+        old = read(self.root / "partial.json")
+        row = old["entries"][0]["observations"]["D"]
+        # Recreate a receipt accepted by the earlier editable-template importer.
+        row["output_json"] = '{"version":'
+        row["seal"] = digest({k: v for k, v in row.items() if k != "seal"})
+        write(self.root / "old.json", old)
+        original = (self.root / "old.json").read_bytes()
+        case, = self.cli("audit", *self.repo, *self.files, "--input", "old.json")["cases"]
+        self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "UNCHECKED"})
+        self.assertEqual((self.root / "old.json").read_bytes(), original)
+
     def test_bad_result_rejects_the_whole_import_even_after_a_valid_row(self):
         options = self.raw_inputs()
         first = ("--result", "one", "D", self.d, "D.json")

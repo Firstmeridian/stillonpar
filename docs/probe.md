@@ -130,12 +130,16 @@ A decision timestamp must not precede an earlier dated receipt anywhere in the s
 `RECHECK_DECLINE` and `RECHECK_IMPROVEMENT` request investigation. They start with `confirmation=PENDING`. For an eligible recheck, seal the comparison **before** independent inspection and before the new trial. Save the template locally.
 
 ```bash
-stillonpar probe compare --store "$log" --plan "$id" --seal --format json > "$work/checkpoint.json"
-python3 - "$work" <<'PY'
+(
+  set -C
+  stillonpar probe compare --store "$log" --plan "$id" --seal --format json > "$work/checkpoint.json"
+) && python3 - "$work" <<'PY'
 import json, sys
 from pathlib import Path
 root = Path(sys.argv[1])
 report = json.loads((root / "checkpoint.json").read_text())
+if not report.get("review_template"):
+    raise SystemExit("No review template. Inspect the gaps in checkpoint.json.")
 with (root / "inspection.json").open("x") as output:
     json.dump(report["review_template"], output, indent=2)
 PY
@@ -145,7 +149,7 @@ Have the declared independent reviewer examine the saved evidence before the rep
 
 Then collect the first trial of `run1-repeat` in a fresh session under the same conditions. Import and grade it before submitting `stillonpar probe confirm --store "$log" --input "$work/inspection.json"`. A supporting review plus a fresh failure for a decline or a fresh pass for an improvement yields `CORROBORATED`. A disagreement yields `NOT_CORROBORATED`. An invalid or reused repeat is `INSUFFICIENT`. A successful retry cannot replace a failed first repeat. Keep the initial data and inspection even when later evidence calls independence into question. One repeat checks a lead only. Reviewer independence remains a declaration. No automatic field flag, service-wide capability judgment or model identification follows.
 
-If the first repeat already exists when you try to seal, `confirmation=INSUFFICIENT`. The same applies if a different task or role occupied the repeat period and it was frozen without the planned first attempt. Inspect the repeat with `probe report`. Start a new registered comparison. The old checkpoint cannot be created retroactively. Use a fixed inspection record alias, never `HEAD`, `latest`, zeros or a missing-value label. The original inspection remains visible on older receipts even if its reference cannot support a new confirmation. A retry cannot start after its collection receipt or, when its duration is known, end after its completion receipt. Retain contradictions and check the collector's clock.
+A plain `probe compare` shows `confirmation=INSUFFICIENT` if the first repeat predates the checkpoint or if the repeat period was frozen with another task or role and no planned first attempt. In either case, creating a **new** checkpoint with `--seal` exits 2 without JSON. A redirected file may be empty. Only extract `review_template` after a successful seal that includes it. Keep existing receipts. Inspect the repeat with `probe report` and start a new registered comparison. The old checkpoint cannot be created retroactively. Use a fixed inspection record alias, never `HEAD`, `latest`, zeros or a missing-value label. The original inspection remains visible on older receipts even if its reference cannot support a new confirmation. A retry cannot start after its collection receipt or, when its duration is known, end after its completion receipt. Retain contradictions and check the collector's clock.
 
 ## Grading and comparison
 

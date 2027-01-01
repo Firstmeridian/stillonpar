@@ -130,12 +130,16 @@ stillonpar probe compare --store "$log" --plan "$id"
 `RECHECK_DECLINE` 和 `RECHECK_IMPROVEMENT` 提示调查，初始为 `confirmation=PENDING`。仅在出现符合条件的复查提示时，才在**独立检查和追加试验之前**封存比较，并把模板保存在本地。
 
 ```bash
-stillonpar probe compare --store "$log" --plan "$id" --seal --format json > "$work/checkpoint.json"
-python3 - "$work" <<'PY'
+(
+  set -C
+  stillonpar probe compare --store "$log" --plan "$id" --seal --format json > "$work/checkpoint.json"
+) && python3 - "$work" <<'PY'
 import json, sys
 from pathlib import Path
 root = Path(sys.argv[1])
 report = json.loads((root / "checkpoint.json").read_text())
+if not report.get("review_template"):
+    raise SystemExit("No review template. Inspect the gaps in checkpoint.json.")
 with (root / "inspection.json").open("x") as output:
     json.dump(report["review_template"], output, indent=2)
 PY
@@ -145,7 +149,7 @@ PY
 
 随后在新会话中按相同条件采集 `run1-repeat` 的首次尝试。导入并评分后，提交 `stillonpar probe confirm --store "$log" --input "$work/inspection.json"`。复核支持，且退化线索对应新失败、改善线索对应新通过，记为 `CORROBORATED`。不一致记为 `NOT_CORROBORATED`。追加试验无效或会话复用记为 `INSUFFICIENT`。成功的重试不能替换失败的首次追加试验。即使后续证据使独立性存疑，也保留初始数据与检查记录。一次追加试验仅用于核对线索。复核独立性仍依赖声明。不能据此自动标记实际交付、判断服务整体能力或识别模型。
 
-若尝试封存时首次确认复测已存在，则显示 `confirmation=INSUFFICIENT`。复测时期被其他任务或角色占用、又在计划的首次尝试到达前被冻结时也作同样处理。用 `probe report` 查看该次复测。另行登记比较，无法事后补建原封存点。检查记录须用固定别名，不能用 `HEAD`、`latest`、全零或缺失占位符。即使旧回执引用的材料不足以支持新确认，仍可看到原核查记录。重试不能晚于采集回执才开始，若时长已知，也不能晚于完成回执才结束。保留矛盾记录并核对采集方时钟。
+首次确认复测早于封存，或复测时期被其他任务或角色占用并在计划的首次尝试到达前被冻结，普通 `probe compare` 都会显示 `confirmation=INSUFFICIENT`。在这两种情况下用 `--seal` **新建**封存点会以状态码 2 退出，不输出 JSON。重定向文件可能为空。仅在封存成功且结果含有 `review_template` 时提取模板。保留现有回执，用 `probe report` 查看该次复测，再另行登记比较，无法事后补建原封存点。检查记录须用固定别名，不能用 `HEAD`、`latest`、全零或缺失占位符。即使旧回执引用的材料不足以支持新确认，仍可看到原核查记录。重试不能晚于采集回执才开始，若时长已知，也不能晚于完成回执才结束。保留矛盾记录并核对采集方时钟。
 
 ## 评分与比较
 

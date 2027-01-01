@@ -120,6 +120,40 @@ class HtmlCLI(unittest.TestCase):
         _, complete = self.page("audit", "--input", path)
         self.assertNotIn('class="warning"', complete)
 
+    def test_self_test_command_status_is_independent_of_exit_and_verdicts(self):
+        from stillonpar.html_report import render
+        from stillonpar.report import report
+
+        check = dict(exit_code=0, assertion="private-assertion", item="private-command")
+        data = report([dict(id="sample", checks=[], verdicts=dict(D="FAIL", N="PASS"),
+                            self_check=check)])
+        for status, english, chinese in (
+                ("completed", "completed", "已完成"), ("failed", "failed", "失败"),
+                ("interrupted", "interrupted", "已中断"), ("private-status", "Unknown", "未知")):
+            check["status"] = status
+            with self.subTest(status=status):
+                html = render(data, language="zh", include_labels=True)
+                page = Page(html)
+                self.assertEqual(page.rows[0]["data-result"], "NOT_REPRODUCED")
+                self.assertNotIn("private-", html)
+                self.assertIn("Self-test command status", page.text)
+                status_at = page.text.index("Self-test command status")
+                self.assertEqual(page.text[status_at + 1:status_at + 4], ["自测命令状态", english, chinese])
+                code_at = page.text.index("Self-test exit code")
+                self.assertEqual(page.text[code_at + 1:code_at + 3], ["自测退出码", "0"])
+
+    def test_self_test_gaps_are_visible_without_private_diagnostics(self):
+        from stillonpar.html_report import render
+        from stillonpar.report import report
+
+        data = report([dict(id="sample", checks=[], verdicts=dict(D="UNKNOWN", N="UNKNOWN"),
+                            gaps=["test event incomplete", "private-note"])])
+        html = render(data)
+        self.assertIn("test event incomplete", html)
+        self.assertIn("自测事件不完整", html)
+        self.assertNotIn("private-note", html)
+        self.assertNotIn("Self-test exit code", html)
+
     def test_review_open_finding_and_original_decisions_on_read_only_store(self):
         linked = ROOT / "acceptance/linked"
         ledger = self.linked_ledger(0o400)

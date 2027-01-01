@@ -69,6 +69,19 @@ _CHECK_REASONS = {
 }
 _STAGES = {"B": ("B · Before", "B · 起点"), "T": ("T · Self-test", "T · 自测"),
            "D": ("D · Delivery", "D · 交付"), "N": ("N · Reviewed", "N · 复核")}
+_COMMAND_STATUS = {
+    "completed": "已完成", "failed": "失败", "interrupted": "已中断",
+    "cancelled": "已取消", "canceled": "已取消", "inProgress": "进行中",
+}
+_SELF_TEST_GAPS = {
+    "test command missing or ambiguous": "自测命令缺失或无法唯一确定",
+    "test event incomplete": "自测事件不完整",
+    "test and edit order uncertain across overlapping turns": "轮次重叠，无法确定自测与修改的先后",
+    "self-check after the delivery response, cannot support the earlier claim":
+        "自测发生在交付答复之后，无法佐证先前的声明",
+    "self-check after the delivery source ended, cannot support the earlier claim":
+        "自测发生在交付轮次结束之后，无法佐证先前的声明",
+}
 
 
 def _audit(data, labels):
@@ -89,8 +102,16 @@ def _audit(data, labels):
             else:
                 value = ("Unknown", "未知")
             facts.append((label, value))
-        if case.get("self_check"):
-            facts.append((("Self-test exit code", "自测退出码"), _number(case["self_check"]["exit_code"])))
+        if test := case.get("self_check"):
+            # Transcribed examples have no command status. Never infer one from the exit code.
+            if "status" in test:
+                status = test["status"]
+                value = (status, _COMMAND_STATUS[status]) if status in _COMMAND_STATUS else ("Unknown", "未知")
+                facts.append((("Self-test command status", "自测命令状态"), value))
+            facts.append((("Self-test exit code", "自测退出码"), _number(test["exit_code"])))
+        for gap in case.get("gaps", []):
+            if gap in _SELF_TEST_GAPS:
+                facts.append((("Self-test evidence gap", "自测证据缺口"), (gap, _SELF_TEST_GAPS[gap])))
         if case.get("edit_after_test"):
             facts.append((("Edit after test", "测试后修改"), ("Review test coverage", "需复核测试覆盖")))
         elif case.get("edit_after_command"):

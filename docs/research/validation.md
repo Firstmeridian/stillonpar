@@ -13,6 +13,8 @@ The original [T01–T04 plan](../implementation/plan.md) scoped the first offlin
 
 The review process includes preparing materials, parsing logs, applying rules and using models. First rerun the parser on the same raw records. Then repeat the review on identical normalized inputs. A verdict can change even when the delivery stays the same. An independent reference is still needed to determine which verdict was correct. Subtracting one change from the other cannot assign responsibility to a particular model.
 
+RC3 fixes the [comparison method](../decisions/0004-comparison.md) before collecting a prospective series. Eight selected changes after the fact can motivate an investigation. They cannot meet that design. A separately [registered comparison](../probe.md) can request a recheck. It takes a documented independent inspection and a new matched first attempt to corroborate a lead. The [synthetic follow-up](../sampling.md) then tests whether the result was available at handoff. The [second pilot](adjudication.md) and the [field form](../prepare.md) address different outcomes. Neither supplies a real-world effect size.
+
 ## First three execution tasks
 
 | Task | Starting point and instructions | Hidden acceptance checks | Controls |

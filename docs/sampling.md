@@ -94,3 +94,20 @@ Keep each case exactly once. Set `independent_blind` to true only after confirmi
 | `initial_minutes`, `post_review_minutes` | Separate whole minutes for initial work and post-review changes, or null. |
 
 Use `followup --format json` for full precision. Each outcome reports positives, known and unavailable counts, reasons and bounds treating unknown labels first as absent then present. With complete labels, estimated defects equal the sum of each stratum’s eligible count times its sampled defect fraction. The unflagged contribution estimates missed defects. For rework, `weighted_random` weights the two sampled correction fractions by eligible counts. `extra_yield` subtracts that baseline from the flagged fraction. Its lower bound pairs the lower flagged fraction with the upper unflagged fraction, and conversely for the upper bound. Missing strata prevent a contrast. These descriptive bounds cover missing labels only. Small or clustered samples cannot establish a general benefit, model identity or cause.
+
+## Check a fictional cohort
+
+With StillOnPar installed in the active environment, run this from the repository root.
+
+```sh
+python3 -I -B tools/rework_trial.py
+```
+
+The [script](../tools/rework_trial.py) calls `sample` and `followup` in a temporary directory. The clock, three completed plans, one abandoned plan, independent-inspection declaration and 14 handoffs are all fictional. It verifies the draw and compares the estimates with an enumeration of known outcomes. The 2027-01-01 UTC replay gave the following results.
+
+| Period | Classifiable | Corrections among sampled flagged / unflagged | Weighted random | Extra yield |
+|---|---|---|---|---|
+| 1 | 5/8 | 1/2 and 2/2 | 0.80 | −0.30 |
+| 2 | 4/6 | 1 of 1 known and 0 of 1 known, one unknown on each side | [0.25, 0.75] | [0, 0.50] |
+
+The first estimate differs from the complete fictional cohort (0.60 and −0.10). Period two has one missing record and one censored follow-up. An already expired matching deadline is reported as `expired` even at the first instant of the frame. No matching history gives `no_signal`. Neither enters the estimate. See [Section 8.10 of the paper](research/paper.md) for interpretation.

@@ -4,7 +4,7 @@
 
 ## Independently verify a candidate
 
-Use the checkout for the milestone in [the handoff](records.md). Follow [AGENTS.md](../AGENTS.md) and the [acceptance plan](implementation/plan.md#t01). The [WSL guide](implementation/wsl.md) covers a clean environment. Run `python3 tools/verify.py` after each change.
+Use the checkout for the milestone in [the handoff](handoff.md). Follow [AGENTS.md](../AGENTS.md) and the [acceptance plan](implementation/plan.md). The [WSL guide](implementation/wsl.md) covers a clean environment. Run `python3 tools/verify.py` after each change.
 
 The verifier checks the documents and fixtures, builds a fresh wheel and tests it outside the source tree with standard-library `unittest`. It uses system Git for temporary repositories and Node.js for JavaScript examples. Use the [usage guide](usage.md) and [sample report](../acceptance/example.txt) for manual inspection.
 
@@ -21,7 +21,54 @@ The verifier checks the documents and fixtures, builds a fresh wheel and tests i
 | R01 · Research | Recheck [cited sources](research/validation.md) and [the four-arm pilot](research/adjudication.md). Keep unexecuted parts of the study explicit. |
 | T07 · Holdout and release | Repeat [upgrades](implementation/upgrade.md) with full local history. Recheck [study results](research/results.md) using retained inputs, noting any previously seen data. |
 
-Keep first failures and retries, record blockers and continue independent work. PR #1 closed the T01–T04 milestone. PR #2 merged CI, evidence preparation, probes, independent reviews, validation and the methods paper into `main`. Keep CI offline after installing tools. Use separate, explicitly authorized trials for services and approved public materials. Freeze rules before selecting holdouts. Branch from the latest `main` and deliver changes through a pull request. Merging, tagging and publishing each require authorization.
+Keep first failures and retries, record blockers and continue independent work. PR #1 closed the T01–T04 milestone. PR #2 merged CI, evidence preparation, probes, independent reviews, validation and the methods paper into `main`. PR #3 established the RC2 baseline for [PR #4](https://github.com/Firstmeridian/stillonpar/pull/4). Keep CI offline after installing tools. Use separate, explicitly authorized trials for services and approved public materials. Freeze rules before selecting holdouts. Branch from the latest `main` and deliver changes through a pull request. Merging, tagging and publishing each require authorization.
+
+## Repeat the RC3 checks on Linux
+
+Start with a full checkout at the intended commit and the [verification environment](handoff.md). Use a regular account. The [workflow](../.github/workflows/offline.yml) has five Python jobs plus one job for upgrades, installed trials and browser checks. Confirm all six on the exact PR revision. Check the archived inputs and tool versions separately when comparing two runs.
+
+### Read-only source
+
+Keep the active Python environment outside the temporary archive. Run the following in Bash from the checkout. Restore owner write permission **only on that disposable archive** before cleaning up. Test a read-only [evidence store](panel.md) separately.
+
+~~~bash
+set -euo pipefail
+archive="$(mktemp -d)"
+proof="$(mktemp -d)"
+git archive HEAD | tar -C "$archive" -xf -
+(
+  cd "$archive"
+  chmod -R a-w .
+  test -z "$(find . -perm /222 -print -quit)"
+  find . -type f -print0 | sort -z | xargs -0 sha256sum > "$proof/files"
+  find . -printf '%m %p\n' | sort > "$proof/modes"
+  PIP_NO_INDEX=1 python -I -B tools/verify.py
+  sha256sum --check --quiet "$proof/files"
+  find . -printf '%m %p\n' | sort | cmp - "$proof/modes"
+)
+~~~
+
+### Browser and diagrams
+
+The browser harness uses an installed CLI, local Chrome, Node.js 24 and two development tools. Permit npm access only for setup. The reports themselves need none of those tools. The following example saves screenshots and synthetic reports in a new directory.
+
+~~~bash
+set -euo pipefail
+browser="$(mktemp -d)"
+(
+  cd "$browser"
+  npm install --ignore-scripts --no-audit --no-fund --save-exact playwright-core@1.62.1
+  npm pack --ignore-scripts --silent mermaid@11.17.2
+  tar -xzf mermaid-11.17.2.tgz package/dist/mermaid.min.js
+  echo "581ed7d74bd9048d0e3a91363927d72ef22942d7722546b27f7cc29e35390eb8  package/dist/mermaid.min.js" | sha256sum --check
+)
+export NODE_PATH="$browser/node_modules"
+node tools/browser_trial.cjs --chromium "$(command -v google-chrome)" \
+  --cli "$(command -v stillonpar)" --out "$browser/results" \
+  --mermaid "$browser/package/dist/mermaid.min.js"
+~~~
+
+Check for `file_url`, seven reports, four viewport widths, twelve diagrams, no unexpected requests and no page errors. Where a managed browser blocks local files, `--memory` checks the same bytes with in-memory navigation. Record the blocked attempt and the narrower result separately. The test never needs private evidence.
 
 ## For a local fix or a future task
 

@@ -2,9 +2,9 @@
 
 [English](index.md) · [StillOnPar](../README_ZH.md)
 
-先读[使用说明](usage_ZH.md)、[样例](../acceptance/example.txt)和[记录](records_ZH.md)。独立复核可用 [WSL 指南](implementation/wsl_ZH.md)和[审计复验](implementation/goal_ZH.md)。范围见[候选版计划](implementation/plan_ZH.md)。
+先读[首次使用](getting-started_ZH.md)、[示例与命令索引](examples_ZH.md)、[配置](configuration_ZH.md)和[架构](architecture_ZH.md)。独立复核可用 [WSL 指南](implementation/wsl_ZH.md)和[审计复验](implementation/goal_ZH.md)。范围见[候选版计划](implementation/plan_ZH.md)。
 
-当前候选版的范围、证据和恢复入口见[交接](handoff_ZH.md)。已为获准编辑者备好[双语 Page 更新稿](page_ZH.md)，尚未确认发布。
+当前候选版的范围、证据和恢复入口见[交接](handoff_ZH.md)。外部 Page 由项目所有者维护。[可选的双语补充稿](page_ZH.md)介绍供复核的 RC3。
 
 ## 需要查阅和更新的文档
 
@@ -16,7 +16,7 @@
 | 怎样邀请或评估审查者？ | [审查流程](panel_ZH.md) · [Skill 与适配器](integrations_ZH.md) | 材料、权限、职责、异议或兼容性变化 |
 | 项目叫什么？ | [命名决议](decisions/0001-name_ZH.md) | 决议变化时新建后继决议，并标注承接关系 |
 | 做什么，怎样验收？ | [产品需求](spec_ZH.md) | 产品范围、约束、验收条件变化 |
-| 证据如何解释？ | [证据与架构](evidence_ZH.md) · [版本绑定决议](decisions/0002-candidate_ZH.md) | 格式、状态、判据、权限或适配行为变化 |
+| 证据如何解释？ | [证据与架构](evidence_ZH.md) · [版本绑定](decisions/0002-candidate_ZH.md) · [交付时点](decisions/0003-cutoff_ZH.md) · [比较计划](decisions/0004-comparison_ZH.md) | 格式、状态、判据、权限或适配行为变化 |
 | 开发顺序和投入如何安排？ | [开发计划](implementation/plan_ZH.md) | 调整依赖、取舍、估算或里程碑 |
 | 怎样准备本地仓库？ | [WSL Ubuntu 环境准备](implementation/wsl_ZH.md) | 前置条件、准备命令或本地检查变化 |
 | 怎样独立复验候选版？ | [Codex CLI 目标](implementation/goal_ZH.md) | 目标范围、任务顺序、必需的检查或停止条件变化 |

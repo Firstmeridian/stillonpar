@@ -2,9 +2,9 @@
 
 [简体中文](index_ZH.md) · [StillOnPar](../README.md)
 
-Start with [usage](usage.md), the [sample](../acceptance/example.txt) and [the log](records.md). The [WSL guide](implementation/wsl.md) and [audit replay](implementation/goal.md) support independent checks. See the [candidate plan](implementation/plan.md) for scope.
+Start with the [first run](getting-started.md), [examples and command index](examples.md), [configuration](configuration.md) and [architecture](architecture.md). The [WSL guide](implementation/wsl.md) and [audit replay](implementation/goal.md) support independent checks. See the [candidate plan](implementation/plan.md) for scope.
 
-For the current candidate, see [scope, evidence and recovery](handoff.md). The [bilingual Page draft](page.md) is ready for an authorized editor. Its publication has not been confirmed.
+For the current candidate, see [scope, evidence and recovery](handoff.md). The owner maintains the external Page. The [optional bilingual supplement](page.md) describes RC3 for review.
 
 ## What to read and update
 
@@ -16,7 +16,7 @@ For the current candidate, see [scope, evidence and recovery](handoff.md). The [
 | How do I invite or assess reviewers? | [Review protocol](panel.md) · [Skill and adapters](integrations.md) | Materials, permissions, roles, disputes or compatibility change. |
 | What is the project called? | [Naming decision](decisions/0001-name.md) | Record a change in a successor decision and link both decisions. |
 | What should the product do? | [Product requirements](spec.md) | Scope, constraints or acceptance criteria change. |
-| How do we interpret evidence? | [Evidence and architecture](evidence.md) · [Versioning decision](decisions/0002-candidate.md) | Formats, states, rules, permissions or adapter behavior change. |
+| How do we interpret evidence? | [Evidence and architecture](evidence.md) · [Versioning](decisions/0002-candidate.md) · [Delivery cutoff](decisions/0003-cutoff.md) · [Comparison plan](decisions/0004-comparison.md) | Formats, states, rules, permissions or adapter behavior change. |
 | What comes next and how much work is involved? | [Implementation plan](implementation/plan.md) | Dependencies, tradeoffs, estimates or milestones change. |
 | How do I prepare the local checkout? | [WSL Ubuntu setup](implementation/wsl.md) | Prerequisites, setup commands or local checks change. |
 | How do I independently verify the candidate? | [Codex CLI goal](implementation/goal.md) | The goal, task order, required checks or stopping conditions change. |
@@ -38,4 +38,4 @@ The package lives in [src/stillonpar](../src/stillonpar/) with [packaging metada
 
 The [methods paper](research/paper.md) defines the experimental units, error costs and candidate adjudication controls. Its empirical cutoff is explicit.
 
-Read the [adjudication pilot](research/adjudication.md), the [predeclared holdout protocol](research/holdout.md) and the [results](research/results.md) together. The retained measurements and subsequent replays answer different questions.
+Read the [adjudication pilots](research/adjudication.md), the [predeclared holdout protocol](research/holdout.md) and the [results](research/results.md) together. The retained measurements and subsequent replays answer different questions.

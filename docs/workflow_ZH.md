@@ -4,7 +4,7 @@
 
 ## 独立复验候选版
 
-使用[交接记录](records_ZH.md)指定的版本，遵循 [AGENTS.md](../AGENTS.md) 和[验收计划](implementation/plan_ZH.md#t01)。按 [WSL 指南](implementation/wsl_ZH.md)准备干净环境。每次变更后执行 `python3 tools/verify.py`。
+使用[交接记录](handoff_ZH.md)指定的版本，遵循 [AGENTS.md](../AGENTS.md) 和[验收计划](implementation/plan_ZH.md)。按 [WSL 指南](implementation/wsl_ZH.md)准备干净环境。每次变更后执行 `python3 tools/verify.py`。
 
 验证脚本检查文档和样例，重新构建 wheel，在源码树外用标准库 `unittest` 测试安装产物。临时仓库使用系统 Git，JavaScript 样例使用 Node.js。手工检查时可对照[使用说明](usage_ZH.md)和[示例报告](../acceptance/example.txt)。
 
@@ -21,7 +21,54 @@
 | R01 研究 | 复查[引文](research/validation_ZH.md)与[四组对照](research/adjudication_ZH.md)。明确标出未实施的研究 |
 | T07 留出与发布 | 使用完整本地历史复跑[升级](implementation/upgrade_ZH.md)，用留存输入复核[试验结果](research/results_ZH.md)，标注已接触的材料 |
 
-保留首跑与重试，记录阻塞并继续可独立完成的工作。PR #1 完成 T01–T04 里程碑，PR #2 已将 CI、证据准备、复测、独立审查、验证和方法论文合入 `main`。CI 备好工具后离线测试。真实服务及获准公开材料另行明确授权试验。先冻结规则再选留出。后续变更从最新 `main` 建分支并通过 PR 交付。合并、打标签和发布分别需要授权。
+保留首跑与重试，记录阻塞并继续可独立完成的工作。PR #1 完成 T01–T04 里程碑，PR #2 已将 CI、证据准备、复测、独立审查、验证和方法论文合入 `main`。PR #3 确立了 [PR #4](https://github.com/Firstmeridian/stillonpar/pull/4) 使用的 RC2 基线。CI 备好工具后离线测试。真实服务及获准公开材料另行明确授权试验。先冻结规则再选留出。后续变更从最新 `main` 建分支并通过 PR 交付。合并、打标签和发布分别需要授权。
+
+## 在 Linux 上复验 RC3
+
+从完整检出的指定提交和[复验环境](handoff_ZH.md)开始，使用普通账户。[工作流](../.github/workflows/offline.yml)包含五个 Python 任务和一个负责升级、安装后试验及浏览器检查的任务。核对六个任务是否都对应待审的准确提交。对比两次结果时，还要逐项核对归档输入和工具版本。
+
+### 只读源码
+
+使用临时归档以外的 Python 环境。从检出目录用 Bash 运行下列命令。清理前仅对**本次临时归档**恢复属主写权限。另行测试只读[证据账本](panel_ZH.md)。
+
+~~~bash
+set -euo pipefail
+archive="$(mktemp -d)"
+proof="$(mktemp -d)"
+git archive HEAD | tar -C "$archive" -xf -
+(
+  cd "$archive"
+  chmod -R a-w .
+  test -z "$(find . -perm /222 -print -quit)"
+  find . -type f -print0 | sort -z | xargs -0 sha256sum > "$proof/files"
+  find . -printf '%m %p\n' | sort > "$proof/modes"
+  PIP_NO_INDEX=1 python -I -B tools/verify.py
+  sha256sum --check --quiet "$proof/files"
+  find . -printf '%m %p\n' | sort | cmp - "$proof/modes"
+)
+~~~
+
+### 浏览器与图示
+
+浏览器验证使用已安装的 CLI、本地 Chrome、Node.js 24 和两个开发工具。仅在准备阶段允许访问 npm。报告本身无需这些工具。下列示例将截图和合成报告保存到新目录。
+
+~~~bash
+set -euo pipefail
+browser="$(mktemp -d)"
+(
+  cd "$browser"
+  npm install --ignore-scripts --no-audit --no-fund --save-exact playwright-core@1.62.1
+  npm pack --ignore-scripts --silent mermaid@11.17.2
+  tar -xzf mermaid-11.17.2.tgz package/dist/mermaid.min.js
+  echo "581ed7d74bd9048d0e3a91363927d72ef22942d7722546b27f7cc29e35390eb8  package/dist/mermaid.min.js" | sha256sum --check
+)
+export NODE_PATH="$browser/node_modules"
+node tools/browser_trial.cjs --chromium "$(command -v google-chrome)" \
+  --cli "$(command -v stillonpar)" --out "$browser/results" \
+  --mermaid "$browser/package/dist/mermaid.min.js"
+~~~
+
+核对 `file_url`、七份报告、四种视口宽度、十二张图，确认没有意外请求和页面错误。若受管理的浏览器禁止打开本地文件，可加 `--memory` 在内存中加载相同字节。请分别记录受阻的尝试和范围较小的验证结果。该测试不需要私人证据。
 
 ## 本地修复或后续任务的步骤
 

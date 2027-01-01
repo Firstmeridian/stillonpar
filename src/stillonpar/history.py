@@ -103,7 +103,7 @@ def _item(raw, position, where, gaps, text_mode):
     elif kind in {"userMessage", "agentMessage"}:
         if kind == "agentMessage":
             text = raw.get("text")
-            if raw.get("phase"):
+            if raw.get("phase") is not None:
                 item["phase"] = _identifier(raw["phase"])
         else:
             content = raw.get("content", [])

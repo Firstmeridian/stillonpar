@@ -327,6 +327,12 @@ class PreparationCounterexamples(unittest.TestCase):
             self.assertEqual(draft["at"], self.entry["at"])
 
     def test_precise_end_or_event_limits_a_supporting_start_known_only_to_the_second(self):
+        self.check_open_source("size=3", False)
+
+    def test_coarse_withdrawal_context_uses_its_own_time_not_source_overlap(self):
+        self.check_open_source("withdraw version", True)
+
+    def check_open_source(self, message, withdrawal):
         other = self.overlapping()
         start = self.turn["startedAt"]
         page = json.loads(self.page.read_text())
@@ -340,11 +346,16 @@ class PreparationCounterexamples(unittest.TestCase):
         support = page["data"][0]
         support.update(startedAt=start + 6, completedAt=start + 6)
         support["items"] = [support["items"][0]]
+        support["items"][0]["content"][0]["text"] = message
         inputs = ("--repo", self.repo, "--index", self.index, "--index", other)
         for n, (end, event, ok) in enumerate(((6050, 6030, True), (6050, None, True),
                                               (None, 6030, True), (None, None, False),
                                               (None, 5999, False), (6200, 6101, False))):
             with self.subTest(end=end, event=event):
+                # Ordinary support needs an overlap witness. A withdrawal
+                # may follow the reply or span it, provided the complete
+                # messages establish order before the handoff at +7 s.
+                valid_waiver = withdrawal and event != 5999
                 support["completedAtMs"] = start * 1000 + end if end else None
                 support["items"][0]["completedAtMs"] = start * 1000 + event if event else None
                 write(path, page)
@@ -354,10 +365,19 @@ class PreparationCounterexamples(unittest.TestCase):
                 result = invoke(self.root, "prepare", "draft", *inputs,
                                 "--turn", change["token"], "--turn", delivery["token"],
                                 "--at", stamp(start + 7), "--suggest", "--out", out)
-                self.assertEqual(result.returncode, 0 if ok else 2, result.stderr)
-                self.assertEqual(out.exists(), ok)
-                if ok:
-                    self.assertEqual(json.loads(out.read_text())["entries"][0]["source"], "U2")
+                self.assertEqual(result.returncode, 0 if ok or valid_waiver else 2, result.stderr)
+                self.assertEqual(out.exists(), ok or valid_waiver)
+                if ok or valid_waiver:
+                    entry, = json.loads(out.read_text())["entries"]
+                    self.assertEqual(entry["source"], "U2")
+                    if valid_waiver:
+                        self.assertEqual(entry["requirements"][0]["until"], "U1")
+                        preview = self.cli("prepare", "approve", *inputs, "--input", out)
+                        waiver, = preview["entries"][0]["withdrawal_evidence"]
+                        self.assertEqual(waiver["at_delivery"], "before")
+                        self.assertEqual(waiver["status"], "withdrawn")
+                        if event == 6101:
+                            self.assertEqual(waiver["relative_to_response"], "after")
                 else:
                     self.assertIn("chronological order", result.stderr)
 

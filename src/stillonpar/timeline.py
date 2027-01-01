@@ -109,11 +109,6 @@ def bind(entry, by_turn):
     withdrawals = {rule["until"] for rule in records(entry.get("requirements", []), "requirements")
                    if isinstance(rule.get("until"), str)}
     references = records(entry.get("turns", []), "turns")
-    source_end = None
-    if withdrawals and references and references[-1].get("id") == entry.get("source"):
-        _, _, sources = _choices(references[-1], by_turn)
-        if len(sources) == 1 and turn_end_us(sources[0]) is not None:
-            source_end = bounds(sources[0], "completed_at")[1]
     previous_start = latest_start = None
     session_starts = {}
     cutoff = epoch_us(strict_instant(entry["at"]))
@@ -127,11 +122,11 @@ def bind(entry, by_turn):
         found = choices[0] if len(choices) == 1 else None
         excluded = []
         when, latest = bounds(found, "started_at") if found else (None, None)
-        # A named withdrawal may have its own later turn, even after the
-        # delivery session closed. Keep its exact pin and excluded positions.
-        # It does not have to overlap the source to establish its own time.
-        withdrawal = (alias in withdrawals and alias != entry.get("source") and when is not None
-                      and (when > cutoff or (source_end is not None and when > source_end)))
+        # A named withdrawal has its own effective time. Requiring overlap
+        # would discard a waiver between a dated reply and the handoff when
+        # the source end is absent. The clause checks still require the actual
+        # user messages and their order. Never infer that from alias order.
+        withdrawal = alias in withdrawals and alias != entry.get("source")
         if when is not None and when > cutoff:
             gaps.append(f"{alias} starts after the declaration")
             if not withdrawal:

@@ -43,7 +43,7 @@ def _lookup(link, history):
 
 def _delivery_response(source, gaps):
     """A truncated reply may still give a reliable cutoff, never proof of D."""
-    if source and source["complete"]:
+    if source and consistent_turn(source):
         replies = [item for item in source["items"] if item["type"] == "agentMessage"
                    and item.get("phase") in (None, "final_answer")]
         if replies:
@@ -56,6 +56,11 @@ def _delivery_response(source, gaps):
                     last = reply
             if all(precedes((source, item), (source, last)) is True
                    for item in replies if item is not last):
+                # A visibly dated response in a partial export still limits
+                # later demands, even if the last reply cannot be certified.
+                if not source["complete"]:
+                    gaps.append("incomplete source, visible response used for timing only")
+                    return source, dict(last, complete=False)
                 return source, last
             gaps.append("cannot establish the last delivery response")
     return source, None
@@ -131,7 +136,8 @@ def _clauses(entry, turns, response, gaps):
                 if late := _late(response, event):
                     reason = f"user instruction at {start} {late}"
                     break
-                if (reply and not reply.get("time_conflict") and bounds(reply, "completed_at")[0] is not None
+                if (reply and not reply.get("time_conflict")
+                        and any(bounds(reply, field)[0] is not None for field in ("started_at", "completed_at"))
                         and precedes(event, response) is None):
                     reason = f"user instruction at {start} cannot be ordered against the delivery response"
                     break

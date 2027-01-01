@@ -426,3 +426,96 @@ class ResponseCutoff(unittest.TestCase):
                 self.assertEqual(case["action"], expected)
                 self.assertEqual(case["pending"], ["items"] if expected == "RECOVER" else [])
                 self.assertEqual(case["withdrawal_evidence"][0]["relative_to_response"], "after")
+
+    def test_named_withdrawal_does_not_need_to_overlap_an_open_reply(self):
+        self.entry["at"] = "1970-01-01T00:00:06Z"
+        self.page("A", "size=1 items=3", 1400, answer=5200, end=None)
+        common = ("--repo", "repo", "--index", "A.json", "--index", "B.json")
+        for when, action, status in ((5700, "PASS", "withdrawn"), (6000, "RECOVER", "pending"),
+                                     (6200, "FIX", "active")):
+            with self.subTest(when=when):
+                self.page("B", "withdraw items", when, end=7300)
+                self.modify_turn("B", lambda row: row.update(startedAtMs=5600))
+                result = self.audit()
+                self.assertEqual(result["action"], action)
+                self.assertTrue(result["delivery_confirmed"])
+                waiver, = result["withdrawal_evidence"]
+                self.assertEqual((waiver["status"], waiver["relative_to_response"]), (status, "after"))
+                listing = invoke(self.root, "prepare", "list", *common, "--format", "json")
+                source, change = json.loads(listing.stdout)["turns"]
+                draft = f"draft-{when}.json"
+                proposed = invoke(self.root, "prepare", "draft", *common,
+                                  "--turn", change["token"], "--turn", source["token"],
+                                  "--at", self.entry["at"], "--expect", "U2", "size", "1",
+                                  "--expect", "U2..U1", "items", "3", "--out", draft)
+                self.assertEqual(proposed.returncode, 0, proposed.stderr)
+                preview = invoke(self.root, "prepare", "approve", *common, "--input", draft,
+                                 "--format", "json")
+                self.assertEqual(preview.returncode, 2 if status == "pending" else 0, preview.stderr)
+                if status == "pending":
+                    self.assertIn("needs review", preview.stderr)
+                else:
+                    self.assertEqual(json.loads(preview.stdout)["entries"][0]["withdrawal_evidence"][0]
+                                     ["status"], status)
+
+    def test_only_named_context_can_follow_an_open_source_in_start_order(self):
+        self.entry["at"] = "1970-01-01T00:00:06Z"
+        self.page("A", "size=1 items=3", 1400, answer=5200, end=None)
+        self.page("B", "withdraw items", 5700)
+        self.modify_turn("B", lambda turn: turn.update(startedAtMs=5600))
+        self.entry["requirements"][1].pop("until")
+        (self.root / "manual.json").write_text(json.dumps({"format": "review-1", "entries": [self.entry]}))
+        result = invoke(self.root, "audit", "--input", "manual.json", "--repo", "repo",
+                        "--index", "A.json", "--index", "B.json")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("chronological order", result.stderr)
+
+    def test_complete_reply_with_only_start_obeys_the_same_time_interval(self):
+        self.entry["at"] = "1970-01-01T00:00:06Z"
+        self.entry["requirements"][1].update({"from": "B", "until": None})
+        for coarse in (False, True):
+            for when in (5199, 5200, 5300, 5500, 5501):
+                with self.subTest(coarse=coarse, when=when):
+                    self.page("A", "size=1", 1400, answer=5200, end=5500)
+                    def span(turn):
+                        reply = turn["items"][-1]
+                        reply.update(startedAtMs=5200, completedAtMs=None)
+                        if coarse:
+                            reply["completedAt"] = 5
+                    self.modify_turn("A", span)
+                    self.page("B", "items=3", when)
+                    case = self.audit()
+                    self.assertTrue(case["delivery_confirmed"])
+                    self.assertEqual(case["verdicts"], dict.fromkeys("DN", "FAIL" if when < 5200 else "UNKNOWN"))
+                    self.assertEqual(case["pending"], [] if when < 5200 else ["items"])
+
+    def test_partial_source_cannot_erase_a_visible_reply_boundary(self):
+        self.entry["at"] = "1970-01-01T00:00:06Z"
+        self.entry["requirements"] = [dict(self.entry["requirements"][1], **{"from": "B", "until": None})]
+        for where in ("page", "turn", "item"):
+            self.page("A", "size=1", 1400, answer=5200, end=5500)
+            path = self.root / "A-page.json"
+            page = json.loads(path.read_text())
+            turn = page["data"][0]
+            {"page": page, "turn": turn, "item": turn["items"][-1]}[where]["truncated"] = True
+            path.write_text(json.dumps(page))
+            for when in (5199, 5200, 5300):
+                with self.subTest(where=where, when=when):
+                    self.page("B", "items=3", when)
+                    case = self.audit()
+                    self.assertFalse(case["delivery_confirmed"])
+                    self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "FAIL" if when < 5200 else "UNKNOWN"})
+                    self.assertEqual(case["pending"], [] if when < 5200 else ["items"])
+
+    def test_falsey_malformed_phase_does_not_mean_unphased_completion(self):
+        self.page("B", "withdraw items", 4700)
+        for phase in (False, 0, [], {}, "", None):
+            with self.subTest(phase=phase):
+                self.page("A", "size=1 items=3", 1400, answer=5200, end=5500)
+                self.modify_turn("A", lambda turn: turn["items"][-1].update(phase=phase))
+                if phase is None:
+                    self.assertTrue(self.audit()["delivery_confirmed"])
+                else:
+                    result = invoke(self.root, "history", "--index", "A.json", "--format", "json")
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn("history identifier", result.stderr)

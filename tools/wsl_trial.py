@@ -323,19 +323,29 @@ def validate(data):
         return
     if (not all(_count(data[k]) for k in audit) or data["available_actions"] < n
             or max(data["missing_D"], data["missing_N"]) > n
-            or data["unknown_verdicts"] + data["unchecked_verdicts"] > 2 * n):
+            or (not n and (data["mapping_corrections"] or data.get("pending_clauses")))):
         raise ValueError
     missing = data["missing_D"] + data["missing_N"]
+    unchecked = data["unchecked_verdicts"]
+    uncertain = data["unknown_verdicts"] + unchecked
+    if unchecked > 2 * n - missing or uncertain > 2 * n:
+        raise ValueError
+    # Without a source turn no clause is active and no delivery is
+    # confirmed. Only an exact N can still be marked UNCHECKED.
+    if not data["turns"] and (uncertain != 2 * n or unchecked > n - data["missing_N"]
+                              or (current and data["unconfirmed_deliveries"] != n)):
+        raise ValueError
     _derived(data["missing_version_fraction"], _fraction(missing, 2 * n))
     if current:
         reasons = data["missing_reasons"]
         unavailable = data["missing_observations"]
-        # An unchecked slot lacks an observation. An unconfirmed D either
-        # lacks a version or cannot be attributed to a delivery.
+        # An unconfirmed D with an exact version lacks an attributable
+        # observation. Review removes it from the UNCHECKED slots.
+        unconfirmed = data["unconfirmed_deliveries"]
         if (not isinstance(reasons, dict) or set(reasons) != set(REASONS)
                 or not all(_count(v) for v in reasons.values()) or sum(reasons.values()) != missing
-                or not data["unchecked_verdicts"] <= unavailable <= 2 * n - missing
-                or data["unconfirmed_deliveries"] > min(n, data["missing_D"] + unavailable)):
+                or unconfirmed > n
+                or not unchecked + max(0, unconfirmed - data["missing_D"]) <= unavailable <= 2 * n - missing):
             raise ValueError
         _derived(data["missing_observation_fraction"], _fraction(unavailable, 2 * n - missing))
 

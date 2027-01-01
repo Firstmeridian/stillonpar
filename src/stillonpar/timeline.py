@@ -76,8 +76,10 @@ def _response_proves_overlap(turn, last_start, cutoff):
     for item in turn["items"]:
         if (item["type"] == "agentMessage" and item.get("phase") in (None, "final_answer")
                 and item["complete"] and not item.get("time_conflict")):
-            low, high = bounds(item, "completed_at")
-            if low is not None and last_start <= low <= high <= cutoff:
+            # A precise item start can narrow a whole-second completion.
+            # No explicit completion means there is no upper bound here.
+            low, high = event_span(turn, item)
+            if high is not None and last_start <= low <= high <= cutoff:
                 return True
     return False
 
@@ -96,10 +98,12 @@ def _supplied_pins(ref):
 def _choices(ref, by_turn):
     key = label(ref.get("thread"), "thread"), label(ref.get("turn"), "turn")
     version = label(ref["source_version"], "source version") if "source_version" in ref else None
-    choices = [turn for turn in by_turn.get(key, ())
+    matches = [turn for turn in by_turn.get(key, ())
                if all(k not in ref or ref[k] == turn[k] for k in ("branch", "revision"))
-               and (version is None or version in full_sources(turn))]
-    return key, version, choices
+               and (version is None or version in turn["sources"])]
+    choices = [turn for turn in matches if version is None or version in full_sources(turn)]
+    partial = matches[0] if not choices and len(matches) == 1 else None
+    return key, version, choices, partial
 
 
 def bind(entry, by_turn):
@@ -118,7 +122,7 @@ def bind(entry, by_turn):
         if alias in aliases:
             raise ValueError("duplicate turn alias")
         aliases.add(alias)
-        key, version, choices = _choices(ref, by_turn)
+        key, version, choices, partial = _choices(ref, by_turn)
         found = choices[0] if len(choices) == 1 else None
         excluded = []
         when, latest = bounds(found, "started_at") if found else (None, None)
@@ -131,7 +135,9 @@ def bind(entry, by_turn):
             gaps.append(f"{alias} starts after the declaration")
             if not withdrawal:
                 found = None
-        if not found:
+        if partial is not None:
+            gaps.append(f"{alias} lacks a full page from the selected source version")
+        elif not found:
             reason = "missing or future" if len(choices) < 2 else "ambiguous"
             gaps.append(f"{alias} has a {reason} turn reference")
         else:
@@ -174,6 +180,16 @@ def bind(entry, by_turn):
             bound["source_version"] = version
         elif not found and (pins := _supplied_pins(ref)):
             bound["supplied"] = pins
+        # A matching partial occurrence can constrain a later demand. Keep
+        # the binding unresolved so approval and review still require the
+        # complete selected source, even when another client has a full copy.
+        if partial and alias == entry.get("source"):
+            start = bounds(partial, "started_at")[0]
+            if start is None or start <= cutoff:
+                bound["timing_only"] = {k: partial[k] for k in ("revision", "branch")}
+                end = turn_end_us(partial)
+                excluded.extend(item["position"] for item in partial["items"]
+                                if item["type"] == "agentMessage" and not _available(partial, item, cutoff, end))
         refs.append(bound)
     edit_after_command = edit_after(visible)
     if edit_after_command is None:

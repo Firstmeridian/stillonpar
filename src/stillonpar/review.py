@@ -17,7 +17,13 @@ def _lookup(link, history):
     result = {}
     cutoff = epoch_us(strict_instant(link["at"]))
     for ref in link["turns"]:
-        turn = turns.get((ref["thread"], ref["turn"], ref["revision"], ref["branch"]))
+        selected = ref.get("timing_only", ref)
+        turn = turns.get((ref["thread"], ref["turn"], selected["revision"], selected["branch"]))
+        if turn and "timing_only" in ref:
+            # A different occurrence may have supplied the complete payload.
+            # The selected one can supply response timing only.
+            turn = dict(turn, complete=False, full_request=False,
+                        items=[item for item in turn["items"] if item["type"] == "agentMessage"])
         if turn and ref["excluded_positions"]:
             excluded = set(ref["excluded_positions"])
             # Approvals name a turn, not a particular user message. Keep

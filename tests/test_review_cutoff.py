@@ -571,3 +571,92 @@ class ResponseCutoff(unittest.TestCase):
         self.assertEqual(result["pending"], ["items"])
         self.assertEqual(result["withdrawal_evidence"][0]["at_delivery"], "uncertain")
         self.assertEqual(result["verdicts"], {"D": "UNKNOWN", "N": "UNKNOWN"})
+
+    def test_pinned_partial_source_retains_only_the_visible_response_boundary(self):
+        self.entry.update(at="1970-01-01T00:00:06Z")
+        self.entry["requirements"][1].update({"from": "B", "until": None})
+        self.page("A", "size=1", 1500, answer=5000, end=6000)
+        self.page("B", "items=3", 4900)
+        resolved = self.audit()["turns"][-1]
+        self.entry["turns"][-1].update(branch=resolved["branch"], revision=resolved["revision"],
+                                      source_version="codex-cli 0.172.0-alpha.2")
+        original = (self.root / "A.json").read_text()
+        page = json.loads((self.root / "A-page.json").read_text())
+        for partial in ("page", "summary"):
+            index = json.loads(original)
+            if partial == "summary":
+                index["pages"][0]["params"]["itemsView"] = "summary"
+            (self.root / "A.json").write_text(json.dumps(index))
+            (self.root / "A-page.json").write_text(json.dumps(dict(page, truncated=partial == "page")))
+            for when in (4900, 5000, 5500):
+                with self.subTest(partial=partial, when=when):
+                    self.page("B", "items=3", when)
+                    case = self.audit()
+                    self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "FAIL" if when < 5000 else "UNKNOWN"})
+                    self.assertEqual(case["pending"], ["size"] if when < 5000 else ["size", "items"])
+                    self.assertFalse(case["delivery_confirmed"])
+                    self.assertIsNone(case["turns"][-1]["revision"])
+                    self.assertEqual(case["turns"][-1]["timing_only"]["revision"], resolved["revision"])
+                    self.assertIn("visible response used for timing only", " ".join(case["gaps"]))
+            common = ("--index", "A.json", "--index", "B.json", "--repo", "repo")
+            listing = invoke(self.root, "prepare", "list", *common, "--format", "json")
+            source, support = json.loads(listing.stdout)["turns"]
+            draft = partial + ".json"
+            result = invoke(self.root, "prepare", "draft", *common, "--turn", support["token"],
+                            "--turn", source["token"], "--at", self.entry["at"], "--expect",
+                            "U1", "items", "3", "--out", draft)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            preview = invoke(self.root, "prepare", "approve", *common, "--input", draft)
+            self.assertEqual(preview.returncode, 2, preview.stderr)
+            self.assertIn("turn 2 is unavailable", preview.stderr)
+
+    def test_other_full_occurrence_cannot_complete_a_pinned_summary_or_supply_wrong_timing(self):
+        self.entry["requirements"][1].update({"from": "B", "until": None})
+        self.page("A", "size=1", 1500, answer=5000, end=6000)
+        self.page("B", "items=3", 5500)
+        resolved = self.audit()["turns"][-1]
+        ref = self.entry["turns"][-1]
+        ref.update(branch=None, revision=resolved["revision"], source_version="codex-cli 0.172.0-alpha.2")
+        index = json.loads((self.root / "A.json").read_text())
+        (self.root / "other.json").write_text(json.dumps(dict(index, source="codex-cli 0.180.0")))
+        index["pages"][0]["params"]["itemsView"] = "summary"
+        (self.root / "A.json").write_text(json.dumps(index))
+        for version, pending, confirmed in (("0.172.0-alpha.2", ["size", "items"], False),
+                                            ("0.180.0", ["items"], True),
+                                            ("1.0.0", ["size"], False)):
+            with self.subTest(version=version):
+                ref["source_version"] = "codex-cli " + version
+                data = dict(format="review-1", entries=[self.entry])
+                (self.root / "review.json").write_text(json.dumps(data))
+                for first, second in (("other", "A"), ("A", "other")):
+                    result = invoke(self.root, "audit", "--input", "review.json", "--repo", "repo",
+                                    "--index", first + ".json", "--index", second + ".json",
+                                    "--index", "B.json", "--format", "json")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    case = json.loads(result.stdout)["cases"][0]
+                    self.assertEqual(case["delivery_confirmed"], confirmed)
+                    self.assertEqual(case["pending"], pending)
+                    self.assertEqual(bool(case["turns"][-1]["revision"]), confirmed)
+
+    def test_open_turn_overlap_respects_a_precise_start_in_the_completion_second(self):
+        self.entry["at"] = "1970-01-01T00:00:07Z"
+        self.entry["requirements"][1].update({"from": "B", "until": None})
+        self.page("B", "items=3", 6050, end=6050)
+        self.modify_turn("B", lambda t: t.update(startedAtMs=6020))
+        for start in (6100, 6051, 6050, 6000, None):
+            with self.subTest(start=start):
+                self.page("A", "size=1", 1500, answer=6200, end=None)
+                self.modify_turn("A", lambda t: t["items"][-1].update(
+                    completedAtMs=None, completedAt=6, startedAtMs=start))
+                if start is None or start < 6020:
+                    data = dict(format="review-1", entries=[self.entry])
+                    (self.root / "review.json").write_text(json.dumps(data))
+                    result = invoke(self.root, "audit", "--input", "review.json", "--repo", "repo",
+                                    "--index", "A.json", "--index", "B.json")
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn("chronological order", result.stderr)
+                else:
+                    case = self.audit()
+                    self.assertTrue(case["delivery_confirmed"])
+                    self.assertEqual(case["verdicts"], dict.fromkeys("DN", "FAIL" if start > 6050 else "UNKNOWN"))
+                    self.assertEqual(case["pending"], [] if start > 6050 else ["items"])

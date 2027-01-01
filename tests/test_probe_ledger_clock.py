@@ -240,3 +240,46 @@ class ReceiptClock(unittest.TestCase):
         self.assertIn("evidence", str(result["gaps"]))
         self.assertEqual(result["signals"][0]["confirmation"], "INSUFFICIENT")
         self.assertEqual(sampling.sample(frame(study), reopened)[0]["cases"], [])
+
+    def test_frozen_repeat_period_without_the_registered_role_cannot_be_pending(self):
+        for sealed in (False, True):
+            with self.subTest(sealed=sealed):
+                log = self.ledger()
+                study = collect(log)
+                if sealed:
+                    with patch.object(records, "now", return_value=CHECKPOINT_AT):
+                        study.compare(seal=True)
+                other = run_record("P01", "reviewer", 18)
+                other.update(period="repeat", started="2026-04-01T01:20:00Z")
+                study.record(other, at="2026-04-01T01:25:00Z")
+                self.assertEqual(study.compare()["signals"][0]["confirmation"], "PENDING")
+                study.freeze("repeat", at="2026-04-01T01:30:00Z")
+                initial = {p: p.read_bytes() for p in log.root.iterdir()}
+                result = study.compare()
+                self.assertEqual(result["signals"][0]["confirmation"], "INSUFFICIENT")
+                self.assertIn("frozen", str(result["gaps"]))
+                self.assertNotIn("review_template", result)
+                if not sealed:
+                    with patch.object(records, "now", return_value=SUBMIT_AT), self.assertRaisesRegex(
+                            ValueError, "frozen"):
+                        study.compare(seal=True)
+                self.assertEqual(initial, {p: p.read_bytes() for p in log.root.iterdir()})
+                if not sealed:
+                    # An earlier build allowed the seal. Keep its receipt readable.
+                    proof, _ = confirmation._proof(log, result)
+                    reopened = historical(log, kind="checkpoint", at=SUBMIT_AT,
+                                          plan_receipt=study.receipt, evidence=proof)
+                    saved = analysis.compare(reopened, plan=study.receipt)
+                    self.assertEqual(saved["checkpoint"]["evidence"], proof)
+                    self.assertEqual(saved["signals"][0]["confirmation"], "INSUFFICIENT")
+
+    def test_freezing_after_a_matched_first_repeat_does_not_hide_valid_evidence(self):
+        log = self.ledger()
+        study = collect(log)
+        with patch.object(records, "now", return_value=CHECKPOINT_AT):
+            checkpoint = study.compare(seal=True)
+        study.record(fresh(), at=REPEAT_END)
+        study.freeze("repeat", at="2026-04-01T03:02:00Z")
+        with patch.object(records, "now", return_value=SUBMIT_AT):
+            result = confirmation.confirm(log, review(checkpoint))
+        self.assertEqual(result["signals"][0]["confirmation"], "CORROBORATED")

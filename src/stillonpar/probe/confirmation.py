@@ -72,7 +72,16 @@ def annotate(log, result, owners, lost, seal):
     checkpoint = log.checkpoints.get(receipt)
     if seal and not targets:
         raise ValueError("only an eligible recheck can be sealed")
+    blocked = None
+    if targets:
+        repeat = _repeat(log, registration["plan"])
+        if not repeat and method["repeat"] in log.frozen:
+            blocked = "repeat period frozen without the registered task and role"
+        elif repeat and not checkpoint:
+            blocked = "first repeat preceded the checkpoint"
     if seal and not checkpoint:
+        if blocked:
+            raise ValueError(blocked)
         proof, _ = _proof(log, result)
         log.append(dict(kind="checkpoint", at=records.now(), plan_receipt=receipt, evidence=proof))
         checkpoint = log.checkpoints[receipt]
@@ -82,11 +91,10 @@ def annotate(log, result, owners, lost, seal):
             result["gaps"].append("retained checkpoint no longer supports confirmation")
         return
     status = "PENDING"
-    if not checkpoint and _repeat(log, registration["plan"]):
-        # The first repeat cannot be replaced or sealed retroactively.
-        result["gaps"].append("confirmation unavailable: first repeat preceded the checkpoint")
+    if blocked:
+        result["gaps"].append(f"confirmation unavailable: {blocked}")
         status = "INSUFFICIENT"
-    if checkpoint:
+    elif checkpoint:
         try:
             if result["independent_review"]:
                 records.evidence_alias(result["independent_review"]["review"]["evidence"])

@@ -70,20 +70,20 @@ class _Response:
             and any(bounds(self.reply, k)[0] is not None for k in ("started_at", "completed_at")))
 
     def follows(self, event):
-        if self.reply:
+        if self.reply and not self.reply.get("time_conflict"):
             return precedes(event, (self.source, self.reply))
-        if self.span is None and self.source and consistent_turn(self.source) and not event[1].get("time_conflict"):
-            first = bounds(self.source, "started_at")[0]
-            high = event_span(*event)[1]
-            if high is not None and first is not None and high < first:
-                return True
-        if self.span is not None and not event[1].get("time_conflict"):
+        if not self.source or not consistent_turn(self.source) or event[1].get("time_conflict"):
+            return None
+        if self.span is not None:
             first, last = self.span
-            low, high = event_span(*event)
-            if high is not None and first is not None and high < first:
-                return True
-            if low is not None and last is not None and last < low:
-                return False
+        else:
+            # A missing or contradictory reply cannot precede its own turn.
+            first, last = bounds(self.source, "started_at")[0], None
+        low, high = event_span(*event)
+        if high is not None and first is not None and high < first:
+            return True
+        if low is not None and last is not None and last < low:
+            return False
         return None
 
 

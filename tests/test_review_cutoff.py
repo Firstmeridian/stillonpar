@@ -712,3 +712,17 @@ class ResponseCutoff(unittest.TestCase):
         case = self.audit()
         self.assertEqual(case["active"], ["size", "items"])
         self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "FAIL"})
+
+    def test_invalid_reply_timing_does_not_erase_instructions_before_the_source_started(self):
+        self.entry["at"] = "1970-01-01T00:00:06Z"
+        self.entry["requirements"] = [dict(self.entry["requirements"][1], **{"from": "B", "until": None})]
+        self.page("B", "items=3", 2400, end=2600)
+        for times in (dict(completedAt=3), dict(completedAtMs=1200), dict(truncated=True)):
+            with self.subTest(times=times):
+                self.page("A", "size=1", 3500, answer=4800, end=None)
+                self.modify_turn("A", lambda t: t.update(startedAtMs=3000))
+                self.modify_turn("A", lambda t: t["items"][-1].update(times))
+                case = self.audit()
+                self.assertFalse(case["delivery_confirmed"])
+                self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "FAIL"})
+                self.assertEqual(case["active"], ["items"])

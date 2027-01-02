@@ -282,7 +282,7 @@ def _basis(data):
 
 
 def validate(data):
-    """Validate fixed fields and denominators before printing, or on a proposed return."""
+    """Check shape, arithmetic and necessary joint counts, without authenticating inputs."""
     current = data.get("format") == FORMAT
     fields = {"format", "mode", "wsl_detected", "seconds_saved", "missing_version_fraction"}
     measures, audit = set(MEASURES), set(AUDIT)
@@ -348,6 +348,21 @@ def validate(data):
                 or not unchecked + max(0, unconfirmed - data["missing_D"]) <= unavailable <= 2 * n - missing):
             raise ValueError
         _derived(data["missing_observation_fraction"], _fraction(unavailable, 2 * n - missing))
+    else:
+        # Field-1 omits these counts. Use only their observable lower bounds.
+        unconfirmed, unavailable = 0, unchecked
+
+    # D and N share the clauses. A conflict can mask an unavailable stage,
+    # but neither stage in that delivery can be UNKNOWN or UNCHECKED.
+    # Pack the uncertain verdicts in pairs to give conflicts maximum room.
+    possible_conflicts = n - (uncertain + 1) // 2
+    # Each such pair can cover at most one D and one N. Missing versions
+    # and unconfirmed D cannot be UNCHECKED. The two D gaps may coincide.
+    forced_d = max(0, max(data["missing_D"], unconfirmed) - possible_conflicts)
+    forced_n = max(0, data["missing_N"] - possible_conflicts)
+    if (forced_d + forced_n > data["unknown_verdicts"]
+            or missing + unavailable > 2 * possible_conflicts + uncertain):
+        raise ValueError
 
 
 def main():

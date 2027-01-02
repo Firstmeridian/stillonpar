@@ -61,7 +61,7 @@ def window(since=None, until=None, timezone="UTC"):
     return includes
 
 
-def _available(turn, item, cutoff, end_us):
+def available_at(turn, item, cutoff, end_us):
     """Require a completed event by D. A whole second can span the cutoff."""
     if item.get("time_conflict") or not consistent_turn(turn):
         return False
@@ -176,7 +176,7 @@ def bind(entry, by_turn):
                 latest_start = support_bound if latest_start is None else max(support_bound, latest_start)
                 session_starts[session] = max(when, session_starts.get(session, when))
             for item in found["items"]:
-                if not _available(found, item, cutoff, end_us):
+                if not available_at(found, item, cutoff, end_us):
                     excluded.append(item["position"])
                     continue
                 if item["type"] in ("commandExecution", "fileChange"):
@@ -198,7 +198,7 @@ def bind(entry, by_turn):
             bound["timing_only"] = {k: partial[k] for k in ("revision", "branch")}
             end = turn_end_us(partial)
             excluded.extend(item["position"] for item in partial["items"]
-                            if item["type"] == "agentMessage" and not _available(partial, item, cutoff, end))
+                            if item["type"] == "agentMessage" and not available_at(partial, item, cutoff, end))
         elif alias == entry.get("source") and len(matches) > 1:
             # Do not pick a revision. Only their common timing implications
             # may constrain a demand from an independently resolved turn.

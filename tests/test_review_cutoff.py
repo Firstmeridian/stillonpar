@@ -572,6 +572,116 @@ class ResponseCutoff(unittest.TestCase):
         self.assertEqual(result["withdrawal_evidence"][0]["at_delivery"], "uncertain")
         self.assertEqual(result["verdicts"], {"D": "UNKNOWN", "N": "UNKNOWN"})
 
+    def test_possible_followup_after_handoff_cannot_move_the_reply_boundary(self):
+        # A second reply in the handoff second can also be a later update.
+        # It cannot make an instruction after the first answer retroactive.
+        for damaged, end in ((False, 8000), (True, None)):
+            for timing, pending, confirmed in (
+                    ({"completedAtMs": 6001}, True, not damaged),
+                    ({"completedAt": 6}, True, False),
+                    ({"startedAtMs": 5900}, True, False),
+                    ({"completedAtMs": 6000}, False, not damaged)):
+                with self.subTest(damaged=damaged, timing=timing):
+                    self.cross_turn_request(end=end, conflict=damaged)
+                    self.modify_turn("A", lambda t: t["items"].append(
+                        dict(id="extra", type="agentMessage", text="Update", **timing)))
+                    row = self.audit()
+                    self.assertEqual(row["delivery_confirmed"], confirmed)
+                    self.assertEqual(row["pending"], ["items"] if pending else [])
+                    self.assertEqual(row["active"], [] if pending else ["items"])
+                    self.assertEqual(row["verdicts"]["N"], "UNKNOWN" if pending else "FAIL")
+                    self.assertEqual(row["action"], "RECOVER" if pending else "FIX")
+
+    def test_possible_followup_preserves_only_independently_ordered_requests(self):
+        for local in (False, True):
+            for when in (4700, 5500):
+                with self.subTest(local=local, when=when):
+                    self.cross_turn_request(when, end=8000, conflict=False)
+
+                    def append(turn):
+                        prompt = turn["items"][0]
+                        if local:
+                            self.entry["requirements"][0]["from"] = "A"
+                            prompt.update(completedAtMs=when, content=[dict(type="text", text="items=3")])
+                            if when > 4800:
+                                turn["items"].reverse()
+                        turn["items"].append(dict(id="extra", type="agentMessage", text="Update",
+                                                  completedAt=6))
+
+                    self.modify_turn("A", append)
+                    row = self.audit()
+                    self.assertFalse(row["delivery_confirmed"])
+                    self.assertEqual(row["pending"], ["items"] if when > 4800 else [])
+                    self.assertEqual(row["verdicts"], {"D": "UNKNOWN", "N": "FAIL" if when < 4800 else "UNKNOWN"})
+
+    def test_possible_followups_with_only_start_times_share_the_earliest_bound(self):
+        for when in (4400, 4500, 5500):
+            for starts in ((4500, 5900), (5900, 4500)):
+                with self.subTest(when=when, starts=starts):
+                    self.cross_turn_request(when, end=7000, conflict=False)
+
+                    def straddling(turn):
+                        turn["items"][1:] = [
+                            dict(id=f"reply-{start}", type="agentMessage", text="Done", startedAtMs=start)
+                            for start in starts]
+
+                    self.modify_turn("A", straddling)
+                    row = self.audit()
+                    self.assertFalse(row["delivery_confirmed"])
+                    self.assertEqual(row["pending"], [] if when < 4500 else ["items"])
+                    self.assertEqual(row["action"], "FIX" if when < 4500 else "RECOVER")
+
+    def test_possible_followup_keeps_the_last_proven_local_reply_as_a_witness(self):
+        # A prior answer has already been superseded by the reply at 5.5 s.
+        # A further update with uncertain availability cannot undo that order.
+        for request_first in (False, True):
+            with self.subTest(request_first=request_first):
+                self.cross_turn_request(end=8000, conflict=False)
+                self.entry["requirements"][0]["from"] = "A"
+
+                def replies(turn):
+                    prompt, answer = turn["items"]
+                    prompt.update(completedAtMs=5500, content=[dict(type="text", text="items=3")])
+                    latest = dict(answer, id="later", completedAtMs=5500)
+                    tied = [prompt, latest] if request_first else [latest, prompt]
+                    turn["items"] = [answer, *tied, dict(id="extra", type="agentMessage",
+                                                        text="Update", completedAt=6)]
+
+                self.modify_turn("A", replies)
+                row = self.audit()
+                self.assertFalse(row["delivery_confirmed"])
+                self.assertEqual(row["pending"], [] if request_first else ["items"])
+                self.assertEqual(row["action"], "FIX" if request_first else "RECOVER")
+
+    def test_possible_followup_does_not_reverse_a_proven_local_waiver(self):
+        self.cross_turn_request(when=2400, end=8000, conflict=False)
+        self.entry["requirements"][0]["until"] = "A"
+        for known_reply in (False, True):
+            with self.subTest(known_reply=known_reply):
+                self.page("A", "withdraw items", 6000, answer=6000 if known_reply else None, end=8000)
+                self.modify_turn("A", lambda t: t["items"].append(
+                    dict(id="extra", type="agentMessage", text="Update", completedAt=6)))
+                row = self.audit()
+                self.assertFalse(row["delivery_confirmed"])
+                self.assertEqual([r["id"] for r in row["withdrawn"]], ["items"] if known_reply else [])
+                self.assertEqual(row["pending"], [] if known_reply else ["items"])
+
+    def test_possible_followup_in_each_unpinned_source_needs_independent_order(self):
+        self.cross_turn_request(end=8000, conflict=False)
+        self.modify_turn("A", lambda t: t["items"].append(
+            dict(id="extra", type="agentMessage", text="Update", completedAt=6)))
+        index = json.loads((self.root / "A.json").read_text())
+        another = json.loads((self.root / "A-page.json").read_text())
+        another["data"][0]["items"][-1].update(completedAtMs=6000)
+        (self.root / "other-page.json").write_text(json.dumps(another))
+        index["pages"].append(dict(index["pages"][0], file="other-page.json"))
+        (self.root / "A.json").write_text(json.dumps(index))
+        row = self.audit()
+        self.assertFalse(row["delivery_confirmed"])
+        self.assertIsNone(row["turns"][-1]["revision"])
+        self.assertEqual(row["pending"], ["items"])
+        self.assertEqual(row["action"], "RECOVER")
+
     def test_pinned_partial_source_retains_only_the_visible_response_boundary(self):
         self.entry.update(at="1970-01-01T00:00:06Z")
         self.entry["requirements"][1].update({"from": "B", "until": None})

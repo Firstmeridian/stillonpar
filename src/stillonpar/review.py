@@ -7,10 +7,10 @@ from .history import load_histories
 from .labels import missing_observer
 from .mappings import mappings, snapshot_paths
 from .order import (bounds, consistent_turn, edit_after, epoch_us, event_span,
-                    ordered_instructions, precedes, readings)
+                    ordered_instructions, precedes, readings, turn_end_us)
 from .prepare_bindings import WITHDRAWAL_CUTOFF, validate
 from .report import report
-from .timeline import label, records, select, strict_instant
+from .timeline import available_at, label, records, select, strict_instant
 
 
 def _possible_reply(turn, item, cutoff):
@@ -62,6 +62,9 @@ class _Response:
     span: tuple[int | None, int | None] | None = None
     alternatives: tuple[dict, ...] = ()
 
+    def candidates(self):
+        return (self.reply,) if self.reply else self.alternatives
+
     def requires_order(self, origin):
         # A closed turn is only an upper bound. A damaged reply or partial
         # export cannot use the legacy fallback for wholly undated items.
@@ -90,7 +93,7 @@ class _Response:
             # Even when the last reply cannot be identified, the instruction
             # may precede every candidate within this one ordered turn.
             positions = set()
-            for reply in (self.reply,) if self.reply else self.alternatives:
+            for reply in self.candidates():
                 if not reply.get("time_conflict"):
                     positions.add(precedes(event, (self.source, reply)))
                 elif low is not None and any(end < low for _, end in readings(reply, "completed_at")):
@@ -104,17 +107,37 @@ class _Response:
 
 
 def _last_span(source, replies, last):
-    """The last answer cannot predate any reliably timed answer in this turn."""
+    """Only an answer known to be available by D can advance a prior cutoff."""
     if not any(bounds(r, k)[0] is not None for r in replies for k in ("started_at", "completed_at")):
         return None
     # A clock conflict supplies only the independent bounds of its turn.
     spans = [event_span(source, {} if r.get("time_conflict") else r) for r in replies]
-    first = max((lo for lo, _ in spans if lo is not None), default=None)
+    available = [lo for r, (lo, _) in zip(replies, spans) if not r.get("excluded")]
+    if available:
+        first = max((lo for lo in available if lo is not None), default=None)
+    else:
+        # Any one of these answers could be the only one present at D.
+        # Keep only a lower bound shared by all of them.
+        starts = [lo for lo, _ in spans]
+        first = None if None in starts else min(starts)
     if last and not last.get("time_conflict"):
         return first, event_span(source, last)[1]
     # When no last message is identifiable, keep the full possible range.
     ends = [hi for _, hi in spans]
     return first, None if None in ends else max(ends)
+
+
+def _last_reply(source, replies):
+    """Verify the candidate against every reply. Mixed precision can produce cycles."""
+    if not replies:
+        return None
+    last = replies[0]
+    for reply in replies[1:]:
+        if precedes((source, last), (source, reply)) is True:
+            last = reply
+    if all(precedes((source, item), (source, last)) is True for item in replies if item is not last):
+        return last
+    return None
 
 
 def _delivery_response(source, gaps, *, original):
@@ -134,22 +157,24 @@ def _delivery_response(source, gaps, *, original):
         replies = [item for item in source["items"] if item["type"] == "agentMessage"
                    and item.get("phase") in (None, "final_answer")]
         if replies:
-            # Precise times can supersede item order. Ties are broken by
-            # position. Mixed precision can make those comparisons cyclic,
-            # so verify the candidate against every other reply in a second pass.
-            last = replies[0]
-            for reply in replies[1:]:
-                if precedes((source, last), (source, reply)) is True:
-                    last = reply
-            if not all(precedes((source, item), (source, last)) is True
-                       for item in replies if item is not last):
+            last = _last_reply(source, replies)
+            # Even a uniquely latest reply might have arrived after D.
+            # Do not use its position to override the earlier candidates.
+            if last is None or (len(replies) > 1 and last.get("excluded")):
                 gaps.append("cannot establish the last delivery response")
-                last = None
-            elif not source["complete"]:
+                known = _last_reply(source, [r for r in replies if not r.get("excluded")])
+                # A later answer proven available can supersede an earlier
+                # one even if a subsequent update straddles the declaration.
+                candidates = tuple(replies)
+                if known:
+                    possible = [r for r in replies if r.get("excluded")
+                                and precedes((source, r), (source, known)) is not True]
+                    candidates = (known, *possible)
+                return _Response(source, span=_last_span(source, replies, None), alternatives=candidates)
+            if not source["complete"]:
                 gaps.append("incomplete source, visible response used for timing only")
                 last = dict(last, complete=False)
-            return _Response(source, last, _last_span(source, replies, last),
-                             tuple(replies) if last is None else ())
+            return _Response(source, last, _last_span(source, replies, last))
     return _Response(source)
 
 
@@ -161,7 +186,9 @@ def _ambiguous_response(ref, history, cutoff):
         if ((turn["thread"], turn["id"]) != (ref["thread"], ref["turn"])
                 or (turn["revision"], turn["branch"]) not in pins):
             continue
-        items = [i for i in turn["items"] if i["type"] == "agentMessage" and _possible_reply(turn, i, cutoff)]
+        end = turn_end_us(turn)
+        items = [i if available_at(turn, i, cutoff, end) else dict(i, excluded=True, complete=False)
+                 for i in turn["items"] if i["type"] == "agentMessage" and _possible_reply(turn, i, cutoff)]
         candidate = _delivery_response(dict(turn, items=items), [], original=turn)
         spans.append(candidate.span or event_span(turn, {}))
     starts, ends = zip(*spans)
@@ -194,7 +221,7 @@ def _instructions(turn):
 def _withdrawal(turn, messages, response, cutoff):
     """Compare every possible withdrawal in the named turn to both boundaries."""
     delivery_order, response_order = set(), set()
-    source, reply = response.source, response.reply
+    witnessed = turn is response.source and any(not r.get("excluded") for r in response.candidates())
     for item in messages:
         event = turn, item
         low, high = event_span(*event)
@@ -204,8 +231,7 @@ def _withdrawal(turn, messages, response, cutoff):
             delivery_order.add("after")
         elif high is not None and high < cutoff:
             delivery_order.add("before")
-        elif (turn is source and reply and earlier is True and not item.get("excluded")
-              and not reply.get("excluded")):
+        elif witnessed and earlier is True and not item.get("excluded"):
             # Local item order can place an undated instruction before a
             # response available at handoff. Never transfer that order across turns.
             delivery_order.add("before")

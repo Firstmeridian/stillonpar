@@ -653,6 +653,8 @@ class PanelCounterexamples(unittest.TestCase):
         ledger = self.store / "ledger.jsonl"
         before = ledger.read_bytes()
         for joined in ("N/A, TBD", "N/A / N/A", "未知，待定", "未报告、TBD", "N/A | TBD",
+                       "N/A (not collected)", "N/A (not applicable)", "N/A or TBD",
+                       "N/A: not collected", "未采集（待定）",
                        "not collected; pending", "N/A\tTBD", "TBD\nN/A, N/A"):
             with self.subTest(joined=joined):
                 decision["counterevidence"] = [joined]

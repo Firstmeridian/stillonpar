@@ -39,23 +39,28 @@ def unreported(value):
     return "".join(c for c in key if c.isalnum()) in _UNREPORTED
 
 
-def only_placeholders(value):
+_UNPERFORMED = frozenset({
+    "notrun", "nottested", "notperformed", "notchecked", "notexecuted",
+    "未运行", "未执行", "未测试", "未检查", "未核验",
+})
+
+
+def only_placeholders(value, *, observer=False):
     """A list of omissions is still an omission. Preserve literal mentions in prose."""
+    def omitted(part):
+        return unreported(" ".join(part.split())) or (
+            observer and "".join(c for c in part if c.isalnum()) in _UNPERFORMED)
+
     text = unicodedata.normalize("NFKC", value).casefold()
-    if unreported(" ".join(text.split())):
+    if omitted(text):
         return True
-    # Keep the slash in N/A from creating two apparent words.
+    # Keep the slash in N/A from creating two apparent words. Split a
+    # parenthesized gloss separately so multiword labels remain intact.
     text = re.sub(r"(?<!\w)n\s*/\s*a(?!\w)", "na", text)
-    parts = re.split(r"[,;、|/\n\r\t]+", text)
-    return all(unreported(" ".join(p.split())) or all(unreported(w) for w in p.split()) for p in parts)
+    parts = re.split(r"[,;:、。|/()\[\]{}\n\r\t&]+|\b(?:and|or)\b|[或和与]", text)
+    return any(p.strip() for p in parts) and all(omitted(p) or all(omitted(w) for w in p.split()) for p in parts)
 
 
 def missing_observer(value):
     """An explicit non-execution marker cannot identify a checker or environment."""
-    if unreported(value) or only_placeholders(value):
-        return True
-    key = unicodedata.normalize("NFKC", value).casefold()
-    return "".join(c for c in key if c.isalnum()) in {
-        "notrun", "nottested", "notperformed", "notchecked", "notexecuted",
-        "未运行", "未执行", "未测试", "未检查", "未核验",
-    }
+    return unreported(value) or only_placeholders(value, observer=True)

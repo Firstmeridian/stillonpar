@@ -65,14 +65,19 @@ class _Response:
     def candidates(self):
         return (self.reply,) if self.reply else self.alternatives
 
-    def requires_order(self, origin):
+    def requires_order(self, origin, cutoff):
         # A closed turn is only an upper bound. A damaged reply or partial
         # export cannot use the legacy fallback for wholly undated items.
         if self.span is not None:
             return True
-        return bool(self.source and self.source is not origin and (
-            not self.source["complete"] or bounds(self.source, "completed_at")[1] is None
-            or (self.reply and not self.reply["complete"])))
+        if not self.source or self.source is origin:
+            return False
+        if not self.source["complete"] or self.alternatives or (self.reply and not self.reply["complete"]):
+            return True
+        # A legacy handoff may use only a turn already closed at that
+        # declaration, even when the export contains no final message.
+        end = turn_end_us(self.source)
+        return end is None or end > cutoff
 
     def follows(self, event):
         if event[1].get("time_conflict") or (not self.source and self.span is None):
@@ -267,7 +272,7 @@ def _clauses(entry, turns, response, gaps):
                     reason = f"user instruction at {start} {late}"
                     break
                 if response.follows(event) is None:
-                    if response.requires_order(origin):
+                    if response.requires_order(origin, cutoff):
                         reason = f"user instruction at {start} cannot be ordered against the delivery response"
                         break
                     uses_turn_end = response.source is not None and response.source is not origin

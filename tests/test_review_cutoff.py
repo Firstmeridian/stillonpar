@@ -961,6 +961,52 @@ class ResponseCutoff(unittest.TestCase):
                         self.assertIn("verify", notices[0])
                         self.assertNotIn("items=3", notices[0])
 
+    def test_turn_end_convention_requires_a_turn_closed_by_handoff(self):
+        for end in (None, 6000, 7000):
+            for replies in (0, 1, 2, 3):
+                for when in (2400, 5500):
+                    with self.subTest(end=end, replies=replies, when=when):
+                        self.cross_turn_request(when, end=end, conflict=False)
+
+                        def undated(turn):
+                            turn["items"][1:] = [dict(id=f"reply-{n}", type="agentMessage", text="Update")
+                                                for n in range(replies)]
+
+                        self.modify_turn("A", undated)
+                        row = self.audit()
+                        active = when < 3000 or end == 6000
+                        self.assertEqual(row["delivery_confirmed"], bool(replies and end == 6000))
+                        self.assertEqual(row["active"], ["items"] if active else [])
+                        self.assertEqual(row["pending"], [] if active else ["items"])
+                        self.assertEqual(row["action"], "FIX" if active else "RECOVER")
+                        self.assertEqual(any("relies on the turn end" in g for g in row["gaps"]),
+                                         when > 3000 and end == 6000)
+
+    def test_reply_only_after_handoff_cannot_authorize_a_demand_inside_the_turn(self):
+        self.cross_turn_request(end=7000, conflict=False)
+        self.modify_turn("A", lambda t: t["items"][-1].update(completedAtMs=6200))
+        row = self.audit()
+        self.assertFalse(row["delivery_confirmed"])
+        self.assertEqual(row["pending"], ["items"])
+        self.assertEqual(row["action"], "RECOVER")
+
+    def test_legacy_turn_end_uses_known_fractions_within_a_coarse_second(self):
+        for stamp in (6000, 6001):
+            with self.subTest(stamp=stamp):
+                self.cross_turn_request(end=None, conflict=False)
+
+                def closed(turn):
+                    turn["completedAt"] = 6
+                    turn["items"][-1].pop("completedAtMs")
+                    turn["items"].append(dict(id="note", type="agentMessage", phase="commentary",
+                                              text="Progress", completedAtMs=stamp))
+
+                self.modify_turn("A", closed)
+                row = self.audit()
+                self.assertEqual(row["delivery_confirmed"], stamp == 6000)
+                self.assertEqual(row["pending"], [] if stamp == 6000 else ["items"])
+                self.assertEqual(row["action"], "FIX" if stamp == 6000 else "RECOVER")
+
     def test_incomplete_or_inconsistent_source_end_is_not_a_reply_time(self):
         for damage in ("end", "turn", "answer", "page"):
             with self.subTest(damage=damage):

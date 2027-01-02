@@ -621,9 +621,11 @@ class ResponseCutoff(unittest.TestCase):
         (self.root / "other.json").write_text(json.dumps(dict(index, source="codex-cli 0.180.0")))
         index["pages"][0]["params"]["itemsView"] = "summary"
         (self.root / "A.json").write_text(json.dumps(index))
+        # No occurrence from 1.0.0 means there is no timing witness at
+        # all. It used to activate 'items' and turn N into a false failure.
         for version, pending, confirmed in (("0.172.0-alpha.2", ["size", "items"], False),
                                             ("0.180.0", ["items"], True),
-                                            ("1.0.0", ["size"], False)):
+                                            ("1.0.0", ["size", "items"], False)):
             with self.subTest(version=version):
                 ref["source_version"] = "codex-cli " + version
                 data = dict(format="review-1", entries=[self.entry])
@@ -637,6 +639,13 @@ class ResponseCutoff(unittest.TestCase):
                     self.assertEqual(case["delivery_confirmed"], confirmed)
                     self.assertEqual(case["pending"], pending)
                     self.assertEqual(bool(case["turns"][-1]["revision"]), confirmed)
+                    self.assertEqual(case["active"], ["size"] if confirmed else [])
+                    self.assertEqual(case["verdicts"], dict.fromkeys("DN", "UNKNOWN"))
+                    self.assertEqual(case["action"], "RECOVER")
+                    reason = "cannot be ordered" if version == "1.0.0" else "after the delivery response"
+                    self.assertIn("items user instruction at B " + reason, " ".join(case["gaps"]))
+                    if version == "1.0.0":
+                        self.assertNotIn("timing_only", case["turns"][-1])
 
     def test_open_turn_overlap_respects_a_precise_start_in_the_completion_second(self):
         self.entry["at"] = "1970-01-01T00:00:07Z"
@@ -910,6 +919,42 @@ class ResponseCutoff(unittest.TestCase):
         self.assertIn("confirmed delivery response", link.stderr)
         self.assertFalse((self.root / "link.json").exists())
         self.assertEqual(digest(json.loads(path.read_text())), before)
+        # Changing a pinned page, even to repair its clock, cannot silently
+        # authorize the old demand. A fresh selection can use the new copy.
+        ready = (self.root / "ready.json").read_bytes()
+        old_page = (self.root / "A-page.json").read_bytes()
+        index = json.loads((self.root / "A.json").read_text())
+        (self.root / "alt.json").write_text(json.dumps(dict(index, source="codex-cli 0.180.0")))
+        for name in (None, "alt.json", "A.json"):
+            with self.subTest(index=name):
+                if name == "A.json":
+                    self.modify_turn("A", lambda t: t["items"][-1].pop("completedAt"))
+                indices = ("--index", "B.json") + (("--index", name) if name else ())
+                summary = invoke(self.root, "audit", "--repo", "repo", "--input", "ready.json",
+                                 *indices, "--format", "json")
+                self.assertEqual(summary.returncode, 0, summary.stderr)
+                unresolved, = json.loads(summary.stdout)["cases"]
+                self.assertIsNone(unresolved["turns"][-1]["revision"])
+                for key in ("verdicts", "action", "active", "pending", "delivery_confirmed"):
+                    self.assertEqual(unresolved[key], case[key])
+                self.assertEqual(unresolved["observations"], case["observations"])
+                self.assertEqual((self.root / "ready.json").read_bytes(), ready)
+        (self.root / "A-page.json").write_bytes(old_page)
+        self.assertEqual(invoke(self.root, *args, "--format", "json").stdout, report.stdout)
+
+    def test_explicit_unresolved_source_is_different_from_no_declared_response(self):
+        self.cross_turn_request(when=2400)
+        self.assertEqual(self.audit()["action"], "FIX")
+        self.entry["turns"][-1]["turn"] = "unresolved"
+        gap = self.audit()
+        self.assertEqual(gap["pending"], ["items"])
+        self.assertFalse(gap["active"])
+        self.assertIn("cannot be ordered", " ".join(gap["gaps"]))
+        self.assertEqual(gap["verdicts"], dict.fromkeys("DN", "UNKNOWN"))
+        self.entry.pop("source")
+        current = self.audit()
+        self.assertEqual(current["active"], ["items"])
+        self.assertEqual(current["verdicts"], {"D": "UNKNOWN", "N": "FAIL"})
 
     def test_bad_rollout_clock_cannot_promote_a_cross_session_demand(self):
         self.cross_turn_request()

@@ -339,6 +339,11 @@ def _case(entry, link, history, repo, selected):
     turns = _lookup(link, history)
     if link["source"] and link["turns"][-1].get("timing_candidates"):
         response = _ambiguous_response(link["turns"][-1], history, epoch_us(strict_instant(link["at"])))
+    elif link["source"] and turns[link["source"]] is None:
+        # An explicitly selected response still constrains new instructions
+        # if its page disappears. Neither endpoint can now be established.
+        # A legacy declaration without a source has no such reply binding.
+        response = _Response(None, span=(None, None))
     else:
         response = _delivery_response(turns.get(link["source"]), gaps)
     clauses, pending, withdrawals = _clauses(entry, turns, response, gaps)

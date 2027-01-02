@@ -4,6 +4,8 @@
 
 **证据可靠性与现场验证** · `dev/rc3-evidence-reliability` 从 `main` 的 [0.1.0rc2 · 2207f08](https://github.com/Firstmeridian/stillonpar/commit/2207f08693554f1297b8aa446c8047422c365ae9) 起步。参阅[封存的 RC2 交接](https://github.com/Firstmeridian/stillonpar/blob/2207f08693554f1297b8aa446c8047422c365ae9/docs/handoff_ZH.md)。请在 [PR #4](https://github.com/Firstmeridian/stillonpar/pull/4) 查看验收报告并核对被测提交。RC3 尚未获准合并、上传 PyPI、正式发布或打标签。
 
+**最终复核 · 2027-01-02** · 此分支包含 [PR #5](https://github.com/Firstmeridian/stillonpar/pull/5) 在 `d47c495` 提交的双语指南与四张图。[原始反例](records_ZH.md#rc3-独立复核)与[修正记录](records_ZH.md#rc3-证据修正)分别保留。`e39d975` 的运行代码和测试分别对应 Git 树 `4f656e7cbda6a0a669ab9f1776e9c18c4f2f9f69`（`src`）和 `4d44b87efca432b7592544b363d15ba062008ca4`（`tests`）。请在 PR #4 核对含最终文档的提交、wheel 摘要及六项 Actions 检查。若试过同版本旧构建，请[重新安装](implementation/upgrade_ZH.md)。
+
 ## 需要核验的内容
 
 | 工作包 | 复验入口 | 结果覆盖范围 |

@@ -4,6 +4,8 @@
 
 **Evidence Reliability & Field Validation** · `dev/rc3-evidence-reliability` starts from `main` at [0.1.0rc2 · 2207f08](https://github.com/Firstmeridian/stillonpar/commit/2207f08693554f1297b8aa446c8047422c365ae9). See the [archived RC2 handoff](https://github.com/Firstmeridian/stillonpar/blob/2207f08693554f1297b8aa446c8047422c365ae9/docs/handoff.md). Review [PR #4](https://github.com/Firstmeridian/stillonpar/pull/4) and check the tested head in its verification report. No merge, PyPI upload, release or tag is authorized for RC3.
 
+**Final review · 2027-01-02** · This branch includes the bilingual guide and all four figures from [PR #5](https://github.com/Firstmeridian/stillonpar/pull/5) at `d47c495`. The [original cases](records.md#independent-rc3-review) and [corrections](records.md#rc3-evidence-fixes) are recorded separately. Runtime and tests through `e39d975` use Git trees `4f656e7cbda6a0a669ab9f1776e9c18c4f2f9f69` (`src`) and `4d44b87efca432b7592544b363d15ba062008ca4` (`tests`). Check the final documentation-inclusive SHA, wheel hash and six Actions jobs on PR #4. [Reinstall](implementation/upgrade.md) if you already tested a build with the same version.
+
 ## What to verify
 
 | Work | Reproduction | What the result covers |

@@ -444,6 +444,34 @@ class LinkedReview(unittest.TestCase):
         self.authorize(draft)
         self.start(draft, error=True)
 
+    def test_changed_blind_material_needs_a_distinct_limitation(self):
+        self.approve()
+        original = self.draft()
+        self.authorize(original)
+        duplicate = original["case"]["limitations"][0]
+        for change in ("excerpt", "reword"):
+            draft = deepcopy(original)
+            draft["case"]["allow_external"] = True
+            args = self.link
+            if change == "excerpt":
+                side = draft["case"]["files"][0]
+                side["delivered"] = side["delivered"][:10]
+            else:
+                args = (*args, "--reword", "C1")
+                draft["case"]["clauses"][0]["text"] = "The integer version must be 1."
+            for i, note in enumerate(("N/A", "未知，待定", duplicate, "  ".join(duplicate.upper().split()))):
+                edited = deepcopy(draft)
+                edited["case"]["limitations"].append(note)
+                with self.subTest(change=change, note=i):
+                    self.assertIn("limitation", self.start(edited, error=True, extra=args,
+                                                           store=f"attempt-{change}-{i}"))
+            draft["case"]["limitations"].append(
+                "Only the first ten characters are visible." if change == "excerpt"
+                else "C1 restates the integer check in words.")
+            self.start(draft, extra=args, store=change)
+            packet = self.cli("review", "preview", "--store", change, "--role", "G2")
+            self.assertEqual(packet["material"]["limitations"], draft["case"]["limitations"])
+
     def test_no_blank_excerpt_rule_substitution_or_silent_rewording(self):
         self.approve()
         draft = self.draft()

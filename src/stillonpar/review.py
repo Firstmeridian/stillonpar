@@ -58,6 +58,7 @@ class _Response:
     source: dict | None
     reply: dict | None = None
     span: tuple[int | None, int | None] | None = None
+    alternatives: tuple[dict, ...] = ()
 
     def requires_order(self, origin):
         # A closed turn is only an upper bound. A damaged reply or partial
@@ -83,13 +84,20 @@ class _Response:
             return True
         if low is not None and last is not None and last < low:
             return False
-        if self.reply and event[0] is self.source:
-            # Position can settle a tie, but cannot turn a contradictory
-            # completion clock into proof that the user spoke first.
-            if (self.reply.get("time_conflict") and low is not None
-                    and any(end < low for _, end in readings(self.reply, "completed_at"))):
-                return None
-            return event[1]["position"] < self.reply["position"]
+        if event[0] is self.source:
+            # Even when the last reply cannot be identified, the instruction
+            # may precede every candidate within this one ordered turn.
+            positions = set()
+            for reply in (self.reply,) if self.reply else self.alternatives:
+                if not reply.get("time_conflict"):
+                    positions.add(precedes(event, (self.source, reply)))
+                elif low is not None and any(end < low for _, end in readings(reply, "completed_at")):
+                    # Position cannot override a contrary completion reading.
+                    return None
+                else:
+                    positions.add(event[1]["position"] < reply["position"])
+            if len(positions) == 1:
+                return positions.pop()
         return None
 
 
@@ -136,7 +144,8 @@ def _delivery_response(source, gaps):
             elif not source["complete"]:
                 gaps.append("incomplete source, visible response used for timing only")
                 last = dict(last, complete=False)
-            return _Response(source, last, _last_span(source, replies, last))
+            return _Response(source, last, _last_span(source, replies, last),
+                             tuple(replies) if last is None else ())
     return _Response(source)
 
 

@@ -983,6 +983,36 @@ class ResponseCutoff(unittest.TestCase):
                     self.assertEqual(row["pending"], ["items"] if when > 4800 else [])
                     self.assertEqual(row["action"], "RECOVER" if when > 4800 else "FIX")
 
+    def test_consistent_local_request_before_disputed_final_replies_remains_checkable(self):
+        self.cross_turn_request()
+        self.entry["requirements"].append({"id": "local", "from": "A", "approved": True,
+                                           "field": "size", "check": "integer_equals", "value": 2})
+        for times in ((4800,), (4900,), (4800, 4900), (4900, 4800)):
+            for position in range(len(times) + 1):
+                with self.subTest(times=times, position=position):
+                    self.page("A", "size=2", 3500, answer=4800, end=6000)
+                    def damage(t):
+                        t["startedAtMs"] = 3000
+                        user, answer = t["items"]
+                        t["items"] = [dict(answer, id=f"reply-{ms}", completedAt=5, completedAtMs=ms)
+                                      for ms in times]
+                        t["items"].insert(position, user)
+                    self.modify_turn("A", damage)
+                    row = self.audit()
+                    self.assertFalse(row["delivery_confirmed"])
+                    self.assertEqual(row["pending"], ["items"] if position == 0 else ["items", "local"])
+                    self.assertEqual(row["verdicts"], {"D": "UNKNOWN", "N": "FAIL" if position == 0 else "UNKNOWN"})
+                    self.assertEqual(row["action"], "FIX" if position == 0 else "RECOVER")
+                    if position == 0:
+                        self.entry["requirements"][-1]["until"] = "B"
+                        self.modify_turn("B", lambda t: t["items"][0]["content"][0].update(
+                            text="withdraw size and request items=3"))
+                        waived = self.audit()
+                        self.assertEqual([w["id"] for w in waived["withdrawn"]], ["local"])
+                        self.assertEqual(waived["pending"], ["items"])
+                        self.assertEqual(waived["action"], "RECOVER")
+                        self.entry["requirements"][-1].pop("until")
+
     def test_ambiguous_source_versions_do_not_erase_a_reply_boundary(self):
         self.cross_turn_request(conflict=False)
         pin = self.audit()["turns"][-1]["revision"]

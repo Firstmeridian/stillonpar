@@ -290,28 +290,33 @@ class Log:
 
     def _index_clock(self, event, conflicts):
         """Check receipt order and what an unscored retry can establish."""
+        trial_event = event["kind"] in ("start", "import", "finish")
+        retry = trial_event and self.runs[event["trial"]]["attempt"] > 1
         try:
             at = strict_instant(event.get("at"))
         except ValueError:
-            # Old undated events supply no bound. Selected times are checked separately.
+            # The scored observations have their own clock checks. A retry
+            # has no score in the comparison, but its start and any finish
+            # must still be orderable before the first attempt is eligible.
+            if retry:
+                conflicts.add(self.size + 1)
             return
         if self._latest_at is not None and at < self._latest_at:
             conflicts.add(self.size + 1)
         else:
             self._latest_at = at
-        if event["kind"] in ("start", "import", "finish"):
+        if retry:
             run = self.runs[event["trial"]]
-            if run["attempt"] > 1:
-                # Defer these conflicts during replay, just like clock
-                # reversals, so earlier checkpoints remain inspectable.
-                try:
-                    earliest = strict_instant(run["started"])
-                    if event["kind"] != "start" and run.get("elapsed_ms") is not None:
-                        earliest += timedelta(milliseconds=run["elapsed_ms"])
-                    if at < earliest:
-                        conflicts.add(self.size + 1)
-                except (ValueError, OverflowError):
+            # Defer these conflicts during replay, just like clock
+            # reversals, so earlier checkpoints remain inspectable.
+            try:
+                earliest = strict_instant(run["started"])
+                if event["kind"] != "start" and run.get("elapsed_ms") is not None:
+                    earliest += timedelta(milliseconds=run["elapsed_ms"])
+                if at < earliest:
                     conflicts.add(self.size + 1)
+            except (ValueError, OverflowError):
+                conflicts.add(self.size + 1)
 
     def clock_conflict(self, *entries):
         return any(e and e["sequence"] in self._backdated for e in entries)

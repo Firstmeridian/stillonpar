@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from probe_rehearsal import Study, spec_for
 from stillonpar.probe import analysis, confirmation, protocol, records, sampling
-from test_probe_linked_sampling import delivery, frame
+from test_probe_linked_sampling import confirm, delivery, frame
 from test_probe_registration import (CHECKPOINT_AT, PERIODS, REPEAT_END, SUBMIT_AT,
                                      collect, fresh, review)
 from test_probe_windows import run_record
@@ -30,6 +30,59 @@ class ReceiptClock(unittest.TestCase):
     def ledger(self):
         root = self.enterContext(TemporaryDirectory())
         return self.enterContext(records.ledger(root))
+
+    def test_damaged_retry_receipt_cannot_restore_a_lead_or_enter_a_sample(self):
+        valid = "2026-04-01T04:30:00Z"
+        for period in ("p15", "repeat", "unrelated"):
+            for stamp in (valid, "2026-04-01T04:30:00+00:60", "2026-04-01T04:30:00", None):
+                with self.subTest(period=period, stamp=stamp):
+                    log = self.ledger()
+                    study = collect(log)
+                    confirm(study)
+                    original = study.compare()
+                    if period == "unrelated":
+                        first = dict(run_record("P01", "worker", 16), period=period)
+                        study.record(first, at=valid)
+                    extra = dict(run_record("P01", "worker", 18), period=period)
+                    if period == "repeat":
+                        extra["started"] = "2026-04-01T03:02:00Z"
+                    with patch.object(records, "now", return_value=stamp):
+                        log.record(extra)
+                    before = {p: p.read_bytes() for p in log.root.iterdir()}
+                    for current in (log, records.Log(log.root, read_only=True)):
+                        result = analysis.compare(current, plan=study.receipt)
+                        self.assertEqual(result["checkpoint"], original["checkpoint"])
+                        self.assertEqual(result["independent_review"], original["independent_review"])
+                        self.assertEqual(current.runs[extra["trial"]]["attempt"], 2)
+                        signal, = result["signals"]
+                        self.assertEqual(signal["changes"], {"PASS_TO_FAIL": 8})
+                        eligible = stamp == valid or period == "unrelated"
+                        if not eligible and period == "p15":
+                            self.assertEqual(signal["status"], "INSUFFICIENT")
+                            self.assertIsNone(signal["sign_p"])
+                            self.assertIn("retry", str(result["chronology_gaps"]))
+                        else:
+                            self.assertEqual(signal["status"], "RECHECK_DECLINE")
+                            self.assertEqual(signal["confirmation"], "CORROBORATED" if eligible else "INSUFFICIENT")
+                        key, _ = sampling.sample(frame(study), current)
+                        self.assertEqual(len(key["cases"]), int(eligible))
+                    self.assertEqual(before, {p: p.read_bytes() for p in log.root.iterdir()})
+
+    def test_controlled_retry_needs_both_opening_and_finishing_clocks(self):
+        good = "2026-04-01T04:30:00Z"
+        for start, end in ((None, good), (good, None), (good, good)):
+            with self.subTest(start=start, end=end):
+                log = self.ledger()
+                study = collect(log)
+                confirm(study)
+                extra = dict(run_record("P01", "worker", 18), period="p15")
+                with patch.object(records, "now", return_value=start):
+                    log.record(extra, start=True)
+                with patch.object(records, "now", return_value=end):
+                    log.finish(extra["trial"], {"status": "complete", "elapsed_ms": 500})
+                old = records.Log(log.root, read_only=True)
+                signal, = analysis.compare(old, plan=study.receipt)["signals"]
+                self.assertEqual(signal["status"], "RECHECK_DECLINE" if start and end else "INSUFFICIENT")
 
     def test_registration_cannot_predate_an_earlier_ledger_receipt(self):
         log = self.ledger()

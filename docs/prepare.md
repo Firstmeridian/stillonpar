@@ -151,7 +151,7 @@ Review the actual `aggregate.json` privately. Return only the aggregate with spe
 | `processing_ms`, `seconds_saved` | Processing excludes demo generation and human effort. Signed difference equals manual total minus assisted preparation and review. |
 | `measurement_basis`, `useful_action_difference` | Entered measurements are self-reports. Assisted useful cases minus manual useful cases is shown only for a declared independent comparison with all available cases checked on both sides. Neither difference establishes a general benefit. |
 
-For one missing D and one unchecked N, D must be `UNKNOWN`. With both versions missing, a shared clause conflict can give two `CONFLICT` results. Exactly one unknown is impossible in that pair. For several deliveries the checker allows different gaps to overlap and uses only the counts present in each format. `schema_only` does not verify any individual history, operator, platform or cost. Compare the aggregate with private per-delivery results before relying on it.
+Within a single delivery, if the D version is missing and N is `UNCHECKED`, D must be `UNKNOWN`. With both versions missing, a shared clause conflict can give two `CONFLICT` results. Exactly one unknown is impossible in that pair. Across deliveries the missing D and unchecked N can come from different pairs. The checker allows gaps to overlap and uses only the counts present in each format. `schema_only` does not verify any individual history, operator, platform or cost. Compare the aggregate with private per-delivery results before relying on it.
 
 ## 5. Compatibility and measured limits
 

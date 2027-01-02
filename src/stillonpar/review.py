@@ -21,11 +21,13 @@ def _possible_reply(turn, item, cutoff):
 def _lookup(link, history):
     turns = {(t["thread"], t["id"], t["revision"], t["branch"]): t
              for t in history["turns"]}
-    result = {}
+    result, original_source = {}, None
     cutoff = epoch_us(strict_instant(link["at"]))
     for ref in link["turns"]:
         selected = ref.get("timing_only", ref)
         turn = turns.get((ref["thread"], ref["turn"], selected["revision"], selected["branch"]))
+        if ref["id"] == link["source"]:
+            original_source = turn
         if turn and "timing_only" in ref:
             # A different occurrence may have supplied the complete payload.
             # The selected one can supply response timing only.
@@ -49,7 +51,7 @@ def _lookup(link, history):
                     items.append(dict(item, complete=False, excluded=True))
             turn = dict(turn, items=items)
         result[ref["id"]] = turn
-    return result
+    return result, original_source
 
 
 @dataclass(frozen=True)
@@ -115,15 +117,17 @@ def _last_span(source, replies, last):
     return first, None if None in ends else max(ends)
 
 
-def _delivery_response(source, gaps):
+def _delivery_response(source, gaps, *, original):
     """A truncated reply may still give a reliable cutoff, never proof of D."""
     if source and not consistent_turn(source):
         # A broken end need not erase an earlier, independent instruction.
         # Require it to precede every competing reading, including a
-        # reversed turn boundary. No item here can establish delivery.
+        # reversed turn boundary. Use the original clocks before filtering
+        # out instructions, commands or edits from a timing-only copy. They
+        # can weaken a bound but never supply content or establish delivery.
         first = bounds(source, "started_at")[0]
         if first is not None:
-            first = min(lo for record in (source, *source["items"])
+            first = min(lo for record in (original, *original["items"])
                         for field in ("started_at", "completed_at") for lo, _ in readings(record, field))
         return _Response(source, span=(first, None))
     if source:
@@ -158,7 +162,7 @@ def _ambiguous_response(ref, history, cutoff):
                 or (turn["revision"], turn["branch"]) not in pins):
             continue
         items = [i for i in turn["items"] if i["type"] == "agentMessage" and _possible_reply(turn, i, cutoff)]
-        candidate = _delivery_response(dict(turn, items=items), [])
+        candidate = _delivery_response(dict(turn, items=items), [], original=turn)
         spans.append(candidate.span or event_span(turn, {}))
     starts, ends = zip(*spans)
     return _Response(None, span=(None if None in starts else min(starts),
@@ -336,7 +340,7 @@ def _case(entry, link, history, repo, selected):
         return {**link, "verdicts": {"D": "NOT_DELIVERED", "N": "NOT_APPLICABLE"},
                 "checks": [], "edit_after_test": None}
     gaps = list(link["gaps"])
-    turns = _lookup(link, history)
+    turns, original = _lookup(link, history)
     if link["source"] and link["turns"][-1].get("timing_candidates"):
         response = _ambiguous_response(link["turns"][-1], history, epoch_us(strict_instant(link["at"])))
     elif link["source"] and turns[link["source"]] is None:
@@ -345,7 +349,7 @@ def _case(entry, link, history, repo, selected):
         # A legacy declaration without a source has no such reply binding.
         response = _Response(None, span=(None, None))
     else:
-        response = _delivery_response(turns.get(link["source"]), gaps)
+        response = _delivery_response(turns.get(link["source"]), gaps, original=original)
     clauses, pending, withdrawals = _clauses(entry, turns, response, gaps)
     version_data = mappings(repo, entry, selected)
     for stage, ref in version_data["references"].items():

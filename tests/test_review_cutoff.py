@@ -1016,6 +1016,40 @@ class ResponseCutoff(unittest.TestCase):
                     self.assertEqual(row["active"], ["items"] if when == 2400 else [])
                     self.assertEqual(row["verdicts"], {"D": "UNKNOWN", "N": "FAIL" if when == 2400 else "UNKNOWN"})
 
+    def test_damaged_turn_keeps_all_clock_objections_in_partial_and_ambiguous_copies(self):
+        self.cross_turn_request(conflict=False)
+        self.entry["turns"][-1]["source_version"] = "codex-cli 0.172.0-alpha.2"
+        index = json.loads((self.root / "A.json").read_text())
+        for end in (5, 7):
+            self.modify_turn("A", lambda t: t.update(completedAt=end))
+            self.modify_turn("A", lambda t: t["items"][0].update(completedAtMs=2200))
+            page = f"page-{end}.json"
+            (self.root / page).write_bytes((self.root / "A-page.json").read_bytes())
+            for view in ("summary", "full"):
+                index["pages"][0].update(file=page)
+                index["pages"][0]["params"]["itemsView"] = view
+                (self.root / f"{view}-{end}.json").write_text(json.dumps(index))
+        # A user clock at 2.2 s contradicts the disputed turn's 3 s lower
+        # bound. The page can constrain time but cannot supply approved text.
+        self.entry["requirements"].append(dict(id="size", approved=True, field="size",
+                                               check="integer_equals", value=2, **{"from": "A"}))
+        (self.root / "review.json").write_text(json.dumps(dict(format="review-1", entries=[self.entry])))
+        for when in (2100, 2400, 3200):
+            self.page("B", "items=3", when, end=when + 100)
+            for copies in (("full-5",), ("full-7",), ("summary-5",), ("full-5", "full-7"),
+                           ("full-7", "full-5"), ("summary-5", "full-7")):
+                with self.subTest(copies=copies, when=when):
+                    indices = [arg for name in copies for arg in ("--index", name + ".json")]
+                    result = invoke(self.root, "audit", "--repo", "repo", "--input", "review.json",
+                                    "--index", "B.json", *indices, "--format", "json")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    row, = json.loads(result.stdout)["cases"]
+                    self.assertFalse(row["delivery_confirmed"])
+                    self.assertEqual(row["active"], ["items"] if when < 2200 else [])
+                    self.assertEqual(row["pending"], ["size"] if when < 2200 else ["items", "size"])
+                    self.assertEqual(row["verdicts"], {"D": "UNKNOWN", "N": "FAIL" if when < 2200 else "UNKNOWN"})
+                    self.assertEqual(row["action"], "FIX" if when < 2200 else "RECOVER")
+
     def test_local_order_cannot_override_contrary_completion_times(self):
         for conflict in (True, False):
             for when in (3500, 5500):

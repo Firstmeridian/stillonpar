@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="258" viewBox="0 0 1000 258" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">在离线报告中定位 F02</title>
+<desc id="desc">F02 在此例中排在第三。标签顺序检查 R3 显示为 C2，交付时失败，复查时通过。</desc>
+<rect x="1" y="1" width="998" height="256" rx="17" fill="#f7faff" stroke="#d6e1f0" stroke-width="2" />
+<rect x="20" y="17" width="960" height="53" rx="10" fill="#132640" stroke="none" stroke-width="1" />
+<text x="43" y="51" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="start" font-size="23" font-weight="700" fill="white">F02</text>
+<path d="M105 43H149m-7 -6 7 6-7 6" fill="none" stroke="#b4d4ff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+<text x="169" y="51" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="start" font-size="22" font-weight="700" fill="white">案例 03</text>
+<text x="952" y="50" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="end" font-size="21" font-weight="700" fill="#bcebdd">NOT_REPRODUCED</text>
+<text x="78" y="106" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="19" font-weight="700" fill="#405875">JSON</text>
+<text x="219" y="106" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="19" font-weight="700" fill="#405875">HTML</text>
+<text x="441" y="106" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="19" font-weight="700" fill="#405875">检查项</text>
+<text x="706" y="106" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="19" font-weight="700" fill="#405875">D · 交付</text>
+<text x="889" y="106" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="19" font-weight="700" fill="#405875">N · 复核</text>
+<text x="78" y="145" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="21" font-weight="700" fill="#132640">R1</text>
+<path d="M123 138H169m-7 -6 7 6-7 6" fill="none" stroke="#516582" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+<text x="219" y="145" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="21" font-weight="700" fill="#132640">C1</text>
+<text x="441" y="145" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="19" font-weight="400" fill="#132640">integer_equals</text>
+<text x="706" y="145" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="21" font-weight="700" fill="#06705c">PASS</text>
+<text x="889" y="145" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="21" font-weight="700" fill="#06705c">PASS</text>
+<rect x="20" y="164" width="960" height="43" rx="7" fill="#e7efff" stroke="none" stroke-width="1" />
+<text x="78" y="193" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="21" font-weight="700" fill="#132640">R3</text>
+<path d="M123 186H169m-7 -6 7 6-7 6" fill="none" stroke="#516582" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+<text x="219" y="193" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="21" font-weight="700" fill="#132640">C2</text>
+<text x="441" y="193" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="19" font-weight="400" fill="#132640">sequence_equals</text>
+<text x="706" y="193" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="21" font-weight="700" fill="#b03724">FAIL</text>
+<text x="889" y="193" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="21" font-weight="700" fill="#06705c">PASS</text>
+<text x="500" y="239" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#405875">C2 检查标签顺序、重复项和大小写。</text>
+</svg>

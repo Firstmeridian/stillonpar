@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="278" viewBox="0 0 1000 278" role="img" aria-labelledby="title desc" xml:lang="en">
+<title id="title">More alerts, same number of defects</title>
+<desc id="desc">Hypothetical example per 100 deliveries. Each period has 20 defective deliveries and 16 true alerts. False alerts rise from 4 to 12, raising total alerts from 20 to 28.</desc>
+<rect x="1" y="1" width="998" height="276" rx="17" fill="#f7faff" stroke="#d6e1f0" stroke-width="2" />
+<text x="32" y="42" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="start" font-size="23" font-weight="700" fill="#132640">Alerts per 100 deliveries</text>
+<text x="970" y="42" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="end" font-size="18" font-weight="400" fill="#405875">Hypothetical example  /  §4.1</text>
+<text x="32" y="108" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="start" font-size="20" font-weight="700" fill="#132640">Period 1</text>
+<rect x="166" y="77" width="384" height="46" rx="0" fill="#2157cf" stroke="none" stroke-width="1" />
+<rect x="550" y="77" width="96" height="46" rx="0" fill="#a34914" stroke="none" stroke-width="1" />
+<text x="358" y="108" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="22" font-weight="700" fill="white">16</text>
+<text x="598" y="108" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="22" font-weight="700" fill="white">4</text>
+<text x="664" y="108" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="start" font-size="21" font-weight="700" fill="#132640">20 alerts</text>
+<text x="32" y="179" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="start" font-size="20" font-weight="700" fill="#132640">Period 2</text>
+<rect x="166" y="148" width="384" height="46" rx="0" fill="#2157cf" stroke="none" stroke-width="1" />
+<rect x="550" y="148" width="288" height="46" rx="0" fill="#a34914" stroke="none" stroke-width="1" />
+<text x="358" y="179" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="22" font-weight="700" fill="white">16</text>
+<text x="694" y="179" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="22" font-weight="700" fill="white">12</text>
+<text x="856" y="179" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="start" font-size="21" font-weight="700" fill="#132640">28 alerts</text>
+<rect x="166" y="228" width="17" height="17" rx="3" fill="#2157cf" stroke="none" stroke-width="1" />
+<text x="193" y="243" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="start" font-size="18" font-weight="500" fill="#405875">True alerts (20 defective deliveries)</text>
+<rect x="550" y="228" width="17" height="17" rx="3" fill="#a34914" stroke="none" stroke-width="1" />
+<text x="577" y="243" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="start" font-size="18" font-weight="500" fill="#405875">False alerts (80 correct deliveries)</text>
+</svg>

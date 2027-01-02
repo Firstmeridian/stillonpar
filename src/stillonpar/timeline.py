@@ -102,9 +102,12 @@ def _choices(ref, by_turn):
     matches = [turn for turn in by_turn.get(key, ())
                if all(k not in ref or ref[k] == turn[k] for k in ("branch", "revision"))
                and (version is None or version in turn["sources"])]
-    choices = [turn for turn in matches if version is None or version in full_sources(turn)]
-    partial = matches[0] if not choices and len(matches) == 1 else None
-    return key, version, choices, partial
+    return key, version, matches
+
+
+def _possibly_present(turn, cutoff):
+    start = bounds(turn, "started_at")[0]
+    return start is None or start <= cutoff or not consistent_turn(turn)
 
 
 def bind(entry, by_turn):
@@ -123,8 +126,13 @@ def bind(entry, by_turn):
         if alias in aliases:
             raise ValueError("duplicate turn alias")
         aliases.add(alias)
-        key, version, choices, partial = _choices(ref, by_turn)
-        found = choices[0] if len(choices) == 1 else None
+        key, version, matches = _choices(ref, by_turn)
+        # A client version is not a revision pin. Losing the full payload
+        # of one matching revision must not select a different revision.
+        found = matches[0] if len(matches) == 1 else None
+        partial = None
+        if found and version and version not in full_sources(found):
+            partial, found = found, None
         excluded = []
         # An inconsistent turn cannot prove that its response lies entirely
         # in the future. Keep the gap, without admitting any of its events.
@@ -141,8 +149,8 @@ def bind(entry, by_turn):
         if partial is not None:
             gaps.append(f"{alias} lacks a full page from the selected source version")
         elif not found:
-            reason = "missing or future" if len(choices) < 2 else "ambiguous"
-            gaps.append(f"{alias} has a {reason} turn reference")
+            reason = "a missing or future" if len(matches) < 2 else "an ambiguous"
+            gaps.append(f"{alias} has {reason} turn reference")
         else:
             # One logical turn cannot serve as both an instruction and its
             # subsequent withdrawal merely by selecting two revisions.
@@ -186,13 +194,18 @@ def bind(entry, by_turn):
         # A matching partial occurrence can constrain a later demand. Keep
         # the binding unresolved so approval and review still require the
         # complete selected source, even when another client has a full copy.
-        if partial and alias == entry.get("source"):
-            start = bounds(partial, "started_at")[0]
-            if start is None or start <= cutoff or not consistent_turn(partial):
-                bound["timing_only"] = {k: partial[k] for k in ("revision", "branch")}
-                end = turn_end_us(partial)
-                excluded.extend(item["position"] for item in partial["items"]
-                                if item["type"] == "agentMessage" and not _available(partial, item, cutoff, end))
+        if partial and alias == entry.get("source") and _possibly_present(partial, cutoff):
+            bound["timing_only"] = {k: partial[k] for k in ("revision", "branch")}
+            end = turn_end_us(partial)
+            excluded.extend(item["position"] for item in partial["items"]
+                            if item["type"] == "agentMessage" and not _available(partial, item, cutoff, end))
+        elif alias == entry.get("source") and len(matches) > 1:
+            # Do not pick a revision. Only their common timing implications
+            # may constrain a demand from an independently resolved turn.
+            bound["timing_candidates"] = [
+                {k: t[k] for k in ("revision", "branch")}
+                for t in sorted(matches, key=lambda t: (t["revision"], t["branch"] or ""))
+                if _possibly_present(t, cutoff)]
         refs.append(bound)
     edit_after_command = edit_after(visible)
     if edit_after_command is None:

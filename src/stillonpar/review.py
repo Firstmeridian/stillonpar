@@ -13,6 +13,11 @@ from .report import report
 from .timeline import label, records, select, strict_instant
 
 
+def _possible_reply(turn, item, cutoff):
+    earliest, _ = event_span(turn, item)
+    return item.get("time_conflict") or earliest is None or earliest <= cutoff
+
+
 def _lookup(link, history):
     turns = {(t["thread"], t["id"], t["revision"], t["branch"]): t
              for t in history["turns"]}
@@ -38,14 +43,10 @@ def _lookup(link, history):
                     # Preserve content quality separately. A complete future
                     # withdrawal can establish that a clause still applied.
                     items.append(dict(item, excluded=True))
-                elif item["type"] == "agentMessage":
-                    earliest, _ = event_span(turn, item)
-                    if item.get("time_conflict") or earliest is None or earliest <= cutoff:
-                        # A reply possibly present at handoff makes an earlier
-                        # one unsafe to attribute. Ignore provably future replies.
-                        # A valid interval straddling D still limits the scope
-                        # of independently checkable requirements at N.
-                        items.append(dict(item, complete=False, excluded=True))
+                elif item["type"] == "agentMessage" and _possible_reply(turn, item, cutoff):
+                    # A reply spanning D may constrain demands at N, but
+                    # cannot establish a delivery or restore an earlier reply.
+                    items.append(dict(item, complete=False, excluded=True))
             turn = dict(turn, items=items)
         result[ref["id"]] = turn
     return result
@@ -68,7 +69,7 @@ class _Response:
             or (self.reply and not self.reply["complete"])))
 
     def follows(self, event):
-        if not self.source or event[1].get("time_conflict"):
+        if event[1].get("time_conflict") or (not self.source and self.span is None):
             return None
         if self.span is not None:
             first, last = self.span
@@ -137,6 +138,22 @@ def _delivery_response(source, gaps):
                 last = dict(last, complete=False)
             return _Response(source, last, _last_span(source, replies, last))
     return _Response(source)
+
+
+def _ambiguous_response(ref, history, cutoff):
+    """Require the instruction to precede the last reply in every possible copy."""
+    pins = {(p["revision"], p["branch"]) for p in ref["timing_candidates"]}
+    spans = []
+    for turn in history["turns"]:
+        if ((turn["thread"], turn["id"]) != (ref["thread"], ref["turn"])
+                or (turn["revision"], turn["branch"]) not in pins):
+            continue
+        items = [i for i in turn["items"] if i["type"] == "agentMessage" and _possible_reply(turn, i, cutoff)]
+        candidate = _delivery_response(dict(turn, items=items), [])
+        spans.append(candidate.span or event_span(turn, {}))
+    starts, ends = zip(*spans)
+    return _Response(None, span=(None if None in starts else min(starts),
+                                 None if None in ends else max(ends)))
 
 
 def _late(response, event):
@@ -311,7 +328,10 @@ def _case(entry, link, history, repo, selected):
                 "checks": [], "edit_after_test": None}
     gaps = list(link["gaps"])
     turns = _lookup(link, history)
-    response = _delivery_response(turns.get(link["source"]), gaps)
+    if link["source"] and link["turns"][-1].get("timing_candidates"):
+        response = _ambiguous_response(link["turns"][-1], history, epoch_us(strict_instant(link["at"])))
+    else:
+        response = _delivery_response(turns.get(link["source"]), gaps)
     clauses, pending, withdrawals = _clauses(entry, turns, response, gaps)
     version_data = mappings(repo, entry, selected)
     for stage, ref in version_data["references"].items():

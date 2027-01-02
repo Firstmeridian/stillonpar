@@ -982,3 +982,46 @@ class ResponseCutoff(unittest.TestCase):
                     row = self.audit()
                     self.assertEqual(row["pending"], ["items"] if when > 4800 else [])
                     self.assertEqual(row["action"], "RECOVER" if when > 4800 else "FIX")
+
+    def test_ambiguous_source_versions_do_not_erase_a_reply_boundary(self):
+        self.cross_turn_request(conflict=False)
+        pin = self.audit()["turns"][-1]["revision"]
+        for view, other in (("full", "full"), ("summary", "summary"), ("full", "summary"), ("summary", "full")):
+            self.entry["turns"][-1] = dict(id="A", thread="A", turn="one")
+            if "summary" in (view, other):
+                self.entry["turns"][-1]["source_version"] = "codex-cli 0.172.0-alpha.2"
+            index = json.loads((self.root / "A.json").read_text())
+            index["pages"][0]["params"]["itemsView"] = view
+            (self.root / "A.json").write_text(json.dumps(index))
+            index["pages"][0]["file"] = "other-page.json"
+            index["pages"][0]["params"]["itemsView"] = other
+            (self.root / "other.json").write_text(json.dumps(index))
+            second = json.loads((self.root / "A-page.json").read_text())
+            second["data"][0]["items"][-1].update(completedAtMs=4400)
+            (self.root / "other-page.json").write_text(json.dumps(second))
+            for when in (2400, 4300, 4400, 4650, 5500):
+                self.page("B", "items=3", when, end=when + 100)
+                data = {"format": "review-1", "entries": [self.entry]}
+                for order in (("A", "other"), ("other", "A")):
+                    with self.subTest(view=view, other=other, when=when, order=order):
+                        (self.root / "review.json").write_text(json.dumps(data))
+                        result = invoke(self.root, "audit", "--input", "review.json", "--repo", "repo",
+                                        "--index", order[0] + ".json", "--index", order[1] + ".json",
+                                        "--index", "B.json", "--format", "json")
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        case, = json.loads(result.stdout)["cases"]
+                        self.assertFalse(case["delivery_confirmed"])
+                        self.assertIsNone(case["turns"][-1]["revision"])
+                        self.assertEqual(case["pending"], ["items"] if when >= 4400 else [])
+                        self.assertEqual(case["verdicts"], {"D": "UNKNOWN",
+                                                            "N": "FAIL" if when < 4400 else "UNKNOWN"})
+                        self.assertEqual(case["action"], "FIX" if when < 4400 else "RECOVER")
+            # Explicitly pinning the later reply restores a definite order.
+            self.entry["turns"][-1]["revision"] = pin
+            self.page("B", "items=3", 4650, end=4700)
+            (self.root / "review.json").write_text(json.dumps(data))
+            result = invoke(self.root, "audit", "--input", "review.json", "--repo", "repo",
+                            "--index", "A.json", "--index", "other.json", "--index", "B.json", "--format", "json")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            case, = json.loads(result.stdout)["cases"]
+            self.assertEqual(case["verdicts"], {"D": "UNKNOWN" if view == "summary" else "FAIL", "N": "FAIL"})

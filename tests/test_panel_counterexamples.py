@@ -645,6 +645,60 @@ class PanelCounterexamples(unittest.TestCase):
         self.record("import", reply)
         self.assertEqual(self.report()["unresolved"], [d["id"]])
 
+    def test_joined_placeholders_cannot_support_a_serious_dismissal(self):
+        slate = self.uuid_slate()
+        reply = answer(self.export("G3-check", slate))
+        decision, = reply["decisions"]
+        decision.update(outcome="dismiss", reason="Earlier rule", evidence="Inspect the returned array")
+        ledger = self.store / "ledger.jsonl"
+        before = ledger.read_bytes()
+        for joined in ("N/A, TBD", "N/A / N/A", "未知，待定", "未报告、TBD", "N/A | TBD",
+                       "not collected; pending", "N/A\tTBD", "TBD\nN/A, N/A"):
+            with self.subTest(joined=joined):
+                decision["counterevidence"] = [joined]
+                with panel._session(self.store) as (state, _), self.assertRaisesRegex(ValueError, "placeholder"):
+                    state.check_reply("G3-check", reply)
+                self.assertEqual(ledger.read_bytes(), before)
+        decision["counterevidence"] = ['The returned array contains the literals "N/A, TBD".']
+        self.record("import", reply)
+        self.assertEqual(self.report()["unresolved"], [])
+
+    def test_old_grouped_dismissal_keeps_the_original_finding_open(self):
+        ledger = self.store / "ledger.jsonl"
+        slate = self.uuid_slate()
+        reply = answer(self.export("G3-check", slate))
+        decision, = reply["decisions"]
+        decision.update(outcome="dismiss", reason="Earlier rule", evidence="Verify the count",
+                        counterevidence=["N/A, TBD"])
+        self.legacy_record(ledger, "import", reply)
+        before = ledger.read_bytes()
+        report = self.report()
+        self.assertEqual(report["roles"]["G3-check"]["result"], reply)
+        self.assertEqual(report["unresolved"], [decision["id"]])
+        self.assertIn("G3-check", report["evidence_gaps"])
+        self.assertIsNone(self.report({"format": "invalid"})["reliability"])
+        self.assertEqual(ledger.read_bytes(), before)
+
+    def test_old_joined_material_is_readable_but_cannot_supply_a_new_packet(self):
+        ledger = self.store / "ledger.jsonl"
+        row = json.loads(ledger.read_bytes())
+        old = row["data"]["case"]
+        old["checks"] = ["未提供，待定"]
+        del row["digest"]
+        ledger.write_bytes(panel.encoded(dict(row, digest=panel.digest(row))) + b"\n")
+        before = ledger.read_bytes()
+        self.assertIn("material", self.report().get("evidence_gaps", {}))
+        self.assertFalse(self.report()["allow_external"])
+        with self.assertRaisesRegex(ValueError, "evidence"):
+            self.export("G2")
+        self.assertEqual(ledger.read_bytes(), before)
+        with self.assertRaisesRegex(ValueError, "placeholder"):
+            panel.material(old)
+        # Protocol 6 already refused a single placeholder in public checks.
+        old["checks"] = ["N/A"]
+        with self.assertRaisesRegex(ValueError, "placeholder"):
+            panel.material(old, protocol=6, replay=True)
+
     def test_placeholder_cannot_amend_or_add_a_note(self):
         self.prepare(finding())
         self.record("import", self.reply)

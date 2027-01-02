@@ -6,7 +6,7 @@ from pathlib import PurePosixPath
 import re
 import unicodedata
 
-from .labels import unreported
+from .labels import only_placeholders, unreported
 
 CURRENT_PROTOCOL = 6
 INITIAL = ("G1A", "G1B", "G2", "G3")
@@ -79,22 +79,23 @@ _EXPLANATIONS = {
 }
 
 
-def explanation_gap(record, field=None):
+def explanation_gap(record, field=None, *, grouped=True):
     """Find a supplied placeholder, allowing whitespace in multiline explanations."""
     if isinstance(record, (dict, list)):
         entries = record.items() if isinstance(record, dict) else ((field, v) for v in record)
         for key, part in entries:
-            if gap := explanation_gap(part, key):
+            if gap := explanation_gap(part, key, grouped=grouped):
                 return gap
     elif field in _EXPLANATIONS and isinstance(record, str) and record:
         lines = [line for line in record.splitlines() if line.strip()]
-        if unreported(" ".join(record.split())) or all(unreported(line.expandtabs()) for line in lines):
+        if (unreported(" ".join(record.split())) or all(unreported(line.expandtabs()) for line in lines)
+                or (grouped and only_placeholders(record))):
             return f"{field} contains a placeholder. Describe the observation or missing evidence."
     return None
 
 
-def require_explanation(record):
-    if gap := explanation_gap(record):
+def require_explanation(record, *, grouped=True):
+    if gap := explanation_gap(record, grouped=grouped):
         raise ValueError(gap)
 
 
@@ -225,7 +226,9 @@ def material(case, *, protocol=CURRENT_PROTOCOL, replay=False):
     unique([e["id"] for e in case["process"]], "internal event")
     result.update(clauses=clauses, files=files)
     if protocol >= 6:
-        require_explanation(result)
+        # Preserve the original protocol-6 packet contract. Earlier records
+        # with joined omissions remain readable and get a report-level gap.
+        require_explanation(result, grouped=not replay)
     # Process excerpts stay outside the common material and its digest.
     # Earlier ledgers can contain placeholders even under protocol 6.
     if not replay:

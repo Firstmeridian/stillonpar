@@ -269,7 +269,7 @@ class Sampling(unittest.TestCase):
     def test_no_placeholders_for_required_evidence(self):
         from stillonpar.probe.sampling import sample, followup
         for sentinel in ("UNKNOWN", "missing", "null", "unavailable", "head", "0" * 40,
-                         "not_collected", "NIL", "NOT-reported"):
+                         "not_collected", "NIL", "NOT-reported", "NA.TBD", "unknown_missing"):
             for field in ("version", "task", "criterion", "grader"):
                 with self.subTest(field=field, sentinel=sentinel):
                     data = frame()

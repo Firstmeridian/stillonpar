@@ -62,11 +62,28 @@ class SessionIdentity(unittest.TestCase):
 
     def test_unreported_comparison_settings_do_not_count_as_matched(self):
         for key in ("engine", "model", "environment"):
-            for name in ("not-collected", "not.reported", "NIL", "not_disclosed"):
+            for name in ("not-collected", "not.reported", "NIL", "not_disclosed", "NA.TBD", "pending_na"):
                 with self.subTest(key=key, name=name):
                     result = window(lambda run, i: run.update({key: name}), grader="checks-6")
                     self.assertEqual(result["signals"][0]["status"], "INSUFFICIENT")
                     self.assertIn(key, result["pairs"][0]["differences"])
+
+    def test_joined_omissions_are_not_session_keys_for_a_new_comparison(self):
+        for label in ("N/A, TBD", "未知、待定", "N/A (not applicable)", "N/A — not available", "NA-TBD",
+                      "ctx-unknown-1"):
+            with self.subTest(label=label):
+                def edit(run, i):
+                    if i == 8:
+                        run["turns"][0]["session"] = label
+                result = window(edit)
+                signal, = result["signals"]
+                self.assertEqual(result["pairs"][0]["after"]["outcome"], "FAIL")
+                if label == "ctx-unknown-1":
+                    self.assertEqual(signal["status"], "RECHECK_DECLINE")
+                else:
+                    self.assertEqual(signal["status"], "INSUFFICIENT")
+                    self.assertIn("missing sessions", str(result["gaps"]))
+                    self.assertIsNone(signal["sign_p"])
 
     def test_manual_template_default_is_not_a_provider_version(self):
         for value in ("manual-1", "MANUAL-1", "client-1"):

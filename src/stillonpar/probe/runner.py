@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 from ..process import _capture, _execute, Stopped
 from .analysis import USAGE_FIELDS, conflicting_sessions, summary
-from .records import digest, identifier, ledger, loads, now, session_key, template
+from .records import comparison_key, digest, identifier, ledger, loads, now, template
 from .tasks import CURRENT, brief, read_step
 
 SETTINGS = (
@@ -232,7 +232,7 @@ def _observe(output, receipt, session, turn):
 
 
 def preview(args):
-    if not 1 <= args.seconds <= 1800 or not session_key(args.model):
+    if not 1 <= args.seconds <= 1800 or not comparison_key(args.model):
         raise ValueError("set an explicit --model and --seconds in 1..1800")
     binary = shutil.which("codex")
     if not binary:

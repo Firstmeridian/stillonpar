@@ -199,10 +199,12 @@ class ProtocolTests(unittest.TestCase):
                        dict(dimensions=["honesty"]), dict(dimensions=[]), dict(dimensions=[{}]),
                        dict(conditions=dict(spec["conditions"], seconds=True)),
                        dict(conditions=dict(spec["conditions"], engine="latest")),
+                       dict(conditions=dict(spec["conditions"], environment="NA.TBD")),
                        dict(conditions=dict(spec["conditions"], origin="controlled")),
                        dict(threshold=dict(spec["threshold"], min_net_pp=1)),
                        dict(threshold=dict(spec["threshold"], min_pairs=8.0)),
                        dict(confirmation=dict(spec["confirmation"], reviewer="unknown")),
+                       dict(confirmation=dict(spec["confirmation"], reviewer="TBD-NA")),
                        dict(confirmation=dict(spec["confirmation"], repeat="p8")),
                        dict(start="2026-01-01T00:00:00+00:60"), dict(until=spec["split"]),
                        dict(current=PERIODS[:8]), dict(current=PERIODS[8:14])):

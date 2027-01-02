@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 
 from .tasks import CURRENT, EXTENDED, GRADERS, REPORT_CHECKS, STEP_CHECKS, UUID_CHECKS, brief, grade
 from ..evaluate import loads
-from ..labels import missing_label, unreported
+from ..labels import missing_label, only_placeholders, unreported
 from ..timeline import strict_instant
 
 FORMAT = "probe-attempt-1"
@@ -162,10 +162,18 @@ def session_key(value, *, grader=CURRENT):
     return key
 
 
+def comparison_key(value, *, replay=False):
+    """Current eligibility is stricter than replay of an earlier grade or seal."""
+    key = session_key(value)
+    if key and not replay and only_placeholders(key):
+        return None
+    return key
+
+
 def evidence_alias(value):
     """Reject placeholders and moving references in an evidence binding."""
     name = identifier(value)
-    if not session_key(name) or name.casefold() in ("head", "latest") or not name.strip("0"):
+    if not comparison_key(name) or name.casefold() in ("head", "latest") or not name.strip("0"):
         raise ValueError("expected a resolved evidence alias")
     return name
 
@@ -347,7 +355,7 @@ class Log:
         entry = dict(receipt=digest([self.previous, event]), at=event.get("at"), sequence=self.size + 1)
         if kind == "registration":
             from .protocol import enroll
-            return enroll(self, event, entry)
+            return enroll(self, event, entry, replay=replay)
         if kind in ("checkpoint", "confirmation"):
             from .confirmation import retain
             return retain(self, event, entry, replay=replay)

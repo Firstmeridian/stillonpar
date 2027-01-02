@@ -281,7 +281,7 @@ class ReceiptClock(unittest.TestCase):
             checkpoint = study.compare(seal=True)
         repeat = fresh()
         study.record(repeat, at=REPEAT_END)
-        for alias in ("HEAD", "latest", "000"):
+        for alias in ("HEAD", "latest", "000", "NA.TBD"):
             with self.subTest(alias=alias), patch.object(records, "now", return_value=SUBMIT_AT):
                 with self.assertRaisesRegex(ValueError, "evidence"):
                     confirmation.confirm(log, review(checkpoint, evidence=alias))
@@ -293,6 +293,73 @@ class ReceiptClock(unittest.TestCase):
         self.assertIn("evidence", str(result["gaps"]))
         self.assertEqual(result["signals"][0]["confirmation"], "INSUFFICIENT")
         self.assertEqual(sampling.sample(frame(study), reopened)[0]["cases"], [])
+
+    def test_legacy_plan_needs_a_reported_reviewer_and_conditions(self):
+        for key in ("reviewer", "environment"):
+            with self.subTest(key=key):
+                rows = [run_record("P01", "worker", i) for i in range(16)]
+                spec = spec_for(rows[0], PERIODS)
+                if key == "reviewer":
+                    spec["confirmation"][key] = "TBD.NA"
+                else:
+                    spec["conditions"][key] = "TBD.NA"
+                    for row in rows:
+                        row[key] = "TBD.NA"
+                log = historical(self.ledger(), kind="registration", plan=spec, at="2025-12-31T00:00:00Z")
+                receipt = log.previous
+                for n, row in enumerate(rows):
+                    at = "2026-03-09T11:00:00Z" if n < 8 else spec["until"]
+                    with patch.object(records, "now", return_value=at):
+                        log.record(row)
+                    if n < 8:
+                        log.append(dict(kind="baseline", period=row["period"], at=at))
+                result = analysis.compare(records.Log(log.root, read_only=True), plan=receipt)
+                self.assertEqual(result["registration"]["plan"], spec)
+                self.assertEqual(result["signals"][0]["status"], "INSUFFICIENT")
+                self.assertIn(key, str(result["gaps"] if key == "reviewer" else result["pairs"][0]["differences"]))
+
+    def test_archived_omissions_preserve_scores_and_seals_but_cannot_supply_a_sample(self):
+        for location in ("current", "repeat", "inspection", "control"):
+            with self.subTest(location=location):
+                log = self.ledger()
+                rows = [run_record("P01", "worker", i) for i in range(16)]
+                repeat = fresh()
+                if location in ("current", "repeat"):
+                    trial = repeat if location == "repeat" else rows[8]
+                    trial["turns"][0]["session"] = "N/A, TBD"
+                study = collect(log, items=rows)
+                proof = records.digest([study.plan["comparison"], study.receipt, log.baselines,
+                                        [log.trials[r["trial"]]["grades"][study.plan["grader"]]
+                                         for p in study.compare()["pairs"] for r in (p["before"], p["after"])],
+                                        {"change": "RECHECK_DECLINE"}])
+                study.log = historical(log, kind="checkpoint", at=CHECKPOINT_AT,
+                                       plan_receipt=study.receipt, evidence=proof)
+                inspection = dict(format="probe-confirmation-1", plan_receipt=study.receipt,
+                                  checkpoint=study.log.previous, reviewer="audit-team", independent=True,
+                                  reviewed_at="2026-04-01T02:00:00Z", corroborates={"change": True},
+                                  evidence="NA.TBD" if location == "inspection" else "notes-1")
+                study.record(repeat, at=REPEAT_END)
+                old = historical(study.log, kind="confirmation", at=SUBMIT_AT, plan_receipt=study.receipt,
+                                 repeat_receipt=study.log.trials[repeat["trial"]]["finish"]["receipt"],
+                                 review=inspection)
+                before = {p: p.read_bytes() for p in old.root.iterdir()}
+                current = records.Log(old.root, read_only=True)
+                result = analysis.compare(current, plan=study.receipt)
+                self.assertEqual(result["checkpoint"]["evidence"], proof)
+                self.assertEqual(result["independent_review"]["review"], inspection)
+                self.assertEqual(result["pairs"][0]["after"]["outcome"], "FAIL")
+                self.assertEqual(analysis.report(current, "repeat", None)["first"], {"FAIL": 1})
+                signal, = result["signals"]
+                if location == "current":
+                    self.assertEqual(signal["status"], "INSUFFICIENT")
+                    self.assertIsNone(signal["sign_p"])
+                else:
+                    self.assertEqual(signal["status"], "RECHECK_DECLINE")
+                    self.assertEqual(signal["confirmation"],
+                                     "CORROBORATED" if location == "control" else "INSUFFICIENT")
+                key, _ = sampling.sample(frame(study), current)
+                self.assertEqual(len(key["cases"]), int(location == "control"))
+                self.assertEqual(before, {p: p.read_bytes() for p in old.root.iterdir()})
 
     def test_frozen_repeat_period_without_the_registered_role_cannot_be_pending(self):
         for sealed in (False, True):

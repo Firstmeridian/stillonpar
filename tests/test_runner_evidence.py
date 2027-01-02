@@ -320,7 +320,7 @@ class RunnerEvidence(unittest.TestCase):
         self.assertEqual(self.attempt(valid)[0]["outcome"], "PASS")
 
     def test_missing_model_is_invalid_even_before_confirmation(self):
-        for model in ("UnKnOwN", "missing", "unavailable", "null", str(UUID(int=0))):
+        for model in ("UnKnOwN", "missing", "unavailable", "null", str(UUID(int=0)), "TBD.NA"):
             with self.subTest(model=model), self.assertRaises(ValueError):
                 self.attempt(stream(), model=model)
         self.assertFalse(self.store.exists())

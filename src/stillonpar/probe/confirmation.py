@@ -29,7 +29,7 @@ def _repeat(log, plan):
                  and r["attempt"] == 1), None)
 
 
-def _fresh(log, registration, checkpoint, owners, lost):
+def _fresh(log, registration, checkpoint, owners, lost, *, replay=False):
     plan = registration["plan"]
     run = _repeat(log, plan)
     if not run:
@@ -37,7 +37,7 @@ def _fresh(log, registration, checkpoint, owners, lost):
     grade = plan["grader"]
     if not first_attempts_ordered(log, [run]):
         raise ValueError("retry timing conflicts with the first confirmation trial or ledger receipts")
-    if not _complete(run, grade) or run.get("elapsed_ms") is None:
+    if not _complete(run, grade, replay=replay) or run.get("elapsed_ms") is None:
         raise ValueError("incomplete confirmation trial")
     if (any(run.get(k) != v for k, v in plan["conditions"].items())
             or owners[records.session_key(run["turns"][0].get("session"))] != 1
@@ -64,7 +64,7 @@ def _fresh(log, registration, checkpoint, owners, lost):
     return dict(trial=run["trial"], started=run["started"], grade=graded, outcomes=outcomes)
 
 
-def annotate(log, result, owners, lost, seal):
+def annotate(log, result, owners, lost, seal, *, replay=False):
     receipt = result["plan_receipt"]
     registration = result["registration"]
     method = registration["plan"]["confirmation"]
@@ -102,7 +102,7 @@ def annotate(log, result, owners, lost, seal):
                 raise ValueError("confirmation timestamp predates an earlier ledger receipt")
             if _proof(log, result)[0] != checkpoint["evidence"]:
                 raise ValueError("comparison no longer matches the checkpoint")
-            result["repeat"] = _fresh(log, registration, checkpoint, owners, lost)
+            result["repeat"] = _fresh(log, registration, checkpoint, owners, lost, replay=replay)
             result["review_template"] = dict(
                 format=FORMAT, plan_receipt=receipt, checkpoint=checkpoint["receipt"],
                 reviewer=method["reviewer"], independent=False, reviewed_at=None, evidence=None,
@@ -125,7 +125,7 @@ def annotate(log, result, owners, lost, seal):
 def retain(log, event, entry, *, replay=False):
     """Validate new entries and replay each against its original ledger prefix."""
     receipt = records.identifier(event["plan_receipt"])
-    result = compare(log, plan=receipt)
+    result = compare(log, plan=receipt, _replay=replay)
     at = strict_instant(entry["at"])
     if not _targets(result):
         raise ValueError("no eligible recheck for this receipt")

@@ -15,10 +15,10 @@ THRESHOLD = dict(test="two-sided-exact-sign", min_pairs=8, min_net_pp=25,
                  family_alpha=0.05, adjustment="ledger-bonferroni-1")
 
 
-def known(key, value):
+def known(key, value, *, replay=False):
     if key == "tools" and isinstance(value, str) and value.casefold() == "none":
         return True
-    if not records.session_key(value):
+    if not records.comparison_key(value, replay=replay):
         return False
     return key != "engine" or value.casefold() not in ("manual-1", "head", "latest")
 
@@ -46,7 +46,7 @@ def design(args):
     return plan
 
 
-def validate(plan):
+def validate(plan, *, replay=False):
     required = {"format", "comparison", "task", "role", "version", "material", "dimensions",
                 "grader", "conditions", "start", "split", "until", "baseline", "current",
                 "threshold", "confirmation"}
@@ -69,7 +69,7 @@ def validate(plan):
     if not isinstance(c, dict) or set(c) != set(SETTINGS):
         raise ValueError("supply all comparison conditions")
     for key in ("environment", "model", "runner", "engine", "tools"):
-        if not known(key, records.identifier(c[key])):
+        if not known(key, records.identifier(c[key]), replay=replay):
             raise ValueError(f"unknown comparison condition: {key}")
     if type(c["seconds"]) is not int or not 1 <= c["seconds"] <= 1800:
         raise ValueError("seconds must be in 1..1800")
@@ -86,7 +86,7 @@ def validate(plan):
     confirmation = plan["confirmation"]
     if (not isinstance(confirmation, dict) or set(confirmation) != {"method", "reviewer", "repeat"}
             or confirmation["method"] != "independent-review-and-fresh-trial"
-            or not records.session_key(records.identifier(confirmation["reviewer"]))):
+            or not records.comparison_key(records.identifier(confirmation["reviewer"]), replay=replay)):
         raise ValueError("specify an independent reviewer and fresh repeat")
     before, after = plan["baseline"], plan["current"]
     if (not isinstance(before, list) or not isinstance(after, list)
@@ -103,9 +103,9 @@ def register(log, plan):
     return log.registrations[log.previous]
 
 
-def enroll(log, event, entry):
+def enroll(log, event, entry, *, replay=False):
     plan = event["plan"]
-    labels = validate(plan)
+    labels = validate(plan, replay=replay)
     if strict_instant(entry["at"]) >= strict_instant(plan["start"]):
         raise ValueError("register before the baseline window starts")
     if set(labels).intersection(log.assignments) or any(r["period"] in labels for r in log.runs.values()):

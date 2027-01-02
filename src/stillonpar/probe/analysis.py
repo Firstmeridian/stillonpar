@@ -5,7 +5,7 @@ import math
 
 from . import protocol
 from .protocol import CONDITIONS
-from .records import assess, canonical, identifier, session_key
+from .records import assess, canonical, comparison_key, identifier, session_key
 from .tasks import dimensions, valid_report
 from ..timeline import strict_instant
 
@@ -61,7 +61,7 @@ def _change(before, after):
     return f"{before}_TO_{after}"
 
 
-def _pair(left, right):
+def _pair(left, right, *, replay=False):
     if not left or not right:
         return {"change": "MISSING", "gaps": ["missing baseline" if not left else "missing current"]}
     differences = [k for k in (*CONDITIONS, "evaluated_with") if left[k] != right[k]]
@@ -74,7 +74,7 @@ def _pair(left, right):
     if left["origin"] == "controlled":
         required += ["executable_sha256", "runner_profile"]
     for key in required:
-        if not protocol.known(key, left[key]) and key not in differences:
+        if not protocol.known(key, left[key], replay=replay) and key not in differences:
             differences.append(key)
     if differences:
         return {"change": "INCOMPARABLE", "differences": differences}
@@ -115,7 +115,7 @@ def _signal(changes, frozen, registration, dimension, eligible):
             "baseline_frozen": frozen}
 
 
-def _complete(run, grader, *, verify_grade=True):
+def _complete(run, grader, *, verify_grade=True, replay=False):
     """Use every required step as an eligibility check, including for legacy scores."""
     score = run["grades"].get(grader or run["grader"], {})
     known = ("PASS", "FAIL")
@@ -125,7 +125,7 @@ def _complete(run, grader, *, verify_grade=True):
     # Ordinary reports and historical exploration retain the original score.
     if verify_grade and canonical(score) != canonical(assess(run, grader or run["grader"])):
         return False
-    if any(not session_key(t.get("session")) or t.get("additional_sessions")
+    if any(not comparison_key(t.get("session"), replay=replay) or t.get("additional_sessions")
            or t.get("sessions_incomplete") for t in run["turns"]):
         return False
     if run["role"] == "judge":
@@ -140,7 +140,11 @@ def _complete(run, grader, *, verify_grade=True):
     return True
 
 
-def compare(log, baselines=None, currents=None, grader=None, *, plan=None, seal=False):
+def compare(log, baselines=None, currents=None, grader=None, *, plan=None, seal=False, _replay=False):
+    # A historical checkpoint was issued under the earlier evidence rules.
+    # Only receipt validation uses those rules. Never issue a fresh seal on replay.
+    if seal and _replay:
+        raise ValueError("cannot seal a replay")
     registration = None
     if plan is not None:
         if baselines is not None or currents is not None or grader is not None:
@@ -191,7 +195,7 @@ def compare(log, baselines=None, currents=None, grader=None, *, plan=None, seal=
         settings = set()
         for before, after in zip(baselines, currents):
             left, right = (periods[p].get((task, role)) for p in (before, after))
-            pair = _pair(left, right)
+            pair = _pair(left, right, replay=_replay)
             # Within a comparable pair, both sides have the same settings.
             if pair["change"] not in ("MISSING", "INCOMPARABLE"):
                 settings.add(tuple(left[k] for k in (*CONDITIONS, "evaluated_with")))
@@ -221,11 +225,15 @@ def compare(log, baselines=None, currents=None, grader=None, *, plan=None, seal=
         if lost_ownership and any(r["origin"] == "controlled" for r in selected):
             gaps.append(f"{task} {role} incomplete controlled session ownership")
             blocked.add((task, role))
-        sessions = [session_key(r["turns"][0].get("session")) for r in selected if r["turns"]]
+        if registration and not comparison_key(spec["confirmation"]["reviewer"], replay=_replay):
+            gaps.append(f"{task} {role} missing registered reviewer")
+            blocked.add((task, role))
+        sessions = [comparison_key(r["turns"][0].get("session"), replay=_replay)
+                    for r in selected if r["turns"]]
         if not all(sessions) or any(owners[s] > 1 for s in sessions):
             gaps.append(f"{task} {role} reused or missing sessions")
             blocked.add((task, role))
-        if any(not _complete(r, grader, verify_grade=registration is not None) for r in selected):
+        if any(not _complete(r, grader, verify_grade=registration is not None, replay=_replay) for r in selected):
             gaps.append(f"{task} {role} incomplete or invalid trial or grade, descriptive results only")
             blocked.add((task, role))
         if any(r.get("elapsed_ms") is None for r in timed):
@@ -264,5 +272,5 @@ def compare(log, baselines=None, currents=None, grader=None, *, plan=None, seal=
                          "No service-wide or model identity inference.", **evidence)
     if registration:
         from .confirmation import annotate
-        annotate(log, result, owners, lost_ownership, seal)
+        annotate(log, result, owners, lost_ownership, seal, replay=_replay)
     return result

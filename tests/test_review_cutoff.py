@@ -826,6 +826,31 @@ class ResponseCutoff(unittest.TestCase):
         self.assertFalse((self.root / "approved.json").exists())
         self.assertEqual(path.read_bytes(), before)
 
+    def test_turn_end_convention_is_visible_before_approving_an_undated_reply(self):
+        # An intact legacy export can use a human-confirmed turn end. It
+        # cannot tell the operator when the final message was actually sent.
+        for when in (2400, 5500):
+            with self.subTest(when=when):
+                self.cross_turn_request(when, conflict=False)
+                self.modify_turn("A", lambda t: t["items"][-1].pop("completedAtMs"))
+                case = self.audit()
+                self.assertTrue(case["delivery_confirmed"])
+                self.assertEqual(case["active"], ["items"])
+                self.assertEqual(case["verdicts"], dict.fromkeys("DN", "FAIL"))
+                common = ("--repo", "repo", "--index", "A.json", "--index", "B.json")
+                draft = f"legacy-{when}.json"
+                proposed = invoke(self.root, "prepare", "draft", *common, "--all-turns",
+                                  "--expect", "U1", "items", "3", "--out", draft)
+                self.assertEqual(proposed.returncode, 0, proposed.stderr)
+                preview = invoke(self.root, "prepare", "approve", *common, "--input", draft, "--format", "json")
+                self.assertEqual(preview.returncode, 0, preview.stderr)
+                for data in (case, json.loads(preview.stdout)):
+                    notices = [g for g in data["gaps"] if "turn end" in g]
+                    self.assertEqual(len(notices), int(when == 5500))
+                    if notices:
+                        self.assertIn("verify", notices[0])
+                        self.assertNotIn("items=3", notices[0])
+
     def test_incomplete_or_inconsistent_source_end_is_not_a_reply_time(self):
         for damage in ("end", "turn", "answer", "page"):
             with self.subTest(damage=damage):

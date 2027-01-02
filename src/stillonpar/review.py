@@ -229,6 +229,7 @@ def _clauses(entry, turns, response, gaps):
         origin = turns.get(start)
         messages = _instructions(origin)
         reason = None
+        uses_turn_end = False
         if rule.get("approved") is not True:
             reason = "awaiting approval"
         elif not messages or any(m.get("excluded") for m in messages):
@@ -239,9 +240,11 @@ def _clauses(entry, turns, response, gaps):
                 if late := _late(response, event):
                     reason = f"user instruction at {start} {late}"
                     break
-                if response.requires_order(origin) and response.follows(event) is None:
-                    reason = f"user instruction at {start} cannot be ordered against the delivery response"
-                    break
+                if response.follows(event) is None:
+                    if response.requires_order(origin):
+                        reason = f"user instruction at {start} cannot be ordered against the delivery response"
+                        break
+                    uses_turn_end = response.source is not None and response.source is not origin
         if rule.get("until") is not None:
             end = label(rule["until"], "withdrawal source")
             turn = turns.get(end)
@@ -268,6 +271,9 @@ def _clauses(entry, turns, response, gaps):
             pending.append(ident)
             gaps.append(f"{ident} {reason}")
         else:
+            if uses_turn_end and rule.get("until") is None:
+                gaps.append(f"{ident} relies on the turn end. No reply time establishes order. "
+                            "Please verify the instruction against the handoff.")
             approved.append(rule)
     return approved, pending, evidence
 

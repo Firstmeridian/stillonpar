@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 from ..process import _capture, _execute, Stopped
 from .analysis import USAGE_FIELDS, conflicting_sessions, summary
-from .records import digest, identifier, ledger, loads, now, session_key, template
+from .records import comparison_key, digest, identifier, ledger, loads, now, template
 from .tasks import CURRENT, brief, read_step
 
 SETTINGS = (
@@ -102,9 +102,10 @@ def _thread(value, seen, turn):
 
 
 def _usage(result):
-    """Codex 0.172.0-alpha.2 emits the thread total again on each resume."""
+    """Only attribute totals on clients checked with the two-turn transport trial."""
     turns = result["turns"]
-    basis = "thread_total" if result.get("engine") == "0.172.0-alpha.2" else "cli_snapshot"
+    cumulative = result.get("engine") in ("0.172.0-alpha.2", "0.180.0")
+    basis = "thread_total" if cumulative else "cli_snapshot"
     if conflicting_sessions(turns):
         basis = "inconsistent"
     telemetry = result["telemetry"]
@@ -231,7 +232,7 @@ def _observe(output, receipt, session, turn):
 
 
 def preview(args):
-    if not 1 <= args.seconds <= 1800 or not session_key(args.model):
+    if not 1 <= args.seconds <= 1800 or not comparison_key(args.model):
         raise ValueError("set an explicit --model and --seconds in 1..1800")
     binary = shutil.which("codex")
     if not binary:
@@ -244,6 +245,7 @@ def preview(args):
                 environment=identifier(args.environment), calls=len(material["prompts"]),
                 seconds=args.seconds, grader=CURRENT, settings=SETTINGS, executable=binary.name,
                 event_protocol=EVENT_PROTOCOL,
+                runner_profile=digest([EVENT_PROTOCOL, SETTINGS, ENVELOPE, _environment(Path("."))]),
                 executable_sha256=sha, instructions=ENVELOPE, cost_usd=None,
                 directories="Empty temporary workspace and existing Codex login directory. "
                             "Codex may persist multi-turn sessions there. Use a dedicated login.",
@@ -304,7 +306,7 @@ def run(args):
                         args.seconds, "codex", "unknown", "minimal-read-only")
         seed.update(status="interrupted", turns=[], started=now(), preview=args.confirm,
                     executable_sha256=plan["executable_sha256"],
-                    runner_profile=digest([EVENT_PROTOCOL, SETTINGS, ENVELOPE, _environment(Path("."))]))
+                    runner_profile=plan["runner_profile"])
         result = {"turns": [], "telemetry": {}, "status": "environment_error"}
         with ledger(args.store, create=True) as log:
             log.record(seed, start=True)

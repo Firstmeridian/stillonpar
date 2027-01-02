@@ -73,3 +73,55 @@ jobs:
             -s "$GITHUB_WORKSPACE/tests" -p test_integrations.py -v
           installed/bin/stillonpar audit --input "$GITHUB_WORKSPACE/acceptance/synthetic/evidence.json" --format json > report.json
           python -c 'import json; assert json.load(open("report.json"))["counts"] == dict(FIX=1, RECOVER=1, PASS=1, NOT_REPRODUCED=1)'
+
+  installed:
+    name: Upgrades, offline browser and diagrams
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Prepare isolated tooling
+        run: |
+          python -m pip install --upgrade 'pip>=23' 'setuptools>=77' wheel
+          google-chrome --version
+          mkdir "$RUNNER_TEMP/browser"
+          cd "$RUNNER_TEMP/browser"
+          npm install --ignore-scripts --no-audit --no-fund --save-exact playwright-core@1.62.1
+          npm pack --ignore-scripts --silent mermaid@11.17.2
+          tar -xzf mermaid-11.17.2.tgz package/dist/mermaid.min.js
+          echo "581ed7d74bd9048d0e3a91363927d72ef22942d7722546b27f7cc29e35390eb8  package/dist/mermaid.min.js" | sha256sum --check
+      - name: Verify four pinned upgrades and reinstalls
+        env:
+          PIP_NO_INDEX: '1'
+          PIP_DISABLE_PIP_VERSION_CHECK: '1'
+        run: python -I -B tools/upgrade_trial.py
+      - name: Exercise the installed CLI on synthetic evidence
+        env:
+          PIP_NO_INDEX: '1'
+          PIP_DISABLE_PIP_VERSION_CHECK: '1'
+        run: |
+          python -m pip wheel --no-index --no-deps --no-build-isolation -w "$RUNNER_TEMP/dist" .
+          python -m venv --without-pip "$RUNNER_TEMP/field"
+          python -m pip --python "$RUNNER_TEMP/field" install --no-deps --no-index "$RUNNER_TEMP"/dist/*.whl
+          installed="$RUNNER_TEMP/field/bin/python"
+          "$installed" -I -B tools/wsl_trial.py --installed > "$RUNNER_TEMP/aggregate.json"
+          "$installed" -I -B tools/wsl_trial.py --check "$RUNNER_TEMP/aggregate.json"
+          "$installed" -I -B tools/prepare_trial.py --run
+          "$installed" -I -B tools/copilot_trial.py --api-only --run
+      - name: Open local HTML files offline and render bilingual diagrams
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+          node tools/browser_trial.cjs --chromium "$(command -v google-chrome)" \
+            --cli "$RUNNER_TEMP/field/bin/stillonpar" \
+            --mermaid "$RUNNER_TEMP/browser/package/dist/mermaid.min.js"
+          git diff --exit-code

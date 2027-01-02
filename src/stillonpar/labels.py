@@ -37,3 +37,38 @@ def unreported(value):
         return True
     key = unicodedata.normalize("NFKC", value).casefold()
     return "".join(c for c in key if c.isalnum()) in _UNREPORTED
+
+
+_UNPERFORMED = frozenset({
+    "notrun", "nottested", "notperformed", "notchecked", "notexecuted",
+    "未运行", "未执行", "未测试", "未检查", "未核验",
+})
+
+
+def only_placeholders(value, *, observer=False):
+    """A list of omissions is still an omission. Preserve literal mentions in prose."""
+    def omitted(part):
+        return unreported(" ".join(part.split())) or (
+            observer and "".join(c for c in part if c.isalnum()) in _UNPERFORMED)
+
+    text = unicodedata.normalize("NFKC", value).casefold()
+    if omitted(text):
+        return True
+    # Keep the slash in N/A from creating two apparent words. Split a
+    # parenthesized gloss separately so multiword labels remain intact.
+    text = re.sub(r"(?<!\w)n\s*[/\.]\s*a(?!\w)", "na", text)
+    parts = re.split(r"[,;:、。|/()\[\]{}\n\r\t&+.‐‑‒–—―]+|(?<!\S)-+(?!\S)|\b(?:and|or)\b|[或和与]", text)
+    # Also cover short aliases joined by an identifier separator. A
+    # substantive suffix such as the number in "unknown-7" still counts.
+    return any(p.strip() for p in parts) and all(
+        omitted(p) or all(omitted(w) for w in re.split(r"[\s_-]+", p)) for p in parts)
+
+
+def missing_evidence(value):
+    """Apply current evidence requirements, independently of historical grading."""
+    return unreported(value) or only_placeholders(value)
+
+
+def missing_observer(value):
+    """An explicit non-execution marker cannot identify a checker or environment."""
+    return unreported(value) or only_placeholders(value, observer=True)

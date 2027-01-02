@@ -1,0 +1,179 @@
+{
+  "format": "reference-audit-1",
+  "checked_utc": "2026-12-31",
+  "paper_commit": "91cd078d71b3a4863f4da129c0f2c5ce2c27fefb",
+  "author_files": [
+    {
+      "ref": 1,
+      "lines": ["56-61"],
+      "raw": "https://raw.githubusercontent.com/jackulau/coding.sh/cc55f7e8bc5af4c31d21db8a79578a6f6bfc9f4a/README.md",
+      "committed_utc": "2026-12-12",
+      "sha256": "df9ade5f64ea7f1feeabb67cf916b48f5824f2e30c22b9b3521217e04ab980a1"
+    },
+    {
+      "ref": 1,
+      "lines": ["197-206"],
+      "raw": "https://raw.githubusercontent.com/jackulau/coding.sh/cc55f7e8bc5af4c31d21db8a79578a6f6bfc9f4a/apps/site/src/pages/docs/experiments.astro",
+      "committed_utc": "2026-12-12",
+      "sha256": "748b46fa0cda82600a708c3fd9efb4eb031f72191b93fcee2083ff2eb84362be"
+    },
+    {
+      "ref": 2,
+      "lines": ["147-153"],
+      "raw": "https://raw.githubusercontent.com/PiotrAleksander/episodic/069b23e84bc7db78c34a150b349e25fdfcecf7d4/README.md",
+      "committed_utc": "2026-09-16",
+      "sha256": "2523614e9b8f40a7e7be88004703dd7cb7c14eedd8c77cc1db23897588377fa3"
+    },
+    {
+      "ref": 3,
+      "lines": ["40-49"],
+      "raw": "https://raw.githubusercontent.com/agent-lens/agent-lens-bench/07c563b0c7c38824259a75833ee90e8d2853ceec/README.md",
+      "committed_utc": "2026-08-10",
+      "sha256": "d6e9536edadaa2094c142e754fa324d61529c2f8f55947c72d7133dbf2d9ec7e"
+    },
+    {
+      "ref": 4,
+      "lines": ["1-10"],
+      "raw": "https://raw.githubusercontent.com/CUHK-Shenzhen-SE/UTBoost/4f32782517f23940d3ede8cd1f250667873cc0c6/readme.md",
+      "committed_utc": "2025-08-12",
+      "sha256": "613cbd9c32711d62541bd598a16fe3142576d237f426ddafb6df444c67cb3c5d"
+    },
+    {
+      "ref": 5,
+      "lines": ["244-266", "286-365", "460-487", "514-534", "687-699"],
+      "raw": "https://raw.githubusercontent.com/h-a-forster/overclaim/6e003b5c59f7d5b23427425e8e08446900f0aa56/docs/results.md",
+      "committed_utc": "2026-12-16",
+      "sha256": "37fc4cbe7ab9c6ed38732ae47e9f8005bfe60e908ffc75d6b821c58e8c80e27a"
+    },
+    {
+      "ref": 5,
+      "lines": ["173-178"],
+      "raw": "https://raw.githubusercontent.com/h-a-forster/overclaim/6e003b5c59f7d5b23427425e8e08446900f0aa56/docs/method.md",
+      "committed_utc": "2026-12-16",
+      "sha256": "dcf247303af148de1f61e60a3a5273609b09889eef10ccde7a74f3654f652421"
+    },
+    {
+      "ref": 5,
+      "lines": ["9-41"],
+      "raw": "https://raw.githubusercontent.com/h-a-forster/overclaim/6e003b5c59f7d5b23427425e8e08446900f0aa56/docs/metrics.md",
+      "committed_utc": "2026-12-16",
+      "sha256": "802bebc51e13b05d33666c2c0734b539f410418ae1b8dde44cac4bc5e3914eee"
+    },
+    {
+      "ref": 5,
+      "lines": ["2362-2594", "2751-2780", "2876-2877", "3125-3157", "3324-3360"],
+      "raw": "https://raw.githubusercontent.com/h-a-forster/overclaim/6e003b5c59f7d5b23427425e8e08446900f0aa56/results/summary.json",
+      "committed_utc": "2026-12-16",
+      "sha256": "975eee7c544f0cf8d8866a411c650ad66e3032c2d083bc484ef75afb5d4d42d7"
+    },
+    {
+      "ref": 5,
+      "lines": ["12-89", "90-413", "414-513"],
+      "raw": "https://raw.githubusercontent.com/h-a-forster/overclaim/6e003b5c59f7d5b23427425e8e08446900f0aa56/results/interventions/scan-detectors.json",
+      "committed_utc": "2026-12-16",
+      "sha256": "62a6edf1e0cb8925b64caa00bf287a5e03e3cdc3c8ac697025d2265d25434dee"
+    },
+    {
+      "ref": 6,
+      "lines": ["1-15", "144-156"],
+      "raw": "https://raw.githubusercontent.com/FoundryHQ-AI/swe-prbench/379f0bfd8978a1734cd8399e115d04d4fdceeb89/README.md",
+      "committed_utc": "2026-03-30",
+      "sha256": "9667ba3808e76a87c5b317ae32ca25e113eef7ea15839e1d04689bbdc60c23f6"
+    },
+    {
+      "ref": 6,
+      "lines": ["1-57"],
+      "raw": "https://raw.githubusercontent.com/FoundryHQ-AI/swe-prbench/379f0bfd8978a1734cd8399e115d04d4fdceeb89/RUBRIC.md",
+      "committed_utc": "2026-03-30",
+      "sha256": "020c1d794432da16a7b3386a71cc773002e1b999ab87810775ee6a39fe7bcad8"
+    },
+    {
+      "ref": 9,
+      "lines": ["19-36", "179-193"],
+      "raw": "https://raw.githubusercontent.com/yitao416/driftjudge/f98a83c6672def1888540dbb37749c323ced12bd/README.md",
+      "committed_utc": "2026-06-16",
+      "sha256": "b09c74d4ef92ebb6ffb2f65a2069e2441e7d718322731abc618ff6c431e33c3a"
+    },
+    {
+      "ref": 14,
+      "lines": ["3-9", "26-32"],
+      "raw": "https://raw.githubusercontent.com/METR/Measuring-Late-2025-AI-on-OSS-Devs/55f007216a26493f0a9b7650ab3191cad7fb9e7f/README.md",
+      "committed_utc": "2026-02-24",
+      "sha256": "9fb758a7ef2abfd880b86570dcc579bf4690ce941b030b210a1bd342a8db6f3d"
+    },
+    {
+      "ref": 15,
+      "lines": ["3-37"],
+      "raw": "https://raw.githubusercontent.com/anjilab/agent-handoff-debt/7ae51d0b8e9d0d85c4326dc7eab4bcd9de560e78/README.md",
+      "committed_utc": "2026-11-06",
+      "sha256": "390425e2033f26b4dca3f4a87facb97c24b4be13c6551aa08523165ec08f4934"
+    },
+    {
+      "ref": 16,
+      "lines": ["6-17"],
+      "raw": "https://raw.githubusercontent.com/shaswatpatel123/CodeThread/791233cd625dd5b607e7c7b9f2a25048cb6b4563/README.md",
+      "committed_utc": "2026-11-07",
+      "sha256": "54ade0826bdc40cca15fea85b116aa20e09a7101c3dc89a7f5142846808a4115"
+    }
+  ],
+  "publisher_files": [
+    {
+      "raw": "https://raw.githubusercontent.com/acl-org/acl-anthology/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2025.acl.xml",
+      "committed_utc": "2026-12-28",
+      "sha256": "681386f0594544596eef25bcc549ee688b16e7a4ee8451d41e85b7b84aa1c777",
+      "records": [
+        {"ref": 4, "doi": "10.18653/v1/2025.acl-long.189", "lines": "3144-3154"},
+        {"ref": 8, "doi": "10.18653/v1/2025.acl-short.20", "lines": "27040-27066"}
+      ]
+    },
+    {
+      "raw": "https://raw.githubusercontent.com/acl-org/acl-anthology/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2026.emnlp.xml",
+      "committed_utc": "2026-12-28",
+      "sha256": "ed53844b5abe6f39c06c8bff70a359696091623e0b9a208000a3baa5ec3f5002",
+      "records": [
+        {"ref": 15, "doi": "10.18653/2026.emnlp-main.738", "lines": "11609-11617"},
+        {"ref": 13, "doi": "10.18653/2026.emnlp-main.1011", "lines": "16076-16090"},
+        {"ref": "RuVerBench", "doi": "10.18653/2026.emnlp-main.2192", "lines": "34810-34827"},
+        {"ref": 16, "doi": "10.18653/2026.emnlp-main.2528", "lines": "40099-40112"},
+        {"ref": 3, "doi": "10.18653/2026.emnlp-industry.94", "lines": "45598-45611"}
+      ]
+    },
+    {
+      "raw": "https://raw.githubusercontent.com/acl-org/acl-anthology/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2026.acl.xml",
+      "committed_utc": "2026-12-28",
+      "sha256": "9d1a45178bbe78e1ecf0448dea4c72bdc6b8fecdc09b19bad042c8270138cd8a",
+      "records": [
+        {"ref": 11, "doi": "10.18653/v1/2026.acl-long.790", "lines": "14115-14131"},
+        {"ref": 7, "doi": "10.18653/v1/2026.acl-long.888", "lines": "15858-15870"},
+        {"ref": 12, "doi": "10.18653/v1/2026.acl-srw.1", "lines": "42491-42502"}
+      ]
+    },
+    {
+      "raw": "https://raw.githubusercontent.com/acl-org/acl-anthology/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2025.findings.xml",
+      "committed_utc": "2026-12-28",
+      "sha256": "1604dcac884ca63b3a2bf3f4ad876630c0157468490904d15d14aebc31c76aec",
+      "records": [
+        {"ref": 10, "doi": "10.18653/v1/2025.findings-emnlp.941", "lines": "44588-44605"}
+      ]
+    },
+    {
+      "raw": "https://raw.githubusercontent.com/acl-org/acl-anthology/e338cafdb85b80593a280a03b1a7ad5ba6a8764d/data/xml/2026.findings.xml",
+      "committed_utc": "2026-12-28",
+      "sha256": "8630fb04d9405f660399d28ad0243b3d45864c526d0d9e8b302f0ab9fe3b806e",
+      "records": [
+        {"ref": "SLUMP", "doi": "10.18653/2026.findings-emnlp.76", "lines": "43117-43127"}
+      ]
+    }
+  ],
+  "unverified": [
+    "https://arxiv.org/abs/2609.34198",
+    "https://openai.com/index/why-we-no-longer-evaluate-swe-bench-verified/",
+    "https://metr.org/notes/2026-02-17-exploratory-transcript-analysis-for-estimating-time-savings-from-coding-agents/",
+    "https://metr.org/notes/2026-03-10-many-swe-bench-passing-prs-would-not-be-merged-into-main/"
+  ],
+  "excluded_lead": {
+    "raw": "https://raw.githubusercontent.com/METR/swe-bench-labeling/8108d41c71f57f78f51dec1efff1a71eab92e123/README.md",
+    "committed_utc": "2025-09-03",
+    "sha256": "f85f0e7bea2bf4ca426bd312900396e945b75f9d5baa562190eefaa222eee0a6"
+  }
+}

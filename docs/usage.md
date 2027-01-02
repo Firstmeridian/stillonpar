@@ -35,7 +35,7 @@ Use [prepare](prepare.md) for a guided first audit. It lists selected sessions, 
 | `snapshot` | `--repo` and one or more `--file` paths | Preview selected paths. Save only with both `--confirm` and `--out`. |
 | `audit` | `--input`, plus `--index` and `--repo` for `review-1` | Present a prioritized report. Repeat `--index` for more threads, `--snapshot` for more saved files. |
 
-All commands support `--format text` (default) or `--format json`. Exit 0 means the operation completed, even with findings. Exit 2 indicates invalid inputs or usage. Exit 1 indicates an internal failure. Inspect report counts before making decisions. No command edits the audited sources or rolls back code.
+All commands support `--format text` (default) or `--format json`. For a private, self-contained summary, use [`audit --format html`](configuration.md). Exit 0 means the operation completed, even with findings. Exit 2 indicates invalid inputs or usage. Exit 1 indicates an internal failure. Inspect report counts before making decisions. No command edits the audited sources or rolls back code.
 
 ## Prepare evidence
 
@@ -43,7 +43,7 @@ All commands support `--format text` (default) or `--format json`. Exit 0 means 
 
 Use [the example index](../acceptance/synthetic/codex/index.json) as a template. This is a StillOnPar envelope for saved [Codex App Server](https://developers.openai.com/codex/app-server/) `thread/turns/list` result bodies. Each page is a separate sibling file without the JSON-RPC envelope. Use one index per thread and sort direction. Retain the exact source version, thread ID, cursors and `itemsView` from the request and response. Add `archived` (boolean) or `branch` (identifier) where applicable. Supply only selected, sanitized local copies.
 
-The compatibility reference is `codex-cli 0.172.0-alpha.2`. A local App Server trial used synthetic input. Other versions are flagged. For the experimental rollout adapter, specify one selected uncompressed `.jsonl` with a `session_meta` header per `--index`. See [source limitations](prepare.md) first. The audit never opens an account or discovers histories. Command-only `history.jsonl` is insufficient. It preserves source positions for identical occurrences and flags divergent revisions. Unknown, truncated or partial items limit coverage. Text and command bodies are hidden by default. `--include-text` is for pre-sanitized exports only. Simple display filtering cannot guarantee removal of sensitive data.
+Local App Server checks used Codex CLI `0.172.0-alpha.2` and `0.180.0` on synthetic legacy and newly recorded paginated threads. [Source coverage](prepare.md) differs by history format. Other client versions are flagged. For the experimental rollout adapter, specify one selected uncompressed `.jsonl` with a `session_meta` header per `--index`. See [source limitations](prepare.md) first. The audit never opens an account or discovers histories. Command-only `history.jsonl` is insufficient. It preserves source positions for identical occurrences and flags divergent revisions. Unknown, truncated or partial items limit coverage. Text and command bodies are hidden by default. `--include-text` is for pre-sanitized exports only. Simple display filtering cannot guarantee removal of sensitive data.
 
 ### 2. Declare work and confirm requirements
 
@@ -54,11 +54,11 @@ The generated `review.json` is the complete editable example. Its top level is `
 | `id`, `task`, `kind` | Unique event ID, stable task ID, and `delivery`, `candidate`, `not_delivered`, `cancelled` or `interrupted`. Reuse a task ID for rework. Only explicit deliveries count. |
 | `at` | Supply an offset timestamp such as `2026-12-29T00:01:10.123456+08:00` or use `Z` for UTC. Offsets require hours and minutes in range. Preserve at most microseconds of precision. The same checks apply to mapping corrections. The window runs from `--since` inclusive to `--until` exclusive in `--timezone` (default UTC). Linked earlier and later events remain context. |
 | `turns` and `source` | List supporting turns in start order as `{id, thread, turn}`. When sessions overlap, the delivery turn may have started earlier. If its end is missing, supply an explicit handoff time. A complete final reply dated after supporting turns started and by handoff can establish overlap. A reliable end or complete dated event can bound a supporting start recorded only to the second. The final reply does not date other items. Each `id` is an alias within this entry. Add `branch` or `revision` from the history JSON to disambiguate. End with the turn identified by `source`. Timing alone supports only a candidate. |
-| `requirements` | Human-transcribed clauses with an ID, `from` alias, optional later `until` alias for withdrawal, `field`, `check`, `value` and `approved`. Review the exact source and withdrawal, then set `approved` to the JSON boolean true. |
+| `requirements` | Human-transcribed clauses with an ID, `from` alias, optional `until` alias for a later withdrawal, `field`, `check`, `value` and `approved`. Verify the exact source, withdrawal and when they took effect. Set `approved` to the JSON boolean true only after review. |
 | `test` | Optional `{source, item, assertion}` identifies one historical command and its claimed scope. The exit code cannot replace an independent check. |
 | `versions` | Map B, T, D and N separately. Each declared reference follows the version rules below. |
 | `corrections` | Append `{stage, ref, at, reason}` to correct a mapping in chronological order. The report retains both mappings. Keep the original file for provenance. |
-| `observations` | D and N each take `{version, checker, environment, output_json}`. Use a versioned checker description, the observed environment and the raw JSON output as a string. The version must exactly match the effective reference. A placeholder checker or environment leaves that stage unknown. In a prepared template, leave all three result fields null until these details are known. |
+| `observations` | D and N each take `{version, checker, environment, output_json}`. Use a versioned checker description, the observed environment and the raw JSON output as a string. The version must exactly match the effective reference. A placeholder checker or environment such as `not_run` supplies no observation for that stage. A separate clause conflict can still be visible. In a prepared template, leave all three result fields null until these details are known. |
 
 A confirmed clause looks like this.
 
@@ -69,6 +69,20 @@ A confirmed clause looks like this.
 The checker compares a literal top-level field with an integer (`integer_equals`), an ordered JSON array (`sequence_equals`) or a typed JSON value (`json_equals`). An explicit `null` requires the field to exist. Omitting the expected `value` is invalid. Types are exact. Objects ignore key order and arrays preserve order, case and multiplicity. Unknown rules and missing or unconfirmed instructions leave gaps. Conflicting equalities are flagged. A failed check at another field remains valid. D and N both use requirements in force at the delivery. For changed current requirements, run a separate labeled assessment and retain both reports.
 
 The smaller `example-1` [observation file](../acceptance/synthetic/evidence.json) contains pre-transcribed turns, requirements and cases. It uses supplied version labels without consulting Git. Review input `review-1` adds approval, source resolution, version checks and evidence provenance.
+
+#### Check withdrawal timing
+
+Keep `until` even if the withdrawal came later. Its turn is independent context and need not overlap a dated response when the source turn has no end. Include its turn before the final `source` reference, including when that turn started after delivery. With `prepare draft`, select the turns explicitly using `--turn` and supply the actual handoff with `--at`. The audit checks the full user messages and their order. An alias identifies a whole turn. A later alias alone cannot establish a later instruction.
+
+Suppose the original requirement was `items=3`, the answer came at 5 seconds and delivery was declared at 6 seconds.
+
+| Withdrawal | Effect on the check |
+|---|---|
+| 5.5 seconds | The approved waiver applies at delivery. The report records that it came after the answer. This does not prove the agent saw it. A new demand after the answer stays pending. |
+| 6 seconds in another session, or an interval crossing 6 seconds | Order is uncertain. Review the evidence before approval. |
+| 8 seconds | The historical clause stays active for both D and N. Observing 2 at D fails. If N yields 2, the action is `FIX`. If N yields 3, it is `NOT_REPRODUCED`. |
+
+In audit JSON and the approval preview, `withdrawal_cutoff` identifies the [decision rule](decisions/0003-cutoff.md) as `declaration-1`. Each `withdrawal_evidence` row identifies the clause and aliases, its `status` (`active`, `withdrawn` or `pending`) and the timing of the withdrawal. Read `at_delivery` and `relative_to_response` separately. Each can be `before`, `after` or `uncertain`. A tied or overlapping new demand from another turn cannot establish a failure against a dated response. Incomplete or unordered evidence needs review. Keep the original files. If an old approval needs refreshing, inspect the original draft and repeat approval and observation collection.
 
 ### 3. Bind versions
 
@@ -92,7 +106,9 @@ A capture includes selected paths, base blob IDs, index bytes and working bytes.
 
 Reports may include compared values, IDs, file names and supplied reasons. Inspect them before sharing. There is no service-wide quality estimate or model-routing inference. Run [fixed trials](probe.md) or organize [independent review](panel.md) separately.
 
-A declared handoff must have a complete agent response (final or without a phase) available at the declaration. Commentary alone cannot anchor D. An undated item uses the turn end as an upper bound. If this is missing, inconsistent or later than the handoff, supply better evidence. The full timeline stays visible. JSON decimals that would silently change value during parsing are unsupported.
+A declared handoff must have a complete agent response (final or without a phase) available at the declaration. Commentary alone cannot anchor D. An explicit completion time can be coarse. Its latest possible instant must be at or before the handoff. For an item without a completion stamp, verify the [listed turn end](prepare.md) against the handoff. If that end is missing, inconsistent or later, supply better evidence. The full timeline stays visible. JSON decimals that would silently change value during parsing are unsupported.
+
+For a disputed cross-session request, read `active`, `pending` and `delivery_confirmed` together. A bad answer clock can prevent attribution to D. An approved instruction proven earlier than the source turn can still fail at N. If the turn has several matching revisions, inspect `timing_candidates` and pin the actual branch and revision. Those alternatives constrain time only. They cannot supply D, a self-check or an approved text. Keep an old approval for comparison and [prepare](prepare.md) a new one after correcting the evidence.
 
 ## Compare scoped observations without a conversation
 

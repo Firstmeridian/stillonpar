@@ -6,11 +6,16 @@ import re
 from .evaluate import loads
 from .order import EPOCH, ordered_instructions, turn_end_us
 from .prepare_bindings import digest
+from .prepare_inputs import equality
 from .revisions import _git
 
 
 def token(turn):
     return "t" + digest([turn[k] for k in ("thread", "branch", "id", "revision", "source")])[7:23]
+
+
+def session(turn):
+    return "s" + digest([turn["thread"], turn["branch"]])[7:19]
 
 
 def candidate_time(turn):
@@ -28,7 +33,7 @@ def describe(turn, include_text):
     items = turn["items"]
     row = {
         "token": token(turn),
-        "session": "s" + digest([turn["thread"], turn["branch"]])[7:19],
+        "session": session(turn),
         "candidate_at": candidate_time(turn), "source": turn["source"],
         "archived": turn["archived"], "status": turn["status"],
         "complete": turn["complete"], "instructions": sum(i["type"] == "userMessage" for i in items),
@@ -88,7 +93,7 @@ def _assignments(text):
         offset = end
         if SENSITIVE_LITERAL.search(text[match.start():end]):
             continue
-        if re.match(r"[\w+-]|\.\d", text[end:]) or type(value) not in (int, list):
+        if re.match(r"[\w+-]|\.\d", text[end:]) or type(value) not in (int, list, bool, type(None)):
             continue
         yield match[1], value
 
@@ -117,8 +122,7 @@ def proposals(turns, suggest, gaps):
                     else:
                         manual.add(alias)
                 for field, value in _assignments(text):
-                    check = "integer_equals" if type(value) is int else "sequence_equals"
-                    proposed[alias].append({"field": field, "check": check, "value": value})
+                    proposed[alias].append(equality(field, value))
 
     # A later instruction can belong to an earlier alias. Keep the selected
     # alias order and only suggest a withdrawal proved by the user events.

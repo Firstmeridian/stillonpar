@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="454" viewBox="0 0 1000 454" role="img" aria-labelledby="title desc" xml:lang="en">
+<title id="title">Three groups, four review roles</title>
+<desc id="desc">All four receive the approved material independently. The first three supply findings. G3 saves an independent reading, then checks anonymous claims in the original session.</desc>
+<rect x="1" y="1" width="998" height="452" rx="17" fill="#f7faff" stroke="#d6e1f0" stroke-width="2" />
+<rect x="158" y="17" width="684" height="55" rx="11" fill="#132640" stroke="none" stroke-width="1" />
+<path d="M187 32h15l7 7v17h-22z M202 32v7h7 M192 44h11 M192 49h8" fill="none" stroke="#b4d4ff" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" />
+<text x="520" y="52" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="21" font-weight="700" fill="#fff">Approved requirements and code excerpts from B and D</text>
+<path d="M500 72V88 M135 118V97Q135 88 144 88H856Q865 88 865 97V118 M375 88V118M625 88V118" fill="none" stroke="#829bc4" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M135 263V284Q135 295 146 295H614Q625 295 625 284V263 M375 263V317" fill="none" stroke="#829bc4" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M865 263V317" fill="none" stroke="#06705c" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" />
+<rect x="22" y="113" width="466" height="153" rx="12" fill="#ecf3ff" stroke="#a9c4f4" stroke-width="1.5" />
+<text x="255.0" y="145" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="20" font-weight="700" fill="#2157cf">G1  ·  Internal</text>
+<path d="M37 160h436" fill="none" stroke="#a9c4f4" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" />
+<rect x="504" y="113" width="242" height="153" rx="12" fill="#f2efff" stroke="#c4b8f1" stroke-width="1.5" />
+<text x="625.0" y="145" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="20" font-weight="700" fill="#623cba">G2  ·  External</text>
+<path d="M519 160h212" fill="none" stroke="#c4b8f1" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" />
+<rect x="762" y="113" width="216" height="153" rx="12" fill="#e9f7f4" stroke="#91cfc3" stroke-width="1.5" />
+<text x="870.0" y="145" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="20" font-weight="700" fill="#06705c">G3  ·  Adjudication</text>
+<path d="M777 160h186" fill="none" stroke="#91cfc3" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M255 174V250" fill="none" stroke="#bfd0ea" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" />
+<text x="138" y="192" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="20" font-weight="700" fill="#132640">G1A · Process</text>
+<text x="138" y="219" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#405875">Also sees approved</text>
+<text x="138" y="242" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#405875">work notes</text>
+<text x="371" y="192" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="20" font-weight="700" fill="#132640">G1B · Blind</text>
+<text x="371" y="219" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#405875">No work notes or</text>
+<text x="371" y="242" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#405875">prior reviews</text>
+<text x="625" y="192" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="20" font-weight="700" fill="#132640">Blind review</text>
+<text x="625" y="219" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#405875">Separate approval</text>
+<text x="625" y="242" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#405875">to share</text>
+<text x="870" y="192" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="20" font-weight="700" fill="#132640">First reading</text>
+<text x="870" y="219" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#405875">Record before</text>
+<text x="870" y="242" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#405875">seeing claims</text>
+<circle cx="135" cy="113" r="4" fill="#819cca" stroke="none" stroke-width="1"/>
+<circle cx="375" cy="113" r="4" fill="#819cca" stroke="none" stroke-width="1"/>
+<circle cx="625" cy="113" r="4" fill="#819cca" stroke="none" stroke-width="1"/>
+<circle cx="865" cy="113" r="4" fill="#819cca" stroke="none" stroke-width="1"/>
+<path d="M369 308l6 7 6 -7" fill="none" stroke="#6688bd" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+<path d="M859 308l6 7 6 -7" fill="none" stroke="#06705c" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+<rect x="22" y="321" width="520" height="72" rx="10" fill="#ffffff" stroke="#d6e1f0" stroke-width="1.7" />
+<text x="282" y="350" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="20" font-weight="700" fill="#132640">Operator checks the evidence</text>
+<text x="282" y="377" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#405875">Anonymize claims and include counterevidence</text>
+<path d="M542 357H587m-8 -7 8 7-8 7" fill="none" stroke="#2157cf" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" />
+<rect x="593" y="321" width="385" height="72" rx="10" fill="#e9f7f4" stroke="#91cfc3" stroke-width="1.7" />
+<text x="785" y="350" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="20" font-weight="700" fill="#06705c">G3-check · Same session</text>
+<text x="785" y="377" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="18" font-weight="400" fill="#405875">Decide each claim on its evidence</text>
+<text x="500" y="431" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="19" font-weight="400" fill="#405875">Keep the original findings, objections and later corrections.</text>
+</svg>

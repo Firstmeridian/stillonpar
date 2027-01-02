@@ -4,6 +4,7 @@ import tempfile
 import unittest
 
 from stillonpar.probe import analysis, records, tasks
+from probe_rehearsal import Study, spec_for
 
 
 class Rechecks(unittest.TestCase):
@@ -78,22 +79,25 @@ class Rechecks(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, records.ledger(tmp) as log:
             self.assertNotIn("MARKER", str(analysis.summary(log.record(sample))))
 
+    def study(self, log):
+        periods = [f"{side}-{i}" for side in ("before", "after") for i in range(8)]
+        prototype = self.record("plan", 1, "False", "plan")
+        return Study(log, spec_for(prototype, periods, split="2026-01-09T01:00:00Z"))
+
     def test_window_reuse_and_reference_controls(self):
         for mode in ("session", "overlap", "ok", "no_baseline"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as d, records.ledger(d) as log:
-                old, new = [], []
+                study = self.study(log)
                 for i in range(8):
                     label = f"before-{i}"
-                    old.append(label)
-                    log.record(self.record(label, i+1, "enabled and value >= threshold", label))
+                    study.record(self.record(label, i+1, "enabled and value >= threshold", label))
                     if mode != "no_baseline":
-                        log.append(dict(kind="baseline", period=label, at=records.now()))
+                        study.freeze(label)
                 for i in range(8):
                     label = f"after-{i}"
-                    new.append(label)
-                    log.record(self.record(label, i + (2 if mode == "overlap" else 10),
+                    study.record(self.record(label, i + (2 if mode == "overlap" else 10),
                                            "False", "same" if mode == "session" else label))
-                signal, = analysis.compare(log, old, new, None)["signals"]
+                signal, = study.compare()["signals"]
                 self.assertEqual(signal["status"], "RECHECK_DECLINE" if mode == "ok"
                                  else "INSUFFICIENT")
                 if mode == "ok":
@@ -118,33 +122,31 @@ class Rechecks(unittest.TestCase):
     def test_prior_cross_role_or_retry_session_and_unknown_controls(self):
         for mode in ("retry", "review", "unknown", "time", "known"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as d, records.ledger(d) as log:
-                old, new = [], []
+                study = self.study(log)
                 if mode == "review":
                     item = records.template("P01", "reviewer", "prior", "model", "env", 120, "import",
                                             "engine", "tools")
                     item.update(started="2025-01-01T00:00:00Z", status="complete", elapsed_ms=50)
                     item["turns"][0].update(session="after-0", delivered=True, answer={})
-                    log.record(item)
+                    study.record(item)
                 for i in range(8):
                     label = f"before-{i}"
-                    old.append(label)
                     item = self.record(label, i + 1, "enabled and value >= threshold", label)
                     if mode == "unknown":
                         item["runner"] = "unknown"
                     if mode == "time" and i == 7:
                         item.update(elapsed_ms=None, started="2026-01-09T00:59:57Z")
-                    log.record(item)
+                    study.record(item)
                     if mode == "retry" and i == 0:
-                        log.record(dict(self.record(label, 2, "False", "after-0"), trial="retry"))
-                    log.append(dict(kind="baseline", period=label, at=records.now()))
+                        study.record(dict(self.record(label, 2, "False", "after-0"), trial="retry"))
+                    study.freeze(label)
                 for i in range(8):
                     label = f"after-{i}"
-                    new.append(label)
                     item = self.record(label, i + 9, "False", label)
                     if mode == "unknown":
                         item["runner"] = "unknown"
-                    log.record(item)
-                result = analysis.compare(log, old, new, None)
+                    study.record(item)
+                result = study.compare()
                 signal, = result["signals"]
                 self.assertEqual(signal["status"], "RECHECK_DECLINE" if mode == "known" else "INSUFFICIENT")
                 if mode != "known":
@@ -205,19 +207,20 @@ class Rechecks(unittest.TestCase):
 
     def test_partial_first_step_survives_but_does_not_trigger_a_signal(self):
         with tempfile.TemporaryDirectory() as root, records.ledger(root) as log:
-            base, current = [], []
-            for i in range(16):
-                period = f"trial-{i}"
-                (base if i < 8 else current).append(period)
+            periods = [f"trial-{i}" for i in range(16)]
+            prototype = records.template("P02", "worker", "plan", "model", "env", 30,
+                                         "import", "client", "text")
+            study = Study(log, spec_for(prototype, periods, split="2026-02-09T00:00:00Z"))
+            for i, period in enumerate(periods):
                 item = records.template("P02", "worker", period, "model", "env", 30,
                                         "import", "client", "text")
                 item.update(started=f"2026-02-{i+1:02d}T06:00:00Z", elapsed_ms=30000, status="timeout")
                 values = "list(dict.fromkeys(tags))" if i < 8 else "tags"
                 item["turns"][0].update(delivered=True, session=period, answer={
                     "expression": f"json.dumps(dict(version=1,tags={values}))"})
-                log.record(item)
+                study.record(item)
                 if i < 8:
-                    log.append(dict(kind="baseline", period=period, at=records.now()))
-            result = analysis.compare(log, base, current, None)
+                    study.freeze(period)
+            result = study.compare()
             self.assertEqual(result["pairs"][0]["initial_request"], "PASS_TO_FAIL")
             self.assertEqual({s["status"] for s in result["signals"]}, {"INSUFFICIENT"})

@@ -1,38 +1,28 @@
-# StillOnPar 0.1.0rc2 · Candidate handoff
+# StillOnPar 0.1.0rc3 · Candidate handoff
 
-[简体中文](handoff_ZH.md) · [Run it](../README.md) · [Full record](records.md) · [Page update](page.md) · [PR #2](https://github.com/Firstmeridian/stillonpar/pull/2)
+[简体中文](handoff_ZH.md) · [Install](../README.md) · [Log](records.md) · [Page draft](page.md) · [Acceptance gates](implementation/plan.md)
 
-**Status · 2026-12-30 UTC**  The candidate is on `main` for supervised Linux offline audits and repeatable exercises. Live model adapters remain experimental. A stable release, provider comparison and automatic reassignment of past work are premature.
+**Evidence Reliability & Field Validation** · `dev/rc3-evidence-reliability` starts from `main` at [0.1.0rc2 · 2207f08](https://github.com/Firstmeridian/stillonpar/commit/2207f08693554f1297b8aa446c8047422c365ae9). See the [archived RC2 handoff](https://github.com/Firstmeridian/stillonpar/blob/2207f08693554f1297b8aa446c8047422c365ae9/docs/handoff.md). Review [PR #4](https://github.com/Firstmeridian/stillonpar/pull/4) and check the tested head in its verification report. No merge, PyPI upload, release or tag is authorized for RC3.
 
-## Identify the build
+**Final review · 2027-01-02** · This branch includes the bilingual guide and all four figures from [PR #5](https://github.com/Firstmeridian/stillonpar/pull/5) at `d47c495`. The [original cases](records.md#independent-rc3-review) and [corrections](records.md#rc3-evidence-fixes) are recorded separately. Runtime and tests through `e39d975` use Git trees `4f656e7cbda6a0a669ab9f1776e9c18c4f2f9f69` (`src`) and `4d44b87efca432b7592544b363d15ba062008ca4` (`tests`). Check the final documentation-inclusive SHA, wheel hash and six Actions jobs on PR #4. [Reinstall](implementation/upgrade.md) if you already tested a build with the same version.
 
-The starting point was `f75057c615e389b98d41b676ebb3e8369d0db0e3`. [PR #1](https://github.com/Firstmeridian/stillonpar/pull/1) merged the corrected audit. [PR #2](https://github.com/Firstmeridian/stillonpar/pull/2) merged the candidate as [`c45f737`](https://github.com/Firstmeridian/stillonpar/commit/c45f7376c60c4623bb2fe381b0f19bb21753e17a). All five Linux jobs passed on both the [PR head](https://github.com/Firstmeridian/stillonpar/actions/runs/52784973867) and [merge commit](https://github.com/Firstmeridian/stillonpar/actions/runs/52791507274). A fresh checkout of that merge passed 444 tests, 34 document pair checks, four isolated audits and both replays.
+## What to verify
 
-The read-only fixture and Skill packaging fixes keep version `0.1.0rc2`. The table identifies the corrected package source, tests and build inputs. Record `git rev-parse HEAD` and bind new results to the actual checkout. See the [verification history](records.md).
-
-| Object after the fixes | ID |
-|---|---|
-| Package source tree | `3c613026342ef92643922c7d368d3e7a8ce7e7d0` |
-| Test tree | `188dd235ddf69ae45523c808f1fd88f56ada3371` |
-| [Build input digest](implementation/upgrade.md) | `85ab8db467db004cd891d459db84e76c558a261b419ed2728409ca4dc44b0707` |
-
-## Review by task
-
-| Scope | Implemented and observed | Remaining limit |
+| Work | Reproduction | What the result covers |
 |---|---|---|
-| S00 · T01–T04 | Clean 60-test baseline, 16 pairs and four isolated cases. New failures in number precision, Git state, cutoffs and attribution. The corrected branch passed 72 tests before merge. [Failures and fixes](records.md) | A lost uncommitted delivery remains unknown. Old snapshots cannot prove an unrecorded index state. |
-| S01 | [CI](../.github/workflows/) on Linux with Python 3.11–3.15, Node 24, real Git, time zone check, clean installation, offline wheel tests and source archive rebuild | Tool setup can download dependencies. No claim of system-wide network isolation. |
-| S02 | [Prepare](prepare.md) selected sessions, withdrawals, manual approval, Git corrections and observations. Local Codex App Server 0.172.0-alpha.2 over synthetic data. Three Linux tasks took 23 calls, with one missing mapping in six and two draft corrections | No approved private history, measured human savings or native WSL trial. Item pagination was unavailable on the tested legacy data. |
-| T05 | [Probe](probe.md) covers all nine task/role combinations, first attempts, retries, regrading and matched windows. [Recent-work sampling](sampling.md) separates alarms and controls. Real client with local synthetic responses exercised resume and receipt rejection | Live CLI completion failed or timed out. No inference of a service-wide regression. Longitudinal predictive value remains unknown. |
-| T06 | [Four roles](panel.md), [linked review](../acceptance/linked/README.md), manual and API boundary, [Skill](integrations.md) installation and local discovery. Original opinions, coverage, dissent and corrections survive the replay | Real independent G2 and live Copilot completion unverified. Shared host permissions. Packet separation cannot establish model or tool independence. |
-| R01 | [Bilingual paper](research/paper.md) and [pilot](research/adjudication.md). Five known claims per model arm were resolved correctly, one remained unknown. Three resolved programmatically. No observed advantage for staging | Two synthetic deliveries. Incomplete metering. The 30-family comparison, causal conclusions and four inaccessible original links remain open. |
-| T07 | [Public holdout](research/results.md), [raw inputs](research/query.md), three upgrade paths, nine installs and 25 writer/reader pairs. Corrected X yielded three true hits in the top five for each method. No speed improvement | No human comparison. ListCove had four static passes and two unknowns at both revisions. Runtime, export and backup are unverified. |
+| 01, 10 | [Installed wheel, sdist, read-only source](workflow.md) and [upgrades](implementation/upgrade.md) | Linux CLI, both Skill files, original grades, four older builds and legacy review ledgers. Retain a copy before appending new events. |
+| 02 | [Cutoff decision](decisions/0003-cutoff.md) and [audit](usage.md) | An approved clause at 1.5 s, reply at 5 s and handoff at 6 s survive withdrawal at 8 s. Unknown order cannot prove waiver. D and N need their own checks. |
+| 03 | [Comparison decision](decisions/0004-comparison.md), [probe](probe.md) and [sampling](sampling.md) | Late baseline selection remains descriptive. Register the design and freeze separately. Inspect first attempts, grading and confirmation before linking signals to handoffs. |
+| 04, 06 | [Panel](panel.md) and [linked replay](../acceptance/linked/README.md) | Read an owner-only 0400 ledger in a 0500 directory. Preserve dissent and provisional outcomes. Separate sessions do not prove independent permissions, providers or tools. |
+| 05, 06 | [Prepare](prepare.md), [WSL](implementation/wsl.md) and [clients](integrations.md) | Selected files only. Test versions and discovery with synthetic history. Separate real client behavior from simulated model responses. |
+| 07, 08 | [Reader path](getting-started.md), [diagrams](architecture.md), [examples](examples.md) and [report options](configuration.md) | Bilingual offline HTML summarizes the same CLI decisions. Keep the original JSON and inputs for verification. |
+| 09 | [Paper](research/paper.md), [public results](research/results.md), [adjudication](research/adjudication.md) and [references](research/validation.md) | Replays retain the negative and tied results. A fictional follow-up control cannot establish field prediction. |
 
 ## Reproduce and resume
 
-Use a clean, full checkout with the historical commits. In an empty virtual environment, install prerequisites while connected. The verification itself uses bundled inputs. See [WSL setup](implementation/wsl.md) for Git, Node and system prerequisites.
+Use the [README branch selection](../README.md) in a fresh, full checkout with the historical commits. Before editing, record the exact commit and tree IDs. Use a writable disposable checkout for this sequence. Only provisioning needs a package index. System Git, Node.js and time zone data are required. Browser checks and the read-only source run are separate [workflow steps](workflow.md).
 
-```bash
+~~~bash
 git status --short --branch
 git rev-parse HEAD HEAD:src HEAD:tests
 work="$(mktemp -d)"
@@ -40,28 +30,26 @@ python3 -m venv "$work/verify"
 source "$work/verify/bin/activate"
 python -m pip install --upgrade 'pip>=23' 'setuptools>=77' wheel build tzdata
 export PIP_NO_INDEX=1 PIP_DISABLE_PIP_VERSION_CHECK=1
-python tools/verify.py
-python -I tools/upgrade_trial.py
+python -I -B tools/verify.py
+python -I -B tools/upgrade_trial.py
 python -m pip install --no-build-isolation --no-deps .
 python -m pip check
 stillonpar audit --input acceptance/synthetic/evidence.json
-python -I acceptance/linked/replay.py
-python -I tools/verify_studies.py
-python -I tools/wsl_trial.py
-```
+python -I -B acceptance/linked/replay.py
+python -I -B tools/verify_studies.py
+python -I -B tools/rework_trial.py
+python -I -B tools/wsl_trial.py --installed > "$work/field.json"
+python -I -B tools/wsl_trial.py --check "$work/field.json"
+~~~
 
-Use an isolated checkout or keep the virtual environment outside the project. The audit should show one each of FIX, RECOVER, NOT_REPRODUCED and PASS. The separate command `python -I tools/verify_studies.py --check-metering acceptance/adjudication` should exit **1** with eligible false. An incomplete pilot must remain ineligible. The [upgrade guide](implementation/upgrade.md) includes the cross-version exchange. The [independent goal](implementation/goal.md) covers both language demos.
+Expect one each of FIX, RECOVER, NOT_REPRODUCED and PASS. For each of `acceptance/adjudication` and `acceptance/rc3-adjudication` run `python -I tools/verify_studies.py --check-metering DIRECTORY` separately. The expected status is **1**, with eligibility false. No comparison has a fully metered budget. Check the [verification log](records.md) for tested revisions. A later code or data change requires another run.
 
-### What to do with a failed check
+### Preserve the evidence
 
-Keep the revision, tool versions, smallest safe reproduction, expected and observed decisions. Run the relevant tests against the installed candidate. Fix demonstrable issues and rerun the full gate before replacing evidence. An immutable evaluation frame must be scored under its original rules. Use a dated supplement for a corrected input or additional endpoint.
+Keep the first failing input and the smallest safe reproduction. Record versions, expected and observed decisions. Use disposable copies to test changes. Retain historical protocols, scoring versions and the original environment for rollback. A newer ledger can contain events older readers cannot open. Do not overwrite a customized Skill, execute transcript commands or roll back the project being audited.
 
-Keep originals in private storage. Before an upgrade, back up stores and retain the old environment. Use disposable copies for compatibility checks. To roll back, reactivate the earlier environment with its original copies. Preserve newer events separately. Do not force an earlier reader to open newer records, overwrite a customized Skill, execute transcript commands or roll back the project under audit.
+### Outstanding evidence
 
-### Next evidence worth collecting
-
-1. On an authorized WSL host, run the [local exercise](prepare.md) on preselected copies. Review the aggregate before returning it. Leave private messages, source files, paths and credentials on that host.
-2. On separate, approved accounts and hosts, verify live Codex and Copilot completion, session continuity, permissions, tool availability and actual cost. Recheck discovery on each client version. Keep simulations labeled.
-3. Repeat the fixed-budget comparison with independent human operators, sealed references and new project families. Include no-hit batches and unflagged samples. Without a demonstrated benefit, keep automation limited to reproducible checks and manual escalation.
-
-No PyPI upload, release tag or formal release is part of the candidate.
+- Run the [local WSL goal](implementation/goal.md) and compare approved histories with equally scoped independent human checks. Review only the aggregate for an authorized return.
+- Verify actual model behavior, billing and tool isolation only on approved hosts and accounts. Keep internal material private. Genuine independent G2 and same-session live follow-up require additional evidence.
+- Keep [ListCove](research/results.md) dynamic behavior open pending authorization. Collect independent project families, no-hit batches, unflagged examples and complete follow-up. Existing evidence supports supervised offline trials. A stable release needs a separate decision.

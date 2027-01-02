@@ -35,7 +35,7 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 | `snapshot` | `--repo` 及一个或多个 `--file` 路径 | 预览选定范围。只有同时指定 `--confirm` 与 `--out` 才会保存。 |
 | `audit` | `--input`，若为 `review-1` 还需 `--index` 和 `--repo` | 按建议优先级生成报告。可重复指定 `--index` 选取多个线程，或重复指定 `--snapshot` 选取多个快照。 |
 
-全部命令都支持 `--format text`（默认）或 `--format json`。退出码 0 表示操作完成，仍可能发现问题。2 表示输入或用法错误，1 表示程序内部失败。做决定前检查报告计数。所有命令均不编辑被审来源，不回退代码。
+全部命令都支持 `--format text`（默认）或 `--format json`。用 [`audit --format html`](configuration_ZH.md) 生成自包含的私有摘要。退出码 0 表示操作完成，仍可能发现问题。2 表示输入或用法错误，1 表示程序内部失败。做决定前检查报告计数。所有命令均不编辑被审来源，不回退代码。
 
 ## 准备证据
 
@@ -43,7 +43,7 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 
 以[示例索引](../acceptance/synthetic/codex/index.json)为模板。这是 StillOnPar 为已保存的 [Codex App Server](https://developers.openai.com/codex/app-server/) `thread/turns/list` 返回体定义的封装。每页单独保存在索引同目录文件中，省略 JSON-RPC 外层。每个线程和排序方向使用一个索引。保留实际来源版本、线程 ID、游标和请求、返回中的 `itemsView`。需要时添加 `archived` 布尔值或 `branch` 分支标识。只使用明确选择且已脱敏的本地副本。
 
-兼容性参照是 `codex-cli 0.172.0-alpha.2`，本地 App Server 试验使用合成输入。其他版本会提示差异。试验性 rollout 适配器允许每个 `--index` 指定一个带 `session_meta` 头的未压缩 `.jsonl` 文件。请先看[来源限制](prepare_ZH.md)。审计不登录账号、不自动扫描历史，仅有命令记录的 `history.jsonl` 不足以审计。同一记录重复出现时保留各来源位置，内容不同的修订单独提示。未知、截断或只有摘要的内容会限制验收覆盖。默认不显示原文或命令正文。`--include-text` 仅供已经脱敏的导出使用，简单的显示过滤无法保证移除所有敏感材料。
+本地 App Server 使用 Codex CLI `0.172.0-alpha.2` 和 `0.180.0`，对旧格式合成记录及新录制的合成分页会话做了检查。历史格式不同，[来源覆盖](prepare_ZH.md)也会不同。其他客户端版本会提示差异。试验性 rollout 适配器允许每个 `--index` 指定一个带 `session_meta` 头的未压缩 `.jsonl` 文件。请先看[来源限制](prepare_ZH.md)。审计不登录账号、不自动扫描历史，仅有命令记录的 `history.jsonl` 不足以审计。同一记录重复出现时保留各来源位置，内容不同的修订单独提示。未知、截断或只有摘要的内容会限制验收覆盖。默认不显示原文或命令正文。`--include-text` 仅供已经脱敏的导出使用，简单的显示过滤无法保证移除所有敏感材料。
 
 ### 2. 标注工作与核准要求
 
@@ -54,11 +54,11 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 | `id`、`task`、`kind` | 唯一事件 ID、稳定任务 ID 与类型。类型可为 `delivery`、`candidate`、`not_delivered`、`cancelled` 或 `interrupted`。返工复用任务 ID。只有显式交付计入交付数。 |
 | `at` | 填写带时区偏移的时间，例如 `2026-12-29T00:01:10.123456+08:00`，UTC 可用 `Z`。时区偏移的小时和分钟须在有效范围内，精度最高到微秒。映射更正也采用相同检查。按 `--timezone`（默认 UTC）从 `--since` 当日开始，到 `--until` 当日之前结束。关联的早期要求和后续工作保留为上下文。 |
 | `turns` 与 `source` | 辅助回合按开始时间排列，使用 `{id, thread, turn}`。会话重叠时交付回合可能开始得更早。若缺少回合结束时间，须明确提供交付时点。有完整的最终回复，且时间在辅助回合开始后、交付时点以内，即可证明重叠。辅助回合的开始时间只精确到秒时，可用可靠的结束时间或有时间记录的完整事件来限定开始时间的上界。不能用最终回复推算其他条目的时间。每个 `id` 只在本项内充当别名。必要时用历史 JSON 中的 `branch` 或 `revision` 区分歧义。列表应以 `source` 指向的回合结束。仅时间相近时只能列为候选。 |
-| `requirements` | 人工转写的条款，含 ID、`from` 别名、可选的后续撤回别名 `until`、`field`、`check`、`value` 及 `approved`。先核对来源和撤回记录，再将 `approved` 设置为 JSON 布尔值 true。 |
+| `requirements` | 人工转写的条款，含 ID、`from` 别名、可选的后续撤回别名 `until`、`field`、`check`、`value` 及 `approved`。先核对来源、撤回记录及其生效时点，再将 `approved` 设置为 JSON 布尔值 true。 |
 | `test` | 可选的 `{source, item, assertion}` 标明历史命令与声明的覆盖范围。退出码无法替代独立检查。 |
 | `versions` | 分别标注 B、T、D、N。各版本按下节方式填写。 |
 | `corrections` | 按时间追加 `{stage, ref, at, reason}` 更正映射。报告保留前后映射。保留原文件以便溯源。 |
-| `observations` | D、N 各自接受 `{version, checker, environment, output_json}`。填写带版本的检查器说明、实际运行环境和字符串形式的原始 JSON 输出。版本必须与生效映射完全一致。用占位值代替检查器或环境时，该阶段保持未知。填准备好的模板时，若信息不全，先将三个结果字段都保留为 null。 |
+| `observations` | D、N 各自接受 `{version, checker, environment, output_json}`。填写带版本的检查器说明、实际运行环境和字符串形式的原始 JSON 输出。版本必须与生效映射完全一致。用 `not_run` 等占位值代替检查器或环境时，该阶段没有可用观察。独立存在的条款冲突仍可显示。填准备好的模板时，若信息不全，先将三个结果字段都保留为 null。 |
 
 以下是一条已核准的要求。
 
@@ -69,6 +69,20 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 判据针对字面顶层字段，比较整数（`integer_equals`）、有序 JSON 数组（`sequence_equals`）或指定类型的 JSON 值（`json_equals`）。显式 `null` 要求字段存在，省略预期的 `value` 无效。类型须准确一致，对象忽略键顺序，数组保留顺序、大小写与重复次数。未知判据、缺失或未核准的指令形成证据缺口。对同一字段的矛盾要求会被标记，其他字段上已确认的失败仍有效。D 和 N 都使用交付时的有效要求。若当前规范已改变，请另外按现行要求进行一次明确标识的检查并保留两份报告。
 
 精简的 `example-1` [观察文件](../acceptance/synthetic/evidence.json)含预先转写的回合、要求和案例，使用给定版本标识，不访问 Git。`review-1` 增加了人工核准、来源关联、版本核对和证据出处。
+
+#### 核对撤回时点
+
+即使在交付后才撤回，也应保留 `until`。撤回所在回合属于独立上下文，来源回合缺少结束时间时也无需证明撤回与有时间记录的答复重叠。将撤回所在回合列在最后的 `source` 引用之前，即使该回合在交付后才开始。使用 `prepare draft` 时，用 `--turn` 逐一选择回合，并用 `--at` 指定实际交付时点。审计会核实完整的用户消息及先后顺序。一个别名指向整个回合，仅凭别名在列表中靠后不能认定指令发生得更晚。
+
+假设原始要求为 `items=3`，第 5 秒收到答复，第 6 秒声明交付。
+
+| 撤回时点 | 对核验的影响 |
+|---|---|
+| 第 5.5 秒 | 已核准的撤回在交付时生效。报告会注明此次撤回晚于答复。这不能证明智能体看过撤回消息。答复后提出的新要求留待确认。 |
+| 另一会话的第 6 秒，或时间区间跨越第 6 秒 | 顺序不明，核准前应补充证据。 |
+| 第 8 秒 | D 和 N 都继续按历史条款验收。D 观测为 2 时判为失败。若 N 为 2，建议 `FIX`。若 N 为 3，则为 `NOT_REPRODUCED`。 |
+
+在审计 JSON 和核准预览中，`withdrawal_cutoff` 标识[判定规则](decisions/0003-cutoff_ZH.md) `declaration-1`。每条 `withdrawal_evidence` 记录注明条款及别名、状态 `status`（`active`、`withdrawn` 或 `pending`）和撤回时点。分别查看 `at_delivery`（相对于交付）和 `relative_to_response`（相对于答复），取值均为 `before`、`after` 或 `uncertain`。来自其他回合的新要求与带时间戳的答复同一时刻或时间区间重叠时，不能据此判定失败。证据不完整或顺序不明时需复核。保留原始文件。若旧核准需要更新，请重新检查原草稿，重复核准与观测采集。
 
 ### 3. 绑定版本
 
@@ -92,7 +106,9 @@ stillonpar versions --repo repo --input review.json --snapshot capture.json
 
 报告可能包含参与比较的值、标识符、文件名和填写的理由。分享前请检查。不估计服务级质量或推断模型路由。[固定复测](probe_ZH.md)与[独立审查](panel_ZH.md)需单独运行。
 
-已声明的交付在声明时须有可用的完整答复（最终答复或未标阶段），仅有进度说明无法定位 D。无时间的条目以回合终点为上界，缺失、矛盾或晚于交付时需补证。完整时间线仍保留。不支持解析时数值会悄然改变的 JSON 小数。
+已声明的交付在声明时须有可用的完整答复（最终答复或未标阶段），仅有进度说明无法定位 D。若完成时间只精确到秒，最晚可能完成的时刻也不能晚于交付。对缺少完成时间的条目，请结合实际交付核实[列出的回合终点](prepare_ZH.md)。终点缺失、矛盾或晚于交付时需补证。完整时间线仍保留。不支持解析时数值会悄然改变的 JSON 小数。
+
+跨会话要求有争议时，一起核对 `active`、`pending` 和 `delivery_confirmed`。答复时间不可信时，D 可能无法归属，但已核准且能证明早于来源轮的要求仍可在 N 判为失败。若同一轮匹配多份修订，查看 `timing_candidates`，查明实际分支和修订后再固定。候选副本只提供共同的时间约束，不能提供 D 的归属、自测或核准文本。保留旧核准供对照，修正证据后[重新准备](prepare_ZH.md)。
 
 ## 无会话记录时比较指定观测
 

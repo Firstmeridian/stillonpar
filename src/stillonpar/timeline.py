@@ -6,7 +6,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .evaluate import loads
 from .history import full_sources, load_histories
-from .order import bounds, edit_after, epoch_us, event_span, latest_start_us, turn_end_us
+from .order import (bounds, consistent_turn, edit_after, epoch_us, event_span,
+                    latest_start_us, turn_end_us)
 from .report import safe
 
 
@@ -45,8 +46,8 @@ def window(since=None, until=None, timezone="UTC"):
         zone = ZoneInfo(timezone)
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise ValueError("unknown time zone") from exc
-    first = date.fromisoformat(since) if since else date.min
-    end = date.fromisoformat(until) if until else None
+    first = date.fromisoformat(since) if since is not None else date.min
+    end = date.fromisoformat(until) if until is not None else None
     if end and first >= end:
         raise ValueError("--until must follow --since")
 
@@ -60,12 +61,12 @@ def window(since=None, until=None, timezone="UTC"):
     return includes
 
 
-def _available(turn, item, cutoff, end_us):
-    """An undated item is bounded by the end of its turn, never by its start."""
-    if item.get("time_conflict"):
+def available_at(turn, item, cutoff, end_us):
+    """Require a completed event by D. A whole second can span the cutoff."""
+    if item.get("time_conflict") or not consistent_turn(turn):
         return False
     done = (end_us if bounds(item, "completed_at")[0] is None
-            else event_span(turn, item)[0])
+            else event_span(turn, item)[1])
     return done is not None and done <= cutoff
 
 
@@ -76,8 +77,10 @@ def _response_proves_overlap(turn, last_start, cutoff):
     for item in turn["items"]:
         if (item["type"] == "agentMessage" and item.get("phase") in (None, "final_answer")
                 and item["complete"] and not item.get("time_conflict")):
-            low, high = bounds(item, "completed_at")
-            if low is not None and last_start <= low <= high <= cutoff:
+            # A precise item start can narrow a whole-second completion.
+            # No explicit completion means there is no upper bound here.
+            low, high = event_span(turn, item)
+            if high is not None and last_start <= low <= high <= cutoff:
                 return True
     return False
 
@@ -93,33 +96,61 @@ def _supplied_pins(ref):
     return pins
 
 
+def _choices(ref, by_turn):
+    key = label(ref.get("thread"), "thread"), label(ref.get("turn"), "turn")
+    version = label(ref["source_version"], "source version") if "source_version" in ref else None
+    matches = [turn for turn in by_turn.get(key, ())
+               if all(k not in ref or ref[k] == turn[k] for k in ("branch", "revision"))
+               and (version is None or version in turn["sources"])]
+    return key, version, matches
+
+
+def _possibly_present(turn, cutoff):
+    start = bounds(turn, "started_at")[0]
+    return start is None or start <= cutoff or not consistent_turn(turn)
+
+
 def bind(entry, by_turn):
     """Resolve ordered, human-assigned aliases without discarding missing links."""
     aliases, gaps, refs = set(), [], []
     visible = []
+    withdrawals = {rule["until"] for rule in records(entry.get("requirements", []), "requirements")
+                   if isinstance(rule.get("until"), str)}
+    references = records(entry.get("turns", []), "turns")
     previous_start = latest_start = None
     session_starts = {}
     cutoff = epoch_us(strict_instant(entry["at"]))
     selected = set()
-    for ref in records(entry.get("turns", []), "turns"):
+    for ref in references:
         alias = label(ref.get("id"), "turn alias")
         if alias in aliases:
             raise ValueError("duplicate turn alias")
         aliases.add(alias)
-        key = label(ref.get("thread"), "thread"), label(ref.get("turn"), "turn")
-        version = label(ref["source_version"], "source version") if "source_version" in ref else None
-        choices = [turn for turn in by_turn.get(key, ())
-                   if all(k not in ref or ref[k] == turn[k] for k in ("branch", "revision"))
-                   and (version is None or version in full_sources(turn))]
-        found = choices[0] if len(choices) == 1 else None
+        key, version, matches = _choices(ref, by_turn)
+        # A client version is not a revision pin. Losing the full payload
+        # of one matching revision must not select a different revision.
+        found = matches[0] if len(matches) == 1 else None
+        partial = None
+        if found and version and version not in full_sources(found):
+            partial, found = found, None
         excluded = []
-        when, latest = bounds(found, "started_at") if found else (None, None)
+        # An inconsistent turn cannot prove that its response lies entirely
+        # in the future. Keep the gap, without admitting any of its events.
+        when, latest = bounds(found, "started_at") if found and consistent_turn(found) else (None, None)
+        # A named withdrawal has its own effective time. Requiring overlap
+        # would discard a waiver between a dated reply and the handoff when
+        # the source end is absent. The clause checks still require the actual
+        # user messages and their order. Never infer that from alias order.
+        withdrawal = alias in withdrawals and alias != entry.get("source")
         if when is not None and when > cutoff:
             gaps.append(f"{alias} starts after the declaration")
-            found = None
-        if not found:
-            reason = "missing or future" if len(choices) < 2 else "ambiguous"
-            gaps.append(f"{alias} has a {reason} turn reference")
+            if not withdrawal:
+                found = None
+        if partial is not None:
+            gaps.append(f"{alias} lacks a full page from the selected source version")
+        elif not found:
+            reason = "a missing or future" if len(matches) < 2 else "an ambiguous"
+            gaps.append(f"{alias} has {reason} turn reference")
         else:
             # One logical turn cannot serve as both an instruction and its
             # subsequent withdrawal merely by selecting two revisions.
@@ -133,7 +164,7 @@ def bind(entry, by_turn):
                 # Even a missing or coarse start cannot follow a proven end.
                 if bounds(found, "completed_at")[1] < previous_start:
                     raise ValueError("list bound turns in chronological order")
-            if when is not None:
+            if when is not None and not withdrawal:
                 if previous_start is not None and latest < previous_start:
                     # The explicit source stays last even if its session was
                     # already open when another session supplied a clarification.
@@ -145,7 +176,7 @@ def bind(entry, by_turn):
                 latest_start = support_bound if latest_start is None else max(support_bound, latest_start)
                 session_starts[session] = max(when, session_starts.get(session, when))
             for item in found["items"]:
-                if not _available(found, item, cutoff, end_us):
+                if not available_at(found, item, cutoff, end_us):
                     excluded.append(item["position"])
                     continue
                 if item["type"] in ("commandExecution", "fileChange"):
@@ -160,6 +191,21 @@ def bind(entry, by_turn):
             bound["source_version"] = version
         elif not found and (pins := _supplied_pins(ref)):
             bound["supplied"] = pins
+        # A matching partial occurrence can constrain a later demand. Keep
+        # the binding unresolved so approval and review still require the
+        # complete selected source, even when another client has a full copy.
+        if partial and alias == entry.get("source") and _possibly_present(partial, cutoff):
+            bound["timing_only"] = {k: partial[k] for k in ("revision", "branch")}
+            end = turn_end_us(partial)
+            excluded.extend(item["position"] for item in partial["items"]
+                            if item["type"] == "agentMessage" and not available_at(partial, item, cutoff, end))
+        elif alias == entry.get("source") and len(matches) > 1:
+            # Do not pick a revision. Only their common timing implications
+            # may constrain a demand from an independently resolved turn.
+            bound["timing_candidates"] = [
+                {k: t[k] for k in ("revision", "branch")}
+                for t in sorted(matches, key=lambda t: (t["revision"], t["branch"] or ""))
+                if _possibly_present(t, cutoff)]
         refs.append(bound)
     edit_after_command = edit_after(visible)
     if edit_after_command is None:

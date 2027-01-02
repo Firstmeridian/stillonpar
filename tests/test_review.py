@@ -48,7 +48,8 @@ class EvidenceBoundaries(unittest.TestCase):
         for field in ("checker", "environment"):
             evidence = self.good["observations"]["D"]
             original = evidence[field]
-            for value in ("N/A", "unknown", "未采集", "not-reported", "TBD", "\u2800"):
+            for value in ("N/A", "unknown", "未采集", "not-reported", "TBD", "\u2800",
+                          "not_run", "NOT TESTED", "not-performed", "未运行", "未检查", "未知，待定"):
                 with self.subTest(field=field, value=value):
                     evidence[field] = value
                     case, = self.run_review(self.good)["cases"]
@@ -117,6 +118,12 @@ class EvidenceBoundaries(unittest.TestCase):
 
     def test_absent_declaration_source_preserves_the_current_check(self):
         self.good.pop("source")
+        # With no source reply, an undated withdrawal in the same coarse
+        # second as D has no established ordering against that declaration.
+        tied, = self.run_review(self.good)["cases"]
+        self.assertEqual(tied["verdicts"], {"D": "UNKNOWN", "N": "UNKNOWN"})
+        self.assertEqual(tied["pending"], ["R2"])
+        self.good["at"] = "2026-12-29T00:01:11+08:00"
         case, = self.run_review(self.good)["cases"]
         self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "PASS"})
         self.assertFalse(any(c["stage"] == "D" and c["status"] == "PASS" for c in case["checks"]))
@@ -152,7 +159,13 @@ class EvidenceBoundaries(unittest.TestCase):
             path.write_text(json.dumps(page))
             with self.subTest(condition=condition):
                 case, = self.run_review(self.good)["cases"]
-                self.assertEqual(case["pending"], ["R2", "R3"])
+                if condition == "future":
+                    # This withdrawal can be placed strictly after D. The
+                    # new demand at the same turn remains unavailable.
+                    self.assertEqual(case["active"], ["R1", "R2"])
+                    self.assertEqual(case["pending"], ["R3"])
+                else:
+                    self.assertEqual(case["pending"], ["R2", "R3"])
                 self.assertEqual(case["withdrawn"], [])
                 self.assertIsNone(case["self_check"])
                 self.assertFalse(case["edit_after_command"])
@@ -169,12 +182,20 @@ class EvidenceBoundaries(unittest.TestCase):
         for offset, item in zip((1, 5, 6, 7), turn["items"]):
             item["completedAt"] = turn["startedAt"] + offset
         path.write_text(json.dumps(page))
+        # The recorded completion second begins at the declaration, but it
+        # can extend past it. Retain the command only at a proven boundary.
+        ambiguous, = self.run_review(self.good)["cases"]
+        self.assertIsNone(ambiguous["self_check"])
+        self.assertIn("test command missing or ambiguous", ambiguous["gaps"])
+        turn["items"][1]["completedAtMs"] = turn["items"][1]["completedAt"] * 1000
+        path.write_text(json.dumps(page))
         case, = self.run_review(self.good)["cases"]
         self.assertEqual(case["active"], ["R1", "R3"])
         self.assertEqual(case["self_check"]["exit_code"], 0)
         self.assertFalse(case["edit_after_test"])
         self.assertFalse(case["edit_after_command"])
         self.assertTrue(case["gaps"])
+        turn["items"][1].pop("completedAtMs")
         turn["items"][1]["completedAt"] += 1
         path.write_text(json.dumps(page))
         case, = self.run_review(self.good)["cases"]
@@ -213,6 +234,19 @@ class EvidenceBoundaries(unittest.TestCase):
                 answer["phase"] = "commentary"
             path.write_text(json.dumps(page))
             with self.subTest(damage=damage):
+                # A truncated response can still place the withdrawal by
+                # local item order. Missing and later replies cannot.
+                original_case, = self.run_review(self.good)["cases"]
+                self.assertEqual(original_case["verdicts"], {
+                    "D": "UNKNOWN", "N": "PASS" if damage == "truncated" else "UNKNOWN"})
+                # In the future-reply case the new requirement also has an
+                # explicit coarse completion spanning D, with no local witness.
+                pending = {"truncated": [], "future": ["R2", "R3"]}.get(damage, ["R2"])
+                self.assertEqual(original_case["pending"], pending)
+                # Keep the independent positive N control with the withdrawal
+                # dated unambiguously before D in all four missing-reply cases.
+                turn["items"][0]["completedAt"] = turn["startedAt"] + 1
+                path.write_text(json.dumps(page))
                 case, = self.run_review(self.good)["cases"]
                 self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "PASS"})
                 self.assertIn("delivery source", " ".join(case["gaps"]))

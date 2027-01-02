@@ -73,6 +73,19 @@ def ref_label(ref):
     return "unknown"
 
 
+def withdrawal_notes(case):
+    for change in case.get("withdrawal_evidence", []):
+        origin = f"{change['id']} at {change['until']}"
+        if change["status"] == "active":
+            yield f"  Withdrawal {origin} after declared delivery. Clause active at delivery."
+        elif change["status"] == "withdrawn":
+            if change["relative_to_response"] == "after":
+                yield (f"  Withdrawal {origin} after the delivery response and before declared delivery."
+                       " No evidence inferred about what the agent saw.")
+            elif change["relative_to_response"] == "uncertain":
+                yield f"  Withdrawal {origin} before declared delivery. Order relative to response uncertain."
+
+
 def render(data):
     lines = []
     for case in data["cases"]:
@@ -100,6 +113,7 @@ def render(data):
         if case.get("withdrawn"):
             lines.append("  Withdrawn  " + ", ".join(
                 f"{r['id']} at {r['until']}" for r in case["withdrawn"]))
+        lines.extend(withdrawal_notes(case))
         passed = [f"{c['stage']} {c['requirement']} ({c['source']}) {c['path']}"
                   for c in case["checks"] if c["status"] == "PASS"]
         if passed:

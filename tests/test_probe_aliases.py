@@ -29,7 +29,7 @@ class SessionIdentity(unittest.TestCase):
         other = match(str(UUID(int=SESSION.int + 1)))
         self.assertEqual(other["signals"][0]["status"], "RECHECK_DECLINE")
         self.assertEqual(other["signals"][0]["sign_p"], 0.0078125)
-        self.assertEqual(other["comparison"], "matched-8")
+        self.assertEqual(other["comparison"], "matched-9")
 
     def test_fullwidth_placeholder_blocks_legacy_grades(self):
         def edit(run, i):
@@ -62,11 +62,28 @@ class SessionIdentity(unittest.TestCase):
 
     def test_unreported_comparison_settings_do_not_count_as_matched(self):
         for key in ("engine", "model", "environment"):
-            for name in ("not-collected", "not.reported", "NIL", "not_disclosed"):
+            for name in ("not-collected", "not.reported", "NIL", "not_disclosed", "NA.TBD", "pending_na"):
                 with self.subTest(key=key, name=name):
                     result = window(lambda run, i: run.update({key: name}), grader="checks-6")
                     self.assertEqual(result["signals"][0]["status"], "INSUFFICIENT")
                     self.assertIn(key, result["pairs"][0]["differences"])
+
+    def test_joined_omissions_are_not_session_keys_for_a_new_comparison(self):
+        for label in ("N/A, TBD", "未知、待定", "N/A (not applicable)", "N/A — not available", "NA-TBD",
+                      "ctx-unknown-1"):
+            with self.subTest(label=label):
+                def edit(run, i):
+                    if i == 8:
+                        run["turns"][0]["session"] = label
+                result = window(edit)
+                signal, = result["signals"]
+                self.assertEqual(result["pairs"][0]["after"]["outcome"], "FAIL")
+                if label == "ctx-unknown-1":
+                    self.assertEqual(signal["status"], "RECHECK_DECLINE")
+                else:
+                    self.assertEqual(signal["status"], "INSUFFICIENT")
+                    self.assertIn("missing sessions", str(result["gaps"]))
+                    self.assertIsNone(signal["sign_p"])
 
     def test_manual_template_default_is_not_a_provider_version(self):
         for value in ("manual-1", "MANUAL-1", "client-1"):
@@ -229,13 +246,28 @@ class BaselineWindow(unittest.TestCase):
     def test_invalid_legacy_offset_blocks_rechecks_including_baseline_retries(self):
         for index in (7, 8, 16):
             with self.subTest(index=index):
-                def edit(run, i):
-                    if i == index:
-                        run["started"] = self.invalid_offset
-                retry = run_record("P01", "worker", 16)
-                retry.update(period="p7", attempt=2, started=self.invalid_offset)
-                extra = [scored(retry)] if index == 16 else []
-                result = window(edit, grader="checks-6", extras=extra)
+                # Recreate a historical ledger. New imports reject this offset.
+                root = Path(self.enterContext(TemporaryDirectory()))
+                periods = [f"p{i}" for i in range(16)]
+                events = []
+                for i, period in enumerate(periods):
+                    for n in ([7, 16] if i == 7 and index == 16 else [i]):
+                        item = dict(run_record("P01", "worker", n), grader="checks-6", period=period)
+                        if n == index:
+                            item["started"] = self.invalid_offset
+                        events.append(dict(kind="import", trial=item["trial"], record=item,
+                                           grade=records.assess(item, "checks-6"),
+                                           at="2026-03-09T11:30:00Z" if i < 8 else "2026-03-17T00:00:00Z"))
+                    if i < 8:
+                        events.append(dict(kind="baseline", period=period, at="2026-03-09T11:35:00Z"))
+                previous = None
+                for n, event in enumerate(events, 1):
+                    row = dict(previous=previous, event=event, digest=records.digest([previous, event]))
+                    (root / f"{n:08d}.json").write_bytes(records.canonical(row))
+                    previous = row["digest"]
+                with records.ledger(root) as log:
+                    result = analysis.compare(log, periods[:8], periods[8:], None)
+                self.assertEqual(result["design"], "unknown")
                 signal, = result["signals"]
                 self.assertEqual(signal["status"], "INSUFFICIENT")
                 self.assertIsNone(signal["sign_p"])

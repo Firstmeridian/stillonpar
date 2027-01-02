@@ -66,7 +66,7 @@ class StudyTests(unittest.TestCase):
         canonical = "abcdefff-e4d0-4771-bd44-1234567890ee"
         for alias in (canonical.upper(), canonical.replace("-", ""), "0" * 32,
                       "unknown", "missing", "pending", "-", "._.", "NIL", "TBD",
-                      "not_collected", "Not-Available", "n.a.", "not.REPORTED",
+                      "not_collected", "Not-Available", "n.a.", "not.REPORTED", "NA.TBD", "NA-TBD",
                       "0" * 40, "sha256-" + "0" * 64, None, [], "未知"):
             trial = [dict(r, session={"A-G3": canonical, "A-S": alias}.get(r["trial"], r["session"]))
                      for r in rows]
@@ -102,6 +102,7 @@ class StudyTests(unittest.TestCase):
             for changed in (missing, dict(rows[0], **{key: "changed"})):
                 self.assertIn(key, self.tool.metering_report([changed, *rows[1:]], True)["gaps"])
             for label in ("N/A", "not_collected", "Ｎ．Ａ．", "未知", "未记录",
+                          "N/A (unknown)", "未记录（未知）", "N/A — not available", "TBD + NA", "NA.TBD",
                           "TBD", "\u2800", "\u3164", "0" * 32, None):
                 trial = [dict(r, **{key: label}) for r in rows]
                 with self.subTest(key=key, label=label):
@@ -109,6 +110,10 @@ class StudyTests(unittest.TestCase):
                     self.assertTrue(report["frozen_matched_metering"])
                     self.assertFalse(report["eligible"])
                     self.assertIn(key, report["gaps"])
+            for label in ("preset-2", "TBD-lab-1", "测试模型 v2", "N/A + engine-4"):
+                trial = [dict(r, **{key: label}) for r in rows]
+                with self.subTest(key=key, label=label):
+                    self.assertTrue(self.tool.metering_report(trial, True)["eligible"])
 
     def test_pilot_metering_requires_usage_for_each_completed_request(self):
         rows = self.metered_rows()

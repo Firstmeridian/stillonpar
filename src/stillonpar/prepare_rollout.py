@@ -71,7 +71,7 @@ def _item(event, line, recorded_ms):
 
 
 def read_rollout(path, ordinal, gaps, text_mode):
-    from .history import _identifier, _turn
+    from .history import READERS_TESTED, _identifier, _turn
 
     if not path.is_file() or path.is_symlink():
         raise ValueError("select a regular rollout file")
@@ -106,7 +106,7 @@ def read_rollout(path, ordinal, gaps, text_mode):
                 version = body.get("cli_version")
                 if not isinstance(version, str) or not re.fullmatch(r"[0-9][\w.+-]{0,60}", version):
                     version = "unknown"
-                if version != "0.172.0-alpha.2":
+                if version not in READERS_TESTED:
                     gaps.append(f"{here} unverified source version")
                 meta = {"thread": _identifier(body.get("id")), "source": f"codex-rollout {version}",
                         "branch": None, "archived": False, "full_request": True}

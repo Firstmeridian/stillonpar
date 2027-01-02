@@ -11,7 +11,6 @@ Choose your personal skills root or an authorized tooling checkout. Keep it outs
 ```bash
 root="$HOME/.agents/skills"
 stillonpar skill install --root "$root"
-# Read the proposed directory and both files before continuing.
 read -r -p "Installation ID: " id
 stillonpar skill install --root "$root" --confirm "$id"
 ```
@@ -22,7 +21,31 @@ Start a fresh Codex session in the approved workspace. Select `$stillonpar` and 
 
 > $stillonpar Use the installed CLI to audit only acceptance/synthetic/evidence.json. Report missing deliveries separately. No network, model delegation or project execution.
 
-Codex itself may require network access to answer you. The offline CLI works independently. The [local API trial](../tools/codex_trial.py) previews by default. With `--run` it installs into a new temporary home, checks the enabled entry and exact path through `skills/list` and exercises the [synthetic history](prepare.md). This succeeded with Codex 0.172.0-alpha.2 on Linux. It checks discovery without a model turn. The [official App Server protocol](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/app-server/README.md) describes discovery and invocation.
+Codex itself may require network access to answer you. The offline CLI works independently. The [local API trial](../tools/codex_trial.py) previews by default. With `--run` it installs into a new temporary home, checks the enabled entry and exact path through `skills/list` and exercises the [synthetic history](prepare.md). This succeeded on Linux with Codex CLI 0.172.0-alpha.2 and 0.180.0. It checks discovery without a model turn. The [official App Server protocol](https://github.com/openai/codex/blob/3abf31016e5dce07567454292571151829135df0/codex-rs/app-server/README.md) describes discovery and invocation.
+
+## Reproduce the integration checks
+
+From the checkout use the Python environment containing the wheel. These commands only preview the tests. Read the scope and add `--run` to **one** selected command. The transport commands also accept `--client 0.172.0-alpha.2`. Put the corresponding trusted native client on PATH. Never point a test at personal history.
+
+~~~bash
+python3 -I tools/codex_trial.py --installed
+python3 -I tools/probe_transport_trial.py --client 0.180.0
+python3 -I tools/probe_transport_trial.py --skill --client 0.180.0
+python3 -I tools/probe_transport_trial.py --paged --client 0.180.0
+python3 -I tools/copilot_trial.py --api-only
+python3 -I tools/copilot_trial.py
+~~~
+
+| Check | Real operation | Limits |
+|---|---|---|
+| App Server | Page through two invented legacy turns in a fresh home, check the item endpoint and the exact installed Skill path | Linux socket guard required. This measures discovery and local reads. |
+| Transport | Real `exec` and `resume`, two turns each for a P02 worker, a P01 judge and a stale receipt control | Synthetic responses and usage on loopback. The control must report `protocol_error`. |
+| Transport with `--skill` | Compare a plain request and an explicit `$stillonpar` request in separate temporary homes. Verify the complete installed instructions arrive only on selection. | No inference or tool calls. A local request containing the text cannot establish that a model will follow it. |
+| Transport with `--paged` | Compare two freshly captured full turn pages and four item pages with the known local messages. | Default summaries, unloaded items and a missing older page must still report gaps. |
+| G2 API | Pass a fictional approved packet to a local callable. Check explicit import and denial before export and after revocation with the seat still open. | `--api-only` requires no Copilot client. Linux socket guard required. |
+| G2 preflight | Add native Copilot version, help, credit floor and missing authentication checks | No credentials or review packet supplied to the client. No online reply or billing check. |
+
+Both tested Codex versions succeeded on these local controls. In both, the legacy item endpoint returned `-32601`. The direct rollout importer retains an explicit coverage gap. Each simulated turn supplied 107 input and 13 output tokens. On resume the CLI reported 214 and 26. See the [event processor](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/exec/src/event_processor_with_jsonl_output.rs#L715-L738) and the [Skill loader](https://github.com/openai/codex/blob/cc8ab2ea5654c15673ca3095fee461c88429a0c3/codex-rs/ext/skills/src/loader/host.rs#L144-L200). The loopback checks use a test provider, no inherited credentials and isolated homes. They require a clean host and cannot prove OS isolation. Even with shell access disabled, both clients advertised `apply_patch`. The fixture never requested it.
 
 ## Optional GitHub Copilot CLI
 

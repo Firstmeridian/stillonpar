@@ -44,12 +44,19 @@ def build(work, call):
                save(work / "corrected.json", corrected))
     preview = call(*approve)
     row, = preview["entries"]
-    require(row["requirements"] == entry["requirements"], "changed synthetic requirements")
+    require(preview["saved"] is False, "unexpected approval during preview")
+    same(row["requirements"], [dict(r, approved=False) for r in entry["requirements"]],
+         "preview requirements")
     observations = entry["observations"]
     require(row["versions"]["D"] == observations["D"]["version"] != entry["versions"]["T"]["id"],
             "wrong corrected handoff")
     approved = work / "approved.json"
-    call(*approve, "--confirm", preview["confirmation"], "--out", approved)
+    confirmed = call(*approve, "--confirm", preview["confirmation"], "--out", approved)
+    require(confirmed["saved"] is True, "confirmation did not save approval")
+    response, = confirmed["entries"]
+    stored, = load(approved)["entries"]
+    same(response["requirements"], entry["requirements"], "confirmed requirements")
+    same(stored["requirements"], entry["requirements"], "saved requirements")
     template = work / "checks.json"
     call("prepare", "template", *args[:2], "--input", approved, "--out", template)
     separate = []

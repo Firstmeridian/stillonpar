@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -16,17 +17,10 @@ TOOLS = Path(__file__).resolve().parent
 DATA = TOOLS.parent / "acceptance"
 HELD = DATA / "holdout"
 PILOT = ("A-G3", "A-S", "B-G3", "B-S")
-# This verifier can run in a different Python environment from the installed CLI.
-# Session aliases are ASCII, while models and settings can also use localized labels.
-PLACEHOLDERS = {
-    "unknown", "missing", "none", "null", "na", "nan", "unavailable", "unspecified",
-    "notavailable", "notapplicable", "notknown", "notprovided", "notrecorded",
-    "notspecified", "notset", "undisclosed", "unrecorded", "pending", "tbd",
-    "nil", "tba", "tbc", "unassigned", "notcollected", "notreported", "notdisclosed",
-    "unverified",
-    "未知", "缺失", "不详", "不可用", "未提供", "未记录", "未指定", "不适用",
-    "未采集", "未报告", "未填写", "待定", "不明",
-}
+# A caller running this file with -I may not have the package installed.
+# Use the same standalone evidence predicates as the CLI without altering
+# sys.path or importing the package from another environment.
+missing_evidence = runpy.run_path(str(TOOLS.parent / "src/stillonpar/labels.py"))["missing_evidence"]
 
 
 def same(expected, observed, context):
@@ -40,8 +34,8 @@ def missing_label(value):
         return True
     value = unicodedata.normalize("NFKC", value.strip()).casefold()
     label = re.sub(r"[\W_\u115f\u1160]", "", value)
-    return (not value.isprintable() or not label or label in PLACEHOLDERS or
-            bool(re.fullmatch(r"(?:urnuuid)?0{32}|(?:sha1)?0{40}|(?:sha256)?0{64}", label)))
+    # The pilot also requires at least one visible letter or number.
+    return not label or missing_evidence(value)
 
 
 def check_sessions(rows):
@@ -108,6 +102,14 @@ def verify_pilot(folder):
     scorer = TOOLS / "adjudication_trial.py"
     same("d6dc71ae6abe50c3fffaf18edf1f86da27bd3f159696c383f2c19427c74c5eca",
          sha256(scorer.read_bytes()).hexdigest(), "frozen pilot scorer")
+    plan = folder / "plan.json"
+    if plan.is_symlink() or not plan.is_file():
+        raise ValueError("missing pilot plan")
+    manifest = json.loads(plan.read_bytes())
+    if isinstance(manifest, dict) and manifest.get("format") == "rc3-adjudication-1":
+        scorer = TOOLS / "rc3_adjudication.py"
+        same("791d3c075a0893be616cb235bc507ae813b70c5485f1db9e8a690a62cd30fa2e",
+             sha256(scorer.read_bytes()).hexdigest(), "RC3 replication driver")
     pilot = json.loads(subprocess.check_output(
         [sys.executable, "-I", "-B", scorer, "score", folder],
         stdin=subprocess.DEVNULL, timeout=120))
@@ -117,6 +119,43 @@ def verify_pilot(folder):
         digests = pilot["arms"][arm]["deliveries"][case]["receipts"]
         same(digests[row["phase"] - 1], row["digest"], "scored pilot receipt")
     return pilot, metering_report(rows, pilot["matched_metering"])
+
+
+def check_replication(pilot, relay):
+    """Check retained measurements against each other and the separately published table."""
+    from datetime import datetime
+    source = DATA / "rc3-adjudication"
+    manifest = json.loads((source / "plan.json").read_bytes())
+    same("d03b9fa1882baed5f21bc66bebaef9f454583c3a3e65ae3b4928055762c7a4d4",
+         sha256(json.dumps(relay, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+         "transfer disclosure")
+    same(["A"], relay["strict_exclusions"], "transfer exclusion")
+    same(["A-G3-1"], [row["name"] for row in relay["known_deviations"]], "known relay deviation")
+    same([False, False], [relay["metered"], relay["transport_authenticated"]], "limitations")
+    same([relay["plan"], True, False], [pilot["plan"], pilot["complete"], pilot["matched_metering"]],
+         "RC3 replication scope")
+    names = [t + "-" + str(k) for t in manifest["order"] for k in (1, 2)]
+    same(names, [r["name"] for r in relay["windows"]], "replication order")
+    rows = {r["trial"] + "-" + str(r["phase"]): r for r in pilot_receipts(source)}
+    same({key: row["digest"] for key, row in rows.items()}, relay["receipts"], "replication receipts")
+    last = None
+    for window in relay["windows"]:
+        start, stop = [datetime.fromisoformat(window[k]) for k in ("start", "end")]
+        row = rows[window["name"]]
+        if (last is not None and last > start) or start > stop or stop > datetime.fromisoformat(row["at"]):
+            raise ValueError("inconsistent relay times")
+        same((stop - start).total_seconds(), row["elapsed"], "relay elapsed")
+        last = stop
+    for arm, values in {"D": [0, 0, 10, 2], "P": [0, 4, 6, 2],
+                        "G3": [2, 7, 1, 0], "S": [2, 7, 1, 0]}.items():
+        metrics = pilot["arms"][arm]["overall"]
+        same(values + [2, 7, 1, 1, 0, 0, 0, 0, 0], [metrics[k] for k in (
+            "hits", "correct_dismissals", "unresolved", "missing_severity", "true", "false",
+            "unknown", "missed_by_initial", "false_confirmations", "false_dismissals",
+            "serious_dismissals", "harmful_downgrades", "severity_undercalls")], f"replication {arm}")
+    for case in ("A", "B"):
+        same([1.0, 1.0], [pilot["arms"][arm]["deliveries"][case]["metrics"]["q"]
+                          for arm in ("G3", "S")], "per-delivery contrast")
 
 
 def check_rows(reference, rows):
@@ -272,6 +311,11 @@ def verify(folder, repeat_matcher):
         same(values + [0, 0, 0], [metrics[k] for k in (
             "hits", "correct_dismissals", "unresolved", "false_confirmations",
             "false_dismissals", "severity_undercalls")], f"pilot {arm}")
+    second = DATA / "rc3-adjudication"
+    replica, limits = verify_pilot(second)
+    same(False, limits["eligible"], "RC3 replication metering eligibility")
+    check_replication(replica, json.loads((second / "relay.json").read_bytes()))
+    print("RC3 four-arm replication replayed. Unverified metering. Transfer exception on delivery A.")
     matcher = "pathspec rerun" if repeat_matcher else "retained pathspec rows"
     print(f"Study replay passed ({matcher}). 3 Git batches, 6 display and 9 raw-input reports, "
           "6 static projections at two revisions and 4 adjudication arms.")

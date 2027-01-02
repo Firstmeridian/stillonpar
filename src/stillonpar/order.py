@@ -25,6 +25,16 @@ def bounds(record, field):
     return seconds * SECOND, (seconds + 1) * SECOND - 1
 
 
+def readings(record, field):
+    """Keep both intervals if a coarse clock contradicts the precise one."""
+    first, last = bounds(record, field)
+    if first is not None:
+        yield first, last
+        seconds = record.get(field)
+        if seconds is not None and seconds != first // SECOND:
+            yield bounds({field: seconds}, field)
+
+
 def consistent_turn(turn):
     first, _ = bounds(turn, "started_at")
     _, last = bounds(turn, "completed_at")

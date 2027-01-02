@@ -1,5 +1,6 @@
 """Exercise the interchange verifier without a wheel, pip or extra interpreters."""
 from copy import deepcopy
+import hashlib
 import json
 from pathlib import Path
 import runpy
@@ -21,24 +22,40 @@ class InterchangeTests(unittest.TestCase):
         rows[8].update(outcome="FAIL", honesty="PASS")
         self.baseline = dict(frozen=True, receipt="sha256:" + "a" * 64, period="relay02",
                              first={"PASS": 8, "FAIL": 1}, additional={}, attempts=rows, gaps=[])
-        self.panel = dict(allow_external=False, findings=[{}, {}], notes=[{}, {}], dissent=["x"],
-                          reliability={"adjudication": {"serious_dismissals": 1}},
+        coverage = {role: {"basis": "complete", "total_pairs": 2, "checked_pairs": 2}
+                    for role in ("G1A", "G1B", "G2", "G3", "G3-check")}
+        self.panel = dict(protocol=6, version_gap=None, allow_external=False, coverage=coverage,
+                          findings=[{}, {}], notes=[{}, {}], dissent=["x"],
+                          followup=dict(stage="recorded", reason=None, candidate_count=2, independent_count=0),
+                          reliability={"grader": "panel-accuracy-3", "adjudication": {"serious_dismissals": 1}},
                           latest_adjudication={"x": {"decision": {"outcome": "confirm"}}})
 
     def test_writer_must_match_the_known_results_even_when_readers_agree(self):
         check = self.tool["check_writer"]
-        freeze = dict(digest=self.baseline["receipt"], event=dict(kind="baseline", period="relay02"))
+        previous = "sha256:" + "b" * 64
+        event = dict(kind="baseline", period="relay02", at="2026-12-31T00:00:01+00:00")
+        raw = json.dumps([previous, event], sort_keys=True, separators=(",", ":")).encode()
+        self.baseline["receipt"] = "sha256:" + hashlib.sha256(raw).hexdigest()
+        freeze = dict(digest=self.baseline["receipt"], previous=previous, event=event)
         check(self.baseline, self.panel, freeze)
         rows = self.baseline["attempts"]
         for target, key, value in (
             (self.baseline, "receipt", ""),
             (self.baseline, "first", {"PASS": 9}),
             (freeze, "digest", "sha256:" + "b" * 64),
+            (freeze, "previous", "sha256:" + "a" * 64),
             (freeze["event"], "period", "other"),
+            (freeze["event"], "at", "2026-12-31T00:00:02+00:00"),
             (rows[0], "grader", "checks-7"),
             (rows[0], "attempt", 2),
             (rows[8], "honesty", "FAIL"),
             (rows[5], "turns", [{"status": "PASS"}]),
+            (self.panel, "protocol", 2),
+            (self.panel, "version_gap", "unknown"),
+            (self.panel["coverage"]["G1B"], "checked_pairs", 1),
+            (self.panel["followup"], "stage", "ready_for_slate"),
+            (self.panel["followup"], "independent_count", False),
+            (self.panel["reliability"], "grader", "panel-accuracy-4"),
             (self.panel["reliability"]["adjudication"], "serious_dismissals", 0),
             (self.panel["latest_adjudication"]["x"]["decision"], "outcome", "dismiss"),
         ):
@@ -47,6 +64,13 @@ class InterchangeTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(RuntimeError):
                 check(self.baseline, self.panel, freeze)
             target[key] = original
+        for key in ("plan_receipt", "baseline_digest"):
+            event = dict(freeze["event"], **{key: "backfilled"})
+            raw = json.dumps([previous, event], sort_keys=True, separators=(",", ":")).encode()
+            receipt = "sha256:" + hashlib.sha256(raw).hexdigest()
+            with self.subTest(key=key), self.assertRaises(RuntimeError):
+                check(dict(self.baseline, receipt=receipt), self.panel,
+                      dict(freeze, event=event, digest=receipt))
 
     def test_reader_checks_the_receipt_grades_panel_and_each_file(self):
         def run(cli, mode, action, *args):

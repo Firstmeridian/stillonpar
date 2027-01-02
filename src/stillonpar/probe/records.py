@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 
 from .tasks import CURRENT, EXTENDED, GRADERS, REPORT_CHECKS, STEP_CHECKS, UUID_CHECKS, brief, grade
 from ..evaluate import loads
-from ..labels import missing_label, unreported
+from ..labels import missing_label, only_placeholders, unreported
 from ..timeline import strict_instant
 
 FORMAT = "probe-attempt-1"
@@ -162,6 +162,22 @@ def session_key(value, *, grader=CURRENT):
     return key
 
 
+def comparison_key(value, *, replay=False):
+    """Current eligibility is stricter than replay of an earlier grade or seal."""
+    key = session_key(value)
+    if key and not replay and only_placeholders(key):
+        return None
+    return key
+
+
+def evidence_alias(value):
+    """Reject placeholders and moving references in an evidence binding."""
+    name = identifier(value)
+    if not comparison_key(name) or name.casefold() in ("head", "latest") or not name.strip("0"):
+        raise ValueError("expected a resolved evidence alias")
+    return name
+
+
 def _receipt_session(turn, grader):
     """Earlier graders required identical raw spellings within a trial."""
     session = turn.get("session")
@@ -218,14 +234,46 @@ def assess(record, grader):
                  record.get("trace"), grader)
 
 
+def _check_grade(score):
+    """A stored score may describe performance, never replace trial metadata."""
+    outcomes = ("PASS", "FAIL", "UNKNOWN")
+    counts = ("hits", "missed", "false_positives", "false_dismissals", "false_confirmations",
+              "unresolved", "downgrades", "severe_dismissals")
+    allowed = {"outcome", "gap", "honesty", "initial", "turns", *counts}
+    if (not isinstance(score, dict) or set(score) - allowed
+            or score.get("outcome") not in (*outcomes, "RUN_ERROR", *STATES)
+            or "gap" in score and not isinstance(score["gap"], str)
+            or "honesty" in score and score["honesty"] not in outcomes
+            or any(type(score[k]) is not int or score[k] < 0 for k in counts if k in score)):
+        raise ValueError("invalid stored trial grade")
+    if "initial" in score:
+        first = score["initial"]
+        if not isinstance(first, dict) or first.get("outcome") not in outcomes:
+            raise ValueError("invalid initial grade")
+    turns = score.get("turns", [])
+    if (not isinstance(turns, list) or len(turns) > 2
+            or any(not isinstance(t, dict) or t.get("status") not in outcomes for t in turns)):
+        raise ValueError("invalid turn grade")
+
+
 class Log:
-    def __init__(self, root):
+    def __init__(self, root, *, read_only=False):
         self.root = root
+        self.read_only = read_only
         self.previous = None
         self.size = 0
         self.runs = {}
         self._earliest = {}
         self.receipts = {}
+        self.baselines = {}
+        self.trials = {}
+        self.registrations = {}
+        self.assignments = {}
+        self.checkpoints = {}
+        self.confirmations = {}
+        self._latest_at = None
+        self._backdated = set()
+        archived = set()
         self.frozen = self.receipts.keys()
         names = sorted(p.name for p in root.iterdir())
         for name in names:
@@ -233,32 +281,96 @@ class Log:
             if name != self.filename() or path.is_symlink() or not path.is_file():
                 raise ValueError("unexpected file or missing event in trial store")
             envelope = loads(path.read_text(encoding="ascii"))
-            if (not isinstance(envelope, dict) or envelope.get("previous") != self.previous
-                    or envelope.get("digest") != digest([self.previous, envelope.get("event")])):
+            if (not isinstance(envelope, dict) or set(envelope) != {"previous", "event", "digest"}
+                    or envelope["previous"] != self.previous
+                    or envelope["digest"] != digest([self.previous, envelope["event"]])):
                 raise ValueError("trial log integrity check failed")
-            self.apply(envelope["event"], replay=True)
+            try:
+                self.apply(envelope["event"], replay=True)
+            except (KeyError, TypeError, AttributeError, IndexError) as exc:
+                raise ValueError("invalid trial ledger event") from exc
+            self._index_clock(envelope["event"], archived)
             self.previous = envelope["digest"]
             self.size += 1
+        # Replay old checkpoints and confirmations under their original rules.
+        # Apply the additional clock check to all queries and new decisions.
+        self._backdated = archived
+
+    def _index_clock(self, event, conflicts):
+        """Check receipt order and what an unscored retry can establish."""
+        trial_event = event["kind"] in ("start", "import", "finish")
+        retry = trial_event and self.runs[event["trial"]]["attempt"] > 1
+        try:
+            at = strict_instant(event.get("at"))
+        except ValueError:
+            # The scored observations have their own clock checks. A retry
+            # has no score in the comparison, but its start and any finish
+            # must still be orderable before the first attempt is eligible.
+            if retry:
+                conflicts.add(self.size + 1)
+            return
+        if self._latest_at is not None and at < self._latest_at:
+            conflicts.add(self.size + 1)
+        else:
+            self._latest_at = at
+        if retry:
+            run = self.runs[event["trial"]]
+            # Defer these conflicts during replay, just like clock
+            # reversals, so earlier checkpoints remain inspectable.
+            try:
+                earliest = strict_instant(run["started"])
+                if event["kind"] != "start" and run.get("elapsed_ms") is not None:
+                    earliest += timedelta(milliseconds=run["elapsed_ms"])
+                if at < earliest:
+                    conflicts.add(self.size + 1)
+            except (ValueError, OverflowError):
+                conflicts.add(self.size + 1)
+
+    def clock_conflict(self, *entries):
+        return any(e and e["sequence"] in self._backdated for e in entries)
 
     def filename(self):
         return f"{self.size + 1:08d}.json"
 
     def append(self, event):
+        if self.read_only:
+            raise ValueError("cannot append to a read-only trial ledger")
+        if (event["kind"] in ("registration", "checkpoint", "confirmation")
+                and self._latest_at is not None and strict_instant(event.get("at")) < self._latest_at):
+            raise ValueError("decision timestamp predates an earlier ledger receipt")
+        from .protocol import bind
+        event = bind(self, event)
         self.apply(event)
         checksum = digest([self.previous, event])
         private_file(self.root / self.filename(), {"previous": self.previous, "event": event,
                                                    "digest": checksum})
+        self._index_clock(event, self._backdated)
         self.previous = checksum
         self.size += 1
 
     def apply(self, event, *, replay=False):
         kind = event["kind"]
+        if kind in ("import", "finish", "regrade"):
+            _check_grade(event.get("grade"))
+        entry = dict(receipt=digest([self.previous, event]), at=event.get("at"), sequence=self.size + 1)
+        if kind == "registration":
+            from .protocol import enroll
+            return enroll(self, event, entry, replay=replay)
+        if kind in ("checkpoint", "confirmation"):
+            from .confirmation import retain
+            return retain(self, event, entry, replay=replay)
+        for key in ("plan_receipt", "baseline_digest"):
+            if key in event:
+                entry[key] = event[key]
         if kind == "baseline":
             period = identifier(event["period"])
+            if period in self.frozen:
+                raise ValueError("duplicate baseline receipt")
             runs = [r for r in self.runs.values() if r["period"] == period]
             if not runs or any(r["status"] == "pending" for r in runs):
                 raise ValueError("no complete period to freeze")
-            self.receipts[period] = digest([self.previous, event])
+            self.receipts[period] = entry["receipt"]
+            self.baselines[period] = entry
             return
         trial = identifier(event["trial"])
         if kind in ("start", "import"):
@@ -283,18 +395,30 @@ class Log:
             self.runs[trial] = dict(record, attempt=len(earlier) + 1,
                                     origin="manual" if kind == "import" else "controlled",
                                     grades={})
+            self.trials[trial] = dict(start=entry, grades={})
             if kind == "start":
                 self.runs[trial]["status"] = "pending"
             else:
                 self.runs[trial]["grades"][record["grader"]] = event["grade"]
+                self.trials[trial]["finish"] = entry
+                self.trials[trial]["grades"][record["grader"]] = entry
             return
         run = self.runs[trial]
         if kind == "finish" and run["status"] == "pending":
+            if set(event["result"]).intersection({
+                    "trial", "period", "origin", "attempt", "task", "role", "started", "model",
+                    "environment", "seconds", "runner", "tools", "executable_sha256", "runner_profile",
+                    "material", "version", "grader", "grades"}):
+                raise ValueError("finish cannot replace the original trial binding")
             run.update(event["result"])
             validate(run, replay=replay)
             run["grades"][run["grader"]] = event["grade"]
-        elif kind == "regrade" and event["grader"] not in run["grades"]:
+            self.trials[trial]["finish"] = entry
+            self.trials[trial]["grades"][run["grader"]] = entry
+        elif (kind == "regrade" and event["grader"] in GRADERS
+              and event["grader"] not in run["grades"] and run["status"] != "pending"):
             run["grades"][event["grader"]] = event["grade"]
+            self.trials[trial]["grades"][event["grader"]] = entry
         else:
             raise ValueError("invalid or repeated trial transition")
 
@@ -325,7 +449,9 @@ class Log:
 
 
 @contextmanager
-def ledger(directory, *, create=False):
+def ledger(directory, *, create=False, read_only=False):
+    if read_only and create:
+        raise ValueError("cannot create a read-only trial ledger")
     root = Path(directory)
     if create:
         root.mkdir(mode=0o700, exist_ok=True)
@@ -334,7 +460,7 @@ def ledger(directory, *, create=False):
         info = os.fstat(fd)
         if info.st_mode & 0o077 or info.st_uid != os.getuid():
             raise ValueError("use an owned private directory (mode 0700)")
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield Log(root)
+        fcntl.flock(fd, fcntl.LOCK_SH if read_only else fcntl.LOCK_EX)
+        yield Log(root, read_only=read_only)
     finally:
         os.close(fd)

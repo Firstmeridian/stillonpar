@@ -609,3 +609,73 @@ class ReviewTests(unittest.TestCase):
         self.assertFalse(self.run_review("report")["unresolved"])
         note(b, "dismiss", counter=["Contradictory criterion"])
         self.assertCountEqual(self.run_review("report")["unresolved"], [a, b])
+
+    def test_coverage_and_readiness_do_not_depend_on_a_reference_or_votes(self):
+        self._two_files()
+        self.absent("G1A", "declined")
+        first = answer(self.export("G1B"), [finding(), finding(claim="Wrong count")])
+        first.update(status="partial")
+        first["reviewer"]["isolation"].update(context="isolated", permissions="shared",
+                                              model="unknown", tools="shared")
+        self.run_review("import", data=first)
+        second = answer(self.export("G2"))
+        second.update(status="partial")
+        second["inspected"]["pairs"] = [dict(clause="A", file="lib/y.py"),
+                                         dict(clause="B", file="lib/x.py")]
+        self.run_review("import", data=second)
+        report = self.run_review("report")
+        self.assertIsNone(report["reliability"])
+        self.assertEqual(report["followup"]["stage"], "blocked")
+        self.assertIn("G3", report["followup"]["reason"])
+        self.assertIsNone(report["coverage"]["G1A"])
+        self.assertIsNone(report["coverage"]["G3"])
+        self.assertEqual(report["coverage"]["G1B"],
+                         dict(basis="findings_only", checked_pairs=1, total_pairs=4))
+        self.assertEqual(report["coverage"]["G2"],
+                         dict(basis="declared_pairs", checked_pairs=2, total_pairs=4))
+        text = panel._render(report)
+        for detail in ("context=isolated", "permissions=shared", "model=unknown", "tools=shared"):
+            self.assertIn(detail, text)
+        judge = answer(self.export("G3"), [finding("B")])
+        self.run_review("import", data=judge)
+        ready = self.run_review("report")
+        self.assertEqual(ready["followup"], dict(stage="ready_for_slate", reason=None,
+                                                  candidate_count=2, independent_count=1))
+        self.assertEqual(ready["coverage"]["G3"],
+                         dict(basis="complete", checked_pairs=4, total_pairs=4))
+        draft = self.draft("slate")
+        own, = [f["id"] for f in ready["findings"] if f["role"] == "G3"]
+        for row in draft["candidates"]:
+            self.assertNotEqual(row["id"], own)
+            row.update(approved=True, claim="Missing copies", evidence="One item",
+                       reproduce="Count the array.")
+        reply = answer(self.export("G3-check", "--slate", str(self.write("slate", draft))))
+        self.assertEqual(self.run_review("report")["followup"]["stage"], "issued")
+        reply["status"] = "partial"
+        confirm, request = reply["decisions"]
+        confirm.update(outcome="confirm", severity="high", reason="One is missing.",
+                       evidence="Array contains one copy.")
+        request.update(reason="Check whether both paths use the same library.")
+        self.run_review("import", data=reply)
+        report = self.run_review("report")
+        self.assertEqual(report["followup"]["stage"], "recorded")
+        self.assertEqual(report["coverage"]["G3-check"],
+                         dict(basis="decisions_only", checked_pairs=1, total_pairs=4))
+        self.assertEqual(report["roles"]["G3"]["result"], judge)
+        self.assertCountEqual(report["unresolved"], [own, request["id"]])
+        self.assertFalse(report["automatic_downgrades"])
+
+    def test_no_slate_for_g3s_own_finding_or_explicitly_unavailable_followup(self):
+        self.init()
+        for role in ("G1A", "G1B", "G2"):
+            self.absent(role)
+        self.run_review("import", data=answer(self.export("G3"), [finding()]))
+        status = self.run_review("report")["followup"]
+        self.assertEqual(status["stage"], "blocked")
+        self.assertIn("no initial candidates", status["reason"])
+        self.assertEqual((status["candidate_count"], status["independent_count"]), (0, 1))
+        self.absent("G3-check", "declined")
+        report = self.run_review("report")
+        self.assertEqual(report["followup"]["stage"], "recorded")
+        self.assertIsNone(report["coverage"]["G3-check"])
+        self.assertEqual(len(report["unresolved"]), 1)

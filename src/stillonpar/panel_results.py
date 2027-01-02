@@ -1,10 +1,11 @@
 """Bind manual observations, anonymized candidates and append-only judgments."""
 
 import re
+import unicodedata
 from itertools import combinations
 from uuid import UUID
 
-from .labels import unreported
+from .labels import missing_evidence
 from .panel_material import (DIMENSIONS, INITIAL, SEVERITY, digest, fields, inventory, items,
                              require, screen_process, slug, text, unique)
 
@@ -15,20 +16,31 @@ def _covered(row, inspected, pairs=None):
             and (pairs is None or (clause, name) in pairs))
 
 
+def inspected_pairs(role, result, found):
+    """Use the same scope for reporting, reference scoring and later G3 corrections."""
+    inspected = result["inspected"]
+    if "pairs" in inspected:
+        basis, rows = "declared_pairs", inspected["pairs"]
+    elif result["status"] == "complete":
+        return "complete", None
+    elif role == "G3-check":
+        # A deferral alone does not establish inspection. A duplicate's
+        # confirmed target has its own substantive decision.
+        basis = "decisions_only"
+        rows = (found[d["id"]] for d in result["decisions"]
+                if d["outcome"] not in ("conflict", "request"))
+    else:
+        basis = "findings_only"
+        rows = (f for f in found.values() if f["role"] == role)
+    return basis, {(row["clause"], row["file"]) for row in rows}
+
+
 def amendment_covered(entry, candidates, first):
     """A correction cannot enlarge the inventory of the sealed G3 check."""
     if entry["outcome"] in ("conflict", "request"):
         return True
     inspected = first["inspected"]
-    pairs = None
-    if first["status"] == "partial":
-        # Without explicit pairs the only evidence of inspection is a
-        # substantive decision, never the product of the two inventories.
-        rows = inspected.get("pairs")
-        if rows is None:
-            rows = [candidates[d["id"]] for d in first["decisions"]
-                    if d["outcome"] not in ("conflict", "request")]
-        pairs = {(r["clause"], r["file"]) for r in rows}
+    _, pairs = inspected_pairs("G3-check", first, candidates)
     return all(_covered(candidates[k], inspected, pairs)
                for k in (entry["id"], entry["duplicate_of"]) if k is not None)
 
@@ -70,7 +82,7 @@ def _session_uuid(session):
 
 
 def _session_key(session):
-    if unreported(session):
+    if missing_evidence(session):
         return "unknown"
     uuid = _session_uuid(session)
     return uuid.hex if uuid else session.strip().casefold()
@@ -158,7 +170,7 @@ def _comparison_label(key, value):
     label = value.strip().casefold()
     if key == "tools" and label == "none":
         return label
-    return "unknown" if unreported(value) else label
+    return "unknown" if missing_evidence(value) else label
 
 
 def comparisons(replies):
@@ -303,10 +315,13 @@ def anonymize(case, material_id, originals, replies, slate, *, replay_gaps=None)
         body = "\n".join([candidate["claim"], candidate["evidence"], candidate["reproduce"],
                           *candidate["counterevidence"]])
         require(not _mentions_alias(body, [*INITIAL, *aliases]), "remove reviewer aliases")
-        if _mentions_alias(body, spellings):
+        normalized = unicodedata.normalize("NFKC", body)
+        if (_mentions_alias(normalized, [*aliases, *spellings]) or
+                re.search(r"(?<![a-z0-9])(?:group|g)[\s_-]*(?:1[\s_-]*[ab]|[23])(?![a-z0-9])",
+                          normalized, re.I)):
             require(replay_gaps is not None, "remove reviewer aliases")
-            replay_gaps[ident] = "G3 slate disclosed a reviewer session alias"
-        screen_process(case, candidate)
+            replay_gaps[ident] = "G3 slate disclosed a reviewer role or session alias"
+        screen_process(case, candidate, strict=replay_gaps is None)
         anonymous[ident] = candidate
     require(anonymous.keys() == originals.keys(), "missing candidate restatement")
     return [anonymous[key] for key in sorted(anonymous)]

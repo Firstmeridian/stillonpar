@@ -4,8 +4,9 @@ import hashlib
 import json
 from pathlib import PurePosixPath
 import re
+import unicodedata
 
-from .labels import unreported
+from .labels import only_placeholders, unreported
 
 CURRENT_PROTOCOL = 6
 INITIAL = ("G1A", "G1B", "G2", "G3")
@@ -78,22 +79,23 @@ _EXPLANATIONS = {
 }
 
 
-def explanation_gap(record, field=None):
+def explanation_gap(record, field=None, *, grouped=True):
     """Find a supplied placeholder, allowing whitespace in multiline explanations."""
     if isinstance(record, (dict, list)):
         entries = record.items() if isinstance(record, dict) else ((field, v) for v in record)
         for key, part in entries:
-            if gap := explanation_gap(part, key):
+            if gap := explanation_gap(part, key, grouped=grouped):
                 return gap
     elif field in _EXPLANATIONS and isinstance(record, str) and record:
         lines = [line for line in record.splitlines() if line.strip()]
-        if unreported(" ".join(record.split())) or all(unreported(line.expandtabs()) for line in lines):
+        if (unreported(" ".join(record.split())) or all(unreported(line.expandtabs()) for line in lines)
+                or (grouped and only_placeholders(record))):
             return f"{field} contains a placeholder. Describe the observation or missing evidence."
     return None
 
 
-def require_explanation(record):
-    if gap := explanation_gap(record):
+def require_explanation(record, *, grouped=True):
+    if gap := explanation_gap(record, grouped=grouped):
         raise ValueError(gap)
 
 
@@ -123,7 +125,38 @@ def _file_name(name):
             "use a sanitized relative file name")
 
 
-def screen_process(case, public):
+def _normalized(value):
+    return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+
+def _strings(value):
+    if isinstance(value, dict):
+        for item in value.values():
+            yield from _strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings(item)
+    elif isinstance(value, str):
+        yield _normalized(value)
+
+
+def process_gap(case, public):
+    """Check normalized copies without rewriting the supplied material or old receipts."""
+    markers = [_normalized(marker) for marker in case.get("private_markers", ())]
+    excerpts = {_normalized(event["text"]) for event in case["process"]}
+    # Preserve the original substring threshold. For short excerpts such as
+    # single terms, flag a whole copied field without matching every substring.
+    snippets = [s for s in excerpts if len(encoded(s)[1:-1]) >= 12]
+    if markers or excerpts:
+        for value in _strings(public):
+            if any(marker in value for marker in markers):
+                return "remove internal marker from shared material"
+            if value in excerpts or any(s in value for s in snippets):
+                return "remove internal process text from shared material"
+    return None
+
+
+def screen_process(case, public, *, strict=False):
     # Do not copy complete internal excerpts even inside a public free-text field.
     body = encoded(public)
     for event in case["process"]:
@@ -135,6 +168,8 @@ def screen_process(case, public):
         for marker in items(case["private_markers"], "private markers"):
             marker = json.dumps(text(marker, "exclusion marker"), ensure_ascii=False)[1:-1]
             require(marker.casefold() not in visible, "remove internal marker from shared material")
+    if strict and (gap := process_gap(case, public)):
+        raise ValueError(gap)
 
 
 def version_gap(version):
@@ -143,7 +178,7 @@ def version_gap(version):
     return None
 
 
-def material(case, *, protocol=CURRENT_PROTOCOL):
+def material(case, *, protocol=CURRENT_PROTOCOL, replay=False):
     """Construct the allowlisted view, never copying unknown fields."""
     optional = " private_markers" if isinstance(case, dict) and "private_markers" in case else ""
     fields(case, "format delivery version requirements rules approved allow_external "
@@ -191,8 +226,14 @@ def material(case, *, protocol=CURRENT_PROTOCOL):
     unique([e["id"] for e in case["process"]], "internal event")
     result.update(clauses=clauses, files=files)
     if protocol >= 6:
-        require_explanation(result)
-    screen_process(case, result)
+        # Preserve the original protocol-6 packet contract. Earlier records
+        # with joined omissions remain readable and get a report-level gap.
+        require_explanation(result, grouped=not replay)
+    # Process excerpts stay outside the common material and its digest.
+    # Earlier ledgers can contain placeholders even under protocol 6.
+    if not replay:
+        require_explanation(case["process"])
+    screen_process(case, result, strict=not replay)
     return result
 
 
@@ -216,10 +257,13 @@ _GUIDE = {
 }
 
 
-def packet(case, nonce, role, candidates=None, *, protocol=CURRENT_PROTOCOL):
+def packet(case, nonce, role, candidates=None, *, protocol=CURRENT_PROTOCOL, replay=False):
     require(role in ROLES, "unknown review role")
     payload = {"format": "review-packet-1", "role": role,
-               "round": nonce, "material": material(case, protocol=protocol)}
+               "round": nonce, "material": material(case, protocol=protocol, replay=replay)}
+    require(role != "G2" or case["allow_external"], "external sharing unavailable")
+    if not replay or protocol >= 2:
+        screen_disclosure([payload["material"], candidates])
     if role == "G1A":
         require(case["process"], "no approved process evidence, record G1A as absent")
         payload["process"] = case["process"]

@@ -2,15 +2,15 @@
 
 [简体中文](wsl_ZH.md) · [Usage](../usage.md) · [Optional Codex goal](goal.md) · [Development log](../records.md)
 
-Start with a fresh checkout of the default branch `main` for Linux candidate 0.1.0rc2. Keep the commit ID with the results. The helper passed synthetic tests on Linux. A native WSL run remains unverified.
+The default branch `main` carries the unreleased Linux candidate 0.1.0rc2. These instructions target 0.1.0rc3 on `dev/rc3-evidence-reliability`, a development candidate awaiting merge. Keep the exact commit ID with local results. The helper has passed synthetic checks on Linux. Native WSL remains unverified.
 
-**One-command check** · If the candidate is already checked out, run the following from its root in WSL Ubuntu with Python 3.11+ and Git.
+**One-command WSL check** · From the RC3 checkout in WSL Ubuntu, with Python 3.11+ and Git, run the following command. Add `--preview` first to see the scope without opening evidence.
 
 ~~~bash
-python3 -I tools/wsl_trial.py
+python3 -I tools/wsl_trial.py --require-wsl
 ~~~
 
-Expect `stillonpar-field-1`, `mode=synthetic`, four deliveries and a missing version fraction of 0.125. This exercises the source on a temporary fixture. A WSL kernel flag is not proof of history access. To test selected copies or return only inspected aggregate measurements, follow [the local trial instructions](../prepare.md). Never submit logs, tokens, local paths or the contents of a project. Sections 1–3 cover installation and broader testing.
+Expect `stillonpar-field-2`, `mode=synthetic`, `runtime=source`, four deliveries and a missing version fraction of 0.125. A missing Microsoft Linux kernel marker stops the run. On other Linux hosts omit `--require-wsl` for a Linux-only exercise. Neither the marker nor selecting local files establishes a real user trial. See section 3 for a clean installed check and [local measurements](../prepare.md) for selected copies and the aggregate return. Never submit paths, terminal logs, transcripts, tokens or project contents.
 
 ## 1. Check the tools
 
@@ -32,15 +32,16 @@ node --version
 
 If the default interpreter is too old, use an installed Python 3.11+ with its matching venv package, such as `python3.12` and `python3.12-venv`. Use that executable for the version check and to create the environment. After activation, `python3` uses the environment's interpreter.
 
-## 2. Clone the default branch
+## 2. Clone the repository and select RC3
 
-Use a new directory on the WSL filesystem. If `~/src/stillonpar-audit` exists, pick a different name in the clone and directory commands. Record the full commit ID and confirm the branch is `main` with a clean working tree.
+Use a new directory on the WSL filesystem. If `~/src/stillonpar-audit` exists, pick a different name in the clone and directory commands. Record the full commit ID and confirm the active branch is `dev/rc3-evidence-reliability` with a clean tree. If the candidate branch is unavailable, use a supplied RC3 checkout and confirm the revision before continuing.
 
 ```bash
 mkdir -p "$HOME/src" &&
 cd "$HOME/src" &&
 git clone https://github.com/Firstmeridian/stillonpar.git stillonpar-audit &&
 cd stillonpar-audit &&
+git switch dev/rc3-evidence-reliability &&
 git status --short --branch &&
 git rev-parse HEAD
 ```
@@ -62,6 +63,39 @@ python3 tools/verify.py
 The verifier checks paired documentation and synthetic fixtures and installs a fresh wheel in a temporary environment. A separate control build adds a file to the source manifest. Both wheels must contain the bilingual Skill and exclude undeclared data. The verifier runs the CLI help commands and the standard-library `unittest` suite outside the checkout, including Python and JavaScript repositories. It also reproduces the [public studies](../../acceptance/holdout/README.md) from retained inputs. A final isolated audit reads a copy of the four-case input. These steps run offline.
 
 Look for a zero exit status and the final message `Isolated audit matched all four cases.` The earlier message `4 synthetic cases matched. No product was tested.` covers only the fixture check. Record any failures or skips separately. See the [acceptance criteria](plan.md#t01).
+
+### Check a particular installed build
+
+Stay in the build environment. The block below exports the recorded commit, builds one wheel offline and installs it into a new environment without editable sources. Pending changes in the checkout are excluded. Keep the revision and wheel digest locally. The last line is the single command for repeating the installed WSL check.
+
+```bash
+umask 077
+field="$(mktemp -d)" &&
+mkdir "$field/source" &&
+revision="$(git rev-parse HEAD)" &&
+SOURCE_DATE_EPOCH="$(git show -s --format=%ct "$revision")" &&
+export SOURCE_DATE_EPOCH &&
+git archive "$revision" -o "$field/source.tar" &&
+tar -xf "$field/source.tar" -C "$field/source" &&
+python3 -m pip wheel --no-index --no-deps --no-build-isolation --no-cache-dir \
+  --wheel-dir "$field" "$field/source" &&
+sha256sum "$field"/stillonpar-*.whl &&
+python3 -m venv --without-pip "$field/venv" &&
+python3 -m pip --python "$field/venv" install --no-index --no-deps --no-cache-dir \
+  "$field"/stillonpar-*.whl &&
+"$field/venv/bin/python" -I "$field/source/tools/wsl_trial.py" --installed --require-wsl
+```
+
+Check `runtime=installed`, the product version, `wsl_detected=true` and the same synthetic counts. The helper checks Python files against local wheel metadata. If it fails, keep the first diagnostic and confirm the environment and artifact before retrying. The optional rehearsal below compares two ways of preparing identical synthetic inputs. Review its preview before using `--run`.
+
+For a selected return, run `python3 -I tools/wsl_trial.py --check aggregate.json` locally. Compare the counts with [the D/N rules](../prepare.md). `validation=schema_only` includes arithmetic and necessary paired-verdict checks. A successful check does not attest to WSL or a person's measurements. Use the [rebuild recipe](../workflow.md) to compare artifact hashes.
+
+```bash
+"$field/venv/bin/python" -I "$field/source/tools/prepare_trial.py"
+"$field/venv/bin/python" -I "$field/source/tools/prepare_trial.py" --run
+```
+
+For [selected files](../prepare.md), use the interpreter above or activate `source "$field/venv/bin/activate"` in a separate terminal with the same `field` value. Keep private inputs out of Codex and run the commands in WSL Bash yourself. Use `--preview` before reading approved copies. Review the aggregate locally before any authorized return.
 
 ## 4. Inspect the reports in a development install
 

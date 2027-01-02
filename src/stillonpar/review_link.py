@@ -3,7 +3,8 @@ import json
 from pathlib import Path
 
 from .mappings import snapshot_paths
-from .panel_material import (_file_name, digest, encoded, fields, material, require,
+from .labels import only_placeholders
+from .panel_material import (_file_name, _normalized, digest, encoded, fields, material, require,
                              screen_disclosure, text)
 from .prepare import _entries, _save
 from .prepare_bindings import validate
@@ -154,6 +155,12 @@ def verify(args, draft):
                 changed = True
     limits = original["limitations"]
     require(case["limitations"][:len(limits)] == limits, "retain the original limitations")
-    require(not changed or len(case["limitations"]) > len(limits),
+
+    def limitation_key(note):
+        return _normalized(note).rstrip(" .。!?！？")
+
+    existing = {limitation_key(item) for item in limits}
+    require(not changed or any(limitation_key(note) not in existing and not only_placeholders(note)
+                               for note in case["limitations"][len(limits):]),
             "append a limitation explaining the reworded criteria or selected excerpts")
     return case, expected["source"]["binding"]

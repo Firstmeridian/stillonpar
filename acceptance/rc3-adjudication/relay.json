@@ -1,0 +1,70 @@
+{
+  "format": "rc3-relay-1",
+  "freeze": "bd73e78a144f11ef517fb464d13c33d2fc0865e0",
+  "plan": "9b1fdcb694873c514fa9124ad47856bd6d9a1fd26606bb42ace43e769cd881b7",
+  "mode": "manual synthetic relay",
+  "windows": [
+    {
+      "name": "A-G3-1",
+      "start": "2026-12-31T19:00:30Z",
+      "end": "2026-12-31T19:00:55Z"
+    },
+    {
+      "name": "A-G3-2",
+      "start": "2026-12-31T19:00:55Z",
+      "end": "2026-12-31T19:01:27Z"
+    },
+    {
+      "name": "A-S-1",
+      "start": "2026-12-31T19:01:31Z",
+      "end": "2026-12-31T19:02:05Z"
+    },
+    {
+      "name": "A-S-2",
+      "start": "2026-12-31T19:02:06Z",
+      "end": "2026-12-31T19:02:39Z"
+    },
+    {
+      "name": "B-S-1",
+      "start": "2026-12-31T19:02:43Z",
+      "end": "2026-12-31T19:03:22Z"
+    },
+    {
+      "name": "B-S-2",
+      "start": "2026-12-31T19:03:23Z",
+      "end": "2026-12-31T19:03:56Z"
+    },
+    {
+      "name": "B-G3-1",
+      "start": "2026-12-31T19:04:00Z",
+      "end": "2026-12-31T19:04:22Z"
+    },
+    {
+      "name": "B-G3-2",
+      "start": "2026-12-31T19:04:22Z",
+      "end": "2026-12-31T19:04:58Z"
+    }
+  ],
+  "receipts": {
+    "A-G3-1": "909e7a65c60b6778f4f5813e09f389f2a1dc8b61ea728000b6760c51cf9fa5c6",
+    "A-G3-2": "ec2b5407d76524e49bfb1cf6e7bae0761667cbdfdb717b558ec88d6dcab176f6",
+    "A-S-1": "b6c3779bb6a0b32a1404f4c3d5cb8c5149d6c8203675728ad015021f54a01f69",
+    "A-S-2": "64abf540ebbf08f3ab659834a06ee4725e9ac66f2c2d7398c9e48e3bd6370dbf",
+    "B-S-1": "9b7d58979ceaf0998b43bbd64b262c72682288903c80d8615ec1d4c54b475c9f",
+    "B-S-2": "7139bf27179f4d0f1de29ea3ec9274fcffd9e66b038166fc6060b47594b0d277",
+    "B-G3-1": "fe745932fc241afcfa02b1d8d6e65855061e62ba42620fe39c348e7e8d7926b7",
+    "B-G3-2": "0ff39553b443752a92ccbed59e674e1549c272b4a7f16e6456103212f5d7c46a"
+  },
+  "known_deviations": [
+    {
+      "name": "A-G3-1",
+      "reason": "Reply-example quotes lost escaping in the manual transfer. All content readable, outer JSON invalid.",
+      "reconstructed_utf8_sha256": "7ceb9b40ca81c99c8a9dfd76d0c4b2e1334e3ef2edef09f426406ea83b915eb8"
+    }
+  ],
+  "transport_authenticated": false,
+  "strict_exclusions": [
+    "A"
+  ],
+  "metered": false
+}

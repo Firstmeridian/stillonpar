@@ -5,7 +5,7 @@ import json
 import math
 import re
 
-from .labels import unreported
+from .labels import missing_evidence
 
 
 def _unique_object(pairs):
@@ -92,7 +92,7 @@ def _version(snapshot):
     if version is None:
         return None
     version = _identifier(version, "snapshot version")
-    return None if unreported(version) else version
+    return None if missing_evidence(version) else version
 
 
 def _self_check(record, versions):

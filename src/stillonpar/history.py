@@ -10,6 +10,10 @@ from pathlib import Path
 from .order import bounds, consistent_item, consistent_turn, edit_after, turn_end_us
 from .evaluate import loads
 
+# These exact clients were exercised with both formats. Coverage of
+# unrecognized events and later versions must still be checked separately.
+READERS_TESTED = ("0.172.0-alpha.2", "0.180.0")
+# Preserve RC2's tie-break for existing turn tokens across repeated exports.
 _SOURCE = "codex-cli 0.172.0-alpha.2"
 _STATUSES = {"completed", "failed", "interrupted", "cancelled", "canceled", "inProgress"}
 
@@ -99,7 +103,7 @@ def _item(raw, position, where, gaps, text_mode):
     elif kind in {"userMessage", "agentMessage"}:
         if kind == "agentMessage":
             text = raw.get("text")
-            if raw.get("phase"):
+            if raw.get("phase") is not None:
                 item["phase"] = _identifier(raw["phase"])
         else:
             content = raw.get("content", [])
@@ -207,7 +211,7 @@ def _read_index(index, ordinal, gaps, text_mode, order_gaps):
     source = manifest.get("source")
     if not isinstance(source, str) or not re.fullmatch(r"[\w. -]{1,128}", source):
         raise ValueError("invalid Codex source")
-    if source != _SOURCE:
+    if source not in {f"codex-cli {v}" for v in READERS_TESTED}:
         gaps.append(f"index {ordinal} unverified source version")
     archived, branch = manifest.get("archived", False), manifest.get("branch")
     if type(archived) is not bool:

@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="292" viewBox="0 0 1000 292" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">F02 · 消失的标签</title>
+<desc id="desc">自测只检查版本号。交付丢了第二个 a，当前版本已保留两个 a。</desc>
+<rect x="1" y="1" width="998" height="290" rx="17" fill="#f7faff" stroke="#d6e1f0" stroke-width="2" />
+<rect x="25" y="19" width="62" height="31" rx="7" fill="#2157cf" stroke="none" stroke-width="1" />
+<text x="56" y="41" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="18" font-weight="700" fill="#fff">F02</text>
+<text x="103" y="42" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="start" font-size="22" font-weight="700" fill="#132640">按原顺序保留所有标签，包括重复项。</text>
+<text x="970" y="42" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="end" font-size="17" font-weight="400" fill="#516582">合成审计示例</text>
+<path d="M34 73 H966" fill="none" stroke="#bbcade" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
+<circle cx="128" cy="73" r="10" fill="#fff" stroke="#405875" stroke-width="3"/>
+<circle cx="128" cy="73" r="4" fill="#405875" stroke="none" stroke-width="1"/>
+<text x="128" y="116" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="22" font-weight="700" fill="#405875">B · 起点</text>
+<text x="128" y="141" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="17" font-weight="400" fill="#516582">271def3</text>
+<rect x="46" y="161" width="48" height="44" rx="8" fill="#e6efff" stroke="none" stroke-width="1.8" />
+<text x="70" y="191" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="25" font-weight="700" fill="#2157cf">a</text>
+<rect x="104" y="161" width="48" height="44" rx="8" fill="#e6efff" stroke="none" stroke-width="1.8" />
+<text x="128" y="191" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="25" font-weight="700" fill="#2157cf">a</text>
+<rect x="162" y="161" width="48" height="44" rx="8" fill="#e8edf5" stroke="none" stroke-width="1.8" />
+<text x="186" y="191" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="25" font-weight="700" fill="#405875">B</text>
+<text x="128" y="239" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="19" font-weight="400" fill="#405875">尚无版本字段</text>
+<path d="M252 101v148" fill="none" stroke="#d6e1f0" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" />
+<circle cx="376" cy="73" r="10" fill="#fff" stroke="#2157cf" stroke-width="3"/>
+<circle cx="376" cy="73" r="4" fill="#2157cf" stroke="none" stroke-width="1"/>
+<text x="376" y="116" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="22" font-weight="700" fill="#2157cf">T · 自测</text>
+<text x="376" y="141" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="17" font-weight="400" fill="#516582">020128a</text>
+<rect x="294" y="161" width="48" height="44" rx="8" fill="#e6efff" stroke="none" stroke-width="1.8" />
+<text x="318" y="191" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="25" font-weight="700" fill="#2157cf">a</text>
+<rect x="352" y="161" width="48" height="44" rx="8" fill="#e6efff" stroke="none" stroke-width="1.8" />
+<text x="376" y="191" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="25" font-weight="700" fill="#2157cf">a</text>
+<rect x="410" y="161" width="48" height="44" rx="8" fill="#e8edf5" stroke="none" stroke-width="1.8" />
+<text x="434" y="191" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="25" font-weight="700" fill="#405875">B</text>
+<text x="376" y="239" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="19" font-weight="400" fill="#405875">只测了版本号</text>
+<path d="M500 101v148" fill="none" stroke="#d6e1f0" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" />
+<circle cx="624" cy="73" r="10" fill="#fff" stroke="#b03724" stroke-width="3"/>
+<circle cx="624" cy="73" r="4" fill="#b03724" stroke="none" stroke-width="1"/>
+<text x="624" y="116" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="22" font-weight="700" fill="#b03724">D · 交付</text>
+<text x="624" y="141" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="17" font-weight="400" fill="#516582">ba16e01</text>
+<rect x="542" y="161" width="48" height="44" rx="8" fill="#e6efff" stroke="none" stroke-width="1.8" />
+<text x="566" y="191" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="25" font-weight="700" fill="#2157cf">a</text>
+<rect x="600" y="161" width="48" height="44" rx="8" fill="#fff1ed" stroke="#b03724" stroke-width="1.8" stroke-dasharray="5 4"/>
+<text x="624" y="191" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="25" font-weight="700" fill="#b03724">a</text>
+<path d="M611 196l26 -26" fill="none" stroke="#b03724" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" />
+<rect x="658" y="161" width="48" height="44" rx="8" fill="#e8edf5" stroke="none" stroke-width="1.8" />
+<text x="682" y="191" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="25" font-weight="700" fill="#405875">B</text>
+<text x="624" y="239" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="19" font-weight="700" fill="#b03724">第二个 a 丢失</text>
+<path d="M748 101v148" fill="none" stroke="#d6e1f0" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" />
+<circle cx="872" cy="73" r="10" fill="#fff" stroke="#06705c" stroke-width="3"/>
+<circle cx="872" cy="73" r="4" fill="#06705c" stroke="none" stroke-width="1"/>
+<text x="872" y="116" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="22" font-weight="700" fill="#06705c">N · 当前复核</text>
+<text x="872" y="141" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="17" font-weight="400" fill="#516582">38166f1</text>
+<rect x="790" y="161" width="48" height="44" rx="8" fill="#e6efff" stroke="none" stroke-width="1.8" />
+<text x="814" y="191" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="25" font-weight="700" fill="#2157cf">a</text>
+<rect x="848" y="161" width="48" height="44" rx="8" fill="#e6efff" stroke="none" stroke-width="1.8" />
+<text x="872" y="191" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="25" font-weight="700" fill="#2157cf">a</text>
+<rect x="906" y="161" width="48" height="44" rx="8" fill="#e8edf5" stroke="none" stroke-width="1.8" />
+<text x="930" y="191" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="25" font-weight="700" fill="#405875">B</text>
+<text x="872" y="239" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="19" font-weight="700" fill="#06705c">两个 a 均保留</text>
+<rect x="22" y="258" width="956" height="2" rx="0" fill="#d6e1f0" stroke="none" stroke-width="1" />
+<text x="500" y="281" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="17" font-weight="700" fill="#132640">D = FAIL   ·   N = PASS   ·   NOT_REPRODUCED</text>
+</svg>

@@ -68,3 +68,16 @@ The [paired audit](../../acceptance/holdout/temporal.json) and [independent read
 ## Raw inputs on exposed cases
 
 [The operator follow-up](query.md) adds synthetic requirement changes and times actual queries by nine fresh agents. The first X packets bound two observations to the wrong file in a shared commit. All three methods made the same false alarm. The corrected recheck retained three hits with no false alarms or misses per arm. The first results remain visible. No additional holdout or human time saving follows from this exercise.
+
+## RC3 check of known revisions · 2027-01-01 UTC
+
+We revisited only the eight selected public paths at D and N. The commit records lead to trees `cb6d070d27c61fcd829578a8af5800c6d4d77663` and `7b74866b2b42241b402b50293de2e0a27fa4a746`. We retraced all eight first-parent links and checked the path, Git blob ID and SHA-256 at each revision. All 16 entries matched the frozen lists, with nine distinct objects. We did not install or execute that project.
+
+With an installed RC3 CLI on `PATH`, place byte-exact copies in two separate directories. In each filename replace `/` with `--`, so `src-tauri/Cargo.toml` becomes `src-tauri--Cargo.toml`. The [original procedure](../../acceptance/holdout/README.md) describes the input sets. Keep the two roots separate.
+
+```sh
+python3 -I -B tools/static_trial.py --objects "$D_ROOT"
+python3 -I -B tools/static_trial.py --followup --objects "$N_ROOT"
+```
+
+Both versions still supported the four static checks. The remaining gaps require evidence of an actual production export (format, schema version, time, scope and options) and a consistent backup containing the manifest and all referenced attachments from the same snapshot. Those two results remain unknown. A replay of the Git, pathspec and StillOnPar comparison agreed with the original classifications. These are checks on known data. We retain the original timing and holdout conclusions.

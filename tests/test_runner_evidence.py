@@ -4,14 +4,14 @@ import os
 from pathlib import Path
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from uuid import UUID
 
 from stillonpar.cli import parser, run
-from stillonpar.probe import analysis, records
+from stillonpar.probe import records
 from test_probe_windows import run_record, scored
+from probe_rehearsal import registered_window
 
 SESSION = "f18350c4-ee3a-4bea-96b0-a33dad560a04"
 OTHER = "deb30618-5d02-47d8-97db-3de260a6477b"
@@ -216,11 +216,9 @@ class RunnerEvidence(unittest.TestCase):
         _, failed = self.attempt(stream(exit=8))
         periods = [f"p{i}" for i in range(16)]
         runs = {p: scored(run_record("P01", "worker", i)) for i, p in enumerate(periods)}
-        runs["past"] = failed
-        log = SimpleNamespace(frozen=periods[:8], runs=runs)
         for session, status in ((OTHER, "RECHECK_DECLINE"), (SESSION, "INSUFFICIENT")):
             runs["p0"]["turns"][0]["session"] = records.digest(session)
-            comparison = analysis.compare(log, periods[:8], periods[8:], None)
+            comparison = registered_window(list(runs.values()), [failed])
             self.assertEqual(comparison["signals"][0]["status"], status)
 
     def test_mismatched_resume_keeps_both_sessions_and_verified_first_step(self):
@@ -322,7 +320,7 @@ class RunnerEvidence(unittest.TestCase):
         self.assertEqual(self.attempt(valid)[0]["outcome"], "PASS")
 
     def test_missing_model_is_invalid_even_before_confirmation(self):
-        for model in ("UnKnOwN", "missing", "unavailable", "null", str(UUID(int=0))):
+        for model in ("UnKnOwN", "missing", "unavailable", "null", str(UUID(int=0)), "TBD.NA"):
             with self.subTest(model=model), self.assertRaises(ValueError):
                 self.attempt(stream(), model=model)
         self.assertFalse(self.store.exists())

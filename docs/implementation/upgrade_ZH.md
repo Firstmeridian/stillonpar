@@ -2,11 +2,11 @@
 
 [English](upgrade.md) · [安装](../../README_ZH.md) · [审计](../usage_ZH.md) · [Skill](../integrations_ZH.md) · [记录](../records_ZH.md)
 
-请在可信的 Linux 工作副本根目录运行，下表的三个提交都应已在本地。预先准备 Python 3.11+、venv、兼容该解释器的 pip 23+、setuptools 77+、wheel、系统 Git 和 IANA 时区数据。[试验脚本](../../tools/upgrade_trial.py)构建并执行三份固定归档和当前工作树中的代码。脚本不接受版本参数。若提交缺失或归档内容不符，脚本会在构建前停止，不会拉取历史或用 `HEAD` 替代。
+请在可信的 Linux 工作副本根目录运行，下表的四个提交都应已在本地。预先准备 Python 3.11+、venv、兼容该解释器的 pip 23+、setuptools 77+、wheel、系统 Git 和 IANA 时区数据。[试验脚本](../../tools/upgrade_trial.py)构建并执行四份固定归档和当前工作树中的代码。脚本不接受版本参数。若提交缺失或归档内容不符，脚本会在构建前停止，不会拉取历史或用 `HEAD` 替代。候选版应使用不同的版本号，确保 pip 实际执行升级。
 
 ```sh
-python3 -I -m unittest discover -s tests -p test_upgrade_trial.py -v
-python3 -I tools/upgrade_trial.py
+python3 -I -B -m unittest discover -s tests -p 'test_[iu]*_trial.py' -v
+PIP_NO_INDEX=1 python3 -I -B tools/upgrade_trial.py
 ```
 
 第一条命令只测试验证器，无需项目历史。常规 `tools/verify.py` 在浅克隆中也能运行这些测试。第二条命令单独执行真实升级。脚本禁用 pip 索引、缓存和构建隔离，使用临时主目录，退出时清理临时安装。试验不假设整台主机已断网。
@@ -14,6 +14,34 @@ python3 -I tools/upgrade_trial.py
 脚本在标准错误流中标明每次构建的来源。`Building current candidate` 表示当前工作树。每条 `Building pinned` 都列出历史版本和完整提交号。按原配置重建 RC1（`710559d`）时，仍可能出现包列表缺少 `stillonpar.skill` 的警告。若当前构建出现同一警告，应按回归问题排查。
 
 请保存脚本打印的候选 wheel 文件名和构建输入摘要。摘要覆盖 `pyproject.toml`、`LICENSE`、包内的 Python 源文件和两个 Skill 文件。脚本按相对文件名排序，依次拼接文件名、一个零字节和文件的二进制 SHA-256 摘要，再计算整体 SHA-256。历史归档的校验范围还包括各自的合成示例脚本和输入。源码改动后请重新验证。
+
+## 升级至 0.1.0rc3 · 2026-12-31 UTC
+
+首次离线试验使用 `3622b5f` 的软件包源码，仅在本次构建中将候选版本号设为 `0.1.0rc3`。构建输入摘要为 `12d9205b8761da2499a537d68a17306b15e9321b29e5a243af4862b75a3dc3bb`。新增的 RC2 归档包含 42 个文件，摘要为 `731c614048b8fa4a44a60cc9ba5ecc0f020970bc0784b7a65a5735baf58ef6e5`。每个历史 wheel 都使用原版本号、打包配置、代码和示例输入。
+
+| 历史来源 | 升级前 D 精度对照 | 升级后 | 重装后 | 回放的评审协议 |
+|---|---|---|---|---|
+| 交接版 dev0 `f75057c615e389b98d41b676ebb3e8369d0db0e3` | PASS（误判通过） | UNKNOWN | UNKNOWN | 无 |
+| 合并后的 main dev0 `3e752a65166f063f19af6700e851567c63cf0c48` | UNKNOWN | UNKNOWN | UNKNOWN | 无 |
+| 冻结版 RC1 `710559d1d062e3983bea31c3d11fc9ebc805b84d` | UNKNOWN | UNKNOWN | UNKNOWN | 2 |
+| 合并后的 RC2 `2207f08693554f1297b8aa446c8047422c365ae9` | UNKNOWN | UNKNOWN | UNKNOWN | 6 |
+
+一次独立全新安装、四组历史安装后执行 `--upgrade` 和 `--force-reinstall` 均通过。共 13 次安装，均通过发行版本号、`pip check` 和包内文件字节核对。N 始终为 PASS。两种审计、`history` 和 `versions` 都保留原终端输出及原有 JSON 字段、类型和数组顺序。候选版的每份报告都与全新安装的结果完整一致。四个已交付示例均按 `declaration-1` 保留经核准的交付前撤回记录，未交付示例没有截止时点。所有输入文件内容不变。
+
+- 已安装的 RC2 命令行工具按 `checks-9` 记录八组合成的 P01 执行者试次。**两个窗口都已采集完毕**后才冻结全部基线时段。RC2 `matched-8` 报告八组从 PASS 变为 FAIL，触发 `RECHECK_DECLINE`，符号检验 p = 0.0078125。RC3 `matched-9` 保留全部配对、评分和八张冻结回执及其原始时间戳和序号，报告 `retrospective`、`after_current` 和 `INSUFFICIENT`，没有已登记的计划、显著性水平或 p 值。RC1 和 RC2 的冻结回执都不能授权 `probe compare --plan … --seal`。这些对照检验历史证据的处理方式，不衡量任何服务或模型。
+- RC1 的 P02 首答、重试、原评分和回执均保留。`checks-4` 至 `checks-9` 每个版本在升级后追加两条记录，重装后新增零条。验证器逐一核对两轮答复、首答缺口、各项计数和元数据。
+- 两轮虚构评审均保留其原协议、事件历史、纠正和已撤销的共享许可。RC1 的可靠性判据从 `panel-accuracy-2` 变为 `panel-accuracy-3`，RC2 保持 `panel-accuracy-3`。每轮各角色均覆盖两个条款与文件组合，并已记录对两项候选发现的复核。另建的新一轮使用协议 6，重装后重新打开时内容不变。
+- 全新安装的 Skill 与包内两份文档一致。相同文件返回 `unchanged`，版本不同或有本地编辑就拒绝替换。本次输入中 RC1 文件不同，RC2 文件相同。两份经过本地编辑的副本在升级和重装后都逐字节保留。
+
+首轮专项测试有九处失败、四处错误。随后的反例暴露了冻结时间、前一条摘要、配对证据和重评分字段被修改时的漏检。修正后 16 项验证器测试均通过。试验环境为 Linux、Python 3.12.14、pip 26.3.1、setuptools 84.2.1、wheel 0.48.0 和系统 Git 2.47.3。结果只覆盖临时环境。软件包或 Skill 改动后请复核脚本打印的构建输入摘要。
+
+### 使用已设版本的候选版复验 · 2027-01-01 UTC
+
+干净检出的 `3f6d989` 直接声明 `0.1.0rc3`。[升级试验](../../tools/upgrade_trial.py)报告候选输入 SHA-256 为 `a4eed19565872884b6fcaa9f8be7e3ba395b02be7d36f2acf5fff7a6d98c2509`。同样的 13 次安装、计数与回执检查均通过。RC1 和 RC2 的 Skill 文本现在都与候选版**不同**。两者的 `--upgrade` 和 `--force-reinstall` 均保留已安装的 Skill，并拒绝替换改过的内容。请预览新版，再安装到新位置。构建原始 RC1 归档时仍会出现当时的 setuptools 包发现警告。
+
+### 已装较早 RC3 构建时如何重装 · 2027-01-02 UTC
+
+[证据修正](../records_ZH.md#rc3-证据修正)沿用 `0.1.0rc3`。请在安装前核对提交和 [wheel 摘要](../workflow_ZH.md#复现-wheel)。同版本升级可能仍保留先前代码。请新建环境或将 `wheel` 设为已核对的本地文件，运行 `python -m pip install --no-index --no-deps --force-reinstall "$wheel"`。保留既有账本与 Skill 文件的备份。若当时的处置依据包含时间冲突或观察缺失，请重新核查。
 
 ## 升级至 0.1.0rc2 · 2026-12-29、30 UTC
 
@@ -50,20 +78,26 @@ PR #2 合并提交 `c45f737` 沿用 `1ddcdd3` 的构建输入摘要。`f21d408` 
 
 两次试验的环境均为 Linux、Python 3.12.14、pip 25.0.1、setuptools 84.2.1、wheel 0.48.0 和系统 Git 2.47.3。未测试个人历史、用户的实际安装环境、在线集成、WSL 或已发布的软件包。
 
-## 跨 Python 版本交换账本 · 2026-12-30 UTC
+## 跨 Python 版本交换账本 · 2026-12-30、31 UTC
 
 在可信的干净源码树中运行[离线试验](../../tools/interchange_trial.py)，至少指定两个带 `venv` 的不同次版本，按实际情况替换解释器路径。主控 `python3` 应具备构建依赖，且 pip 须兼容**所有**选定版本。实测在 Python 3.12 下，pip 25.0.1 捆绑的类型工具使用了已移除的接口，无法向 Python 3.15 安装。换用 pip 26.2.2，原 wheel 安装通过。
 
 ```sh
 python3 -I -m pip wheel --no-index --no-build-isolation --no-deps -w dist .
-python3 -I tools/interchange_trial.py --wheel dist/stillonpar-0.1.0rc2-py3-none-any.whl \
+python3 -I tools/interchange_trial.py --wheel dist/stillonpar-0.1.0rc3-py3-none-any.whl \
   --python "$(command -v python3.11)" --python "$(command -v python3.12)" \
   --python "$(command -v python3.13)" --python "$(command -v python3.14)" \
   --python "$(command -v python3.15)"
 ```
+
+以上述输入构建的 RC3 试验 wheel（SHA-256 `f5dd9b540bfbc239c27a6c5b81e60e65e071e0fdf3a4bbe5c3891c2ee7eb14b5`）在 CPython 3.12.14 和 3.13.5 的四种有序组合中均通过，包含两种同版对照。每个读取端都保留九项 `checks-6` 首次结果。`checks-7` 至 `checks-9` 分别追加九次评分，重复时新增零条。验证器独立重算存盘冻结摘要，拒绝事后补绑计划，并检查新增的评审覆盖和复核字段。下文更大范围的组合试验采用 RC2。
 
 Linux 上使用从 `0aad639` 软件包源码构建的同一个 wheel，CPython 3.11.18、3.12.14、3.13.18、3.14.10、3.15.2 的 25 种有序写入和读取组合全部通过，包含五种同版对照。每个写入端按 `checks-6` 导入[九项试次](../../acceptance/relay/README_ZH.md)并冻结时段。每个读取端打开独立副本，核对回执、报告与原始字节，按 `checks-7` 追加九条记录，再次执行新增零条。八次首答通过，P03 执行者任务失败、报告准确性通过。虚构评审保留了一次严重误驳和后续纠正。故意修改存盘的冻结摘要或时段时，初版验证器未报错，现已覆盖这两项检查。结论只适用于这些输入与解释器。
 
 用 `e12de67` 构建的 wheel（SHA-256 `01e00b0a4a876788b2b8d02a0b65aeaf81915c0161f56c669c59fa30255f7f1a`）复验，25 组均通过。每个读取端的 `checks-7`、`checks-8` 各追加九次评分，分别重复时都新增零条。起初四个反例未通过，暴露出未覆盖最新判据、新报告受损、先前文件被替换和先前报告被更改。现在每次追加后都会重新读取此前的评分，检查冻结回执及之前写入的所有字节是否保持不变。
 
 从 `16a4c8e` 构建的 wheel（SHA-256 `8d4f4826d9ea4ba4baee90879baec0d78f5264a42f9c1f7556e752b23b9de06a`）与 `555036f` 的包源码树相同。追加三次评分（`checks-7` 至 `checks-9`）后，25 组均保留 `checks-6` 冻结回执、全部九项首次结果及审查历史。每个版本各写入九条记录，重复时新增零条。这验证 RC2 内的交换。旧软件能否理解新记录仍未验证。
+
+### RC3 交换复验 · 2027-01-01 UTC
+
+在 `3f6d989` 上使用相同源码时间戳，直接构建和从 sdist 重建的 wheel 均得到 SHA-256 `8232d80d522ab62f1eaa2fa6f28c3d0069ba6ae7e90fb1e3f29db5900e544add`。CPython 3.11.18、3.12.14、3.13.18、3.14.10、3.15.2 的 25 种有序读写组合均保留 `checks-6` 证据与审查轮次。各后续判据追加九项评分，重复执行追加零项。候选版摘要随源码输入和构建时间戳变化，比较文件时请核对被测提交。

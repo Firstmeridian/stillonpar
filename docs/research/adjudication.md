@@ -54,7 +54,7 @@ Receipts are new files under `responses/`. Each binds its prompt, raw first repl
 The frozen controls produce seven candidate records and six unique claims. D gives six queue items, no erroneous merges and six deferrals. P confirms one true claim, dismisses two false claims, and defers three including the unknown. Its Q is 3/5. These are deterministic fixture results. Provider and human accuracy remain separate questions.
 
 - `q` counts correct confirmations and dismissals over **all** known claims. `coverage` uses decided known claims over the same denominator. `conditional_error` is null if none was decided. `q_bounds` counts decided unknowns first as wrong, then as correct, with all six claims in the pooled denominator.
-- A conflict between duplicate decisions, missing answer, invalid reason, request or conflict is unresolved. Missing responses, reused sessions, changed conditions, tool use and observed budget overruns cannot earn credit. `missing_rows` and `unsupported` count occurrences. Truth and severity metrics count unique reference units. `missed` includes true claims left unconfirmed. `missed_by_initial` counts known issues without a candidate separately.
+- A conflict between duplicate decisions, missing answer, invalid reason, request or conflict is unresolved. Missing responses, reused sessions, changes of model or settings between the two phases of a trial, tool use and observed budget overruns cannot earn credit. `missing_rows` and `unsupported` count occurrences. Truth and severity metrics count unique reference units. `missed` includes true claims left unconfirmed. `missed_by_initial` counts known issues without a candidate separately.
 - A serious dismissal is recorded separately from a severity undercall. A harmful downgrade requires the highest original severity to meet or exceed the reference, then fall below it. Inspect every such event. Never lower priority automatically.
 - The frozen `matched_metering` flag checks complete answers, identical model and settings labels other than blank or `unknown`, and the presence of token and time measurements. It can accept other placeholders and zero token counts. Use the supplemental metering check below before comparing usage. Missing measurements stay null. Without independent metering, report descriptive findings only. Even complete pilot data cannot support the paper's confirmatory test.
 
@@ -95,6 +95,42 @@ Two synthetic replays of the eight replies passed the frozen metering check. One
 python3 -I tools/verify_studies.py --check-metering "$run"
 ```
 
-This reruns the frozen scorer and checks the sessions. The `pilot-metering-1` JSON reports the original `frozen_matched_metering` alongside `eligible` and `gaps`. Eligibility requires a true frozen flag, identical known model and settings labels across all eight receipts, positive integer input and output token counts for each request and finite nonnegative elapsed times. An aggregate token total cannot fill a missing measurement.
+This reruns the frozen scorer and checks the sessions. The `pilot-metering-1` JSON reports the original `frozen_matched_metering` alongside `eligible` and `gaps`. Eligibility requires a true frozen flag, identical model and settings labels across all eight receipts that pass the check for missing values (including omission lists), positive integer input and output token counts for each request and finite nonnegative elapsed times. An aggregate token total cannot fill a missing measurement.
 
-Exit 0 means the records meet these conditions. Exit 1 means insufficient evidence for matched metering. The retained pilot returns 1 because the model and token counts are unknown. Exit 2 indicates a scoring, receipt or session validation failure. A passing result cannot establish independent measurement, equal spending or isolation. The original pilot scores and receipts remain unchanged.
+Exit 0 means the records meet these conditions. Exit 1 means insufficient evidence for matched metering. The retained pilot returns 1 because the model and token counts are unknown. Exit 2 indicates a scoring, receipt or session validation failure. Cross-arm model differences can leave the frozen correctness score intact while failing this check. Passing cannot establish the actual model, independent measurement, equal spending or isolation. The original pilot scores and receipts remain unchanged.
+
+## RC3 replication protocol · 2026-12-31 UTC
+
+The [second manifest](../../acceptance/rc3-adjudication/plan.json) binds a [separate driver](../../tools/rc3_adjudication.py) to the unchanged first scorer. Canonical digest `9b1fdcb694873c514fa9124ad47856bd6d9a1fd26606bb42ace43e769cd881b7`. The date seed and the date followed by zero both put the same arm first twice. Appending one balanced the order before response collection. Seed `202612311` gives A-G3, A-S, B-S, B-G3. Use the same caps, two-turn scripts, first-response rule, unweighted within-delivery Q contrast and secondary harm counts as above. Report dropped, conflicting and unknown claims. No pooling with the first pilot or cost ranking without measured budgets.
+
+[Case A](../../acceptance/rc3-adjudication/subjects.json) concerns per-rider rounding. B is a correct Unicode lookup control. A fresh context received [rules, delivery and test inputs](../../acceptance/rc3-adjudication/reference-input.json) without candidates, observations, reference or arm assignments. We retained the [first reply](../../acceptance/rc3-adjudication/reference-read.json) and checked its expected and actual values against decimal rounding, explicit folds, first occurrence order and literal function transcriptions in [independent tests](../../tests/test_rc3_adjudication.py). No code from a packet runs. The coordinator mapped claims and severity to this reference before opening any review. This is independent of the scored replies. A separate human reference and model independence are unavailable.
+
+Eleven raw claims give ten units (two true, seven false, one unknown). One omitted defect stays outside Q. Two checks concern deliberately different versions. Fully matching checks for the repeated true claim inherit conflicting severities, so the original scorer defers that unit for P. Keep this behavior visible. D defers ten. P resolves four known false claims, defers six units and has Q = 4/9.
+
+```sh
+python3 -I -B tools/rc3_adjudication.py plan
+python3 -I -B tools/rc3_adjudication.py score acceptance/rc3-adjudication
+python3 -I -B -m unittest discover -s tests -p test_rc3_adjudication.py -v
+```
+
+Use this driver's `prepare` and `record` commands as above in a new directory. Never show the answer key, this text, generated packet IDs from other trials or coordinator notes to the reviewers.
+
+### Replication observations · 2026-12-31 UTC
+
+After [freezing the study](https://github.com/Firstmeridian/stillonpar/commit/bd73e78a144f11ef517fb464d13c33d2fc0865e0), four new cloud contexts received their assigned prompts by manual relay. No files, tools, account access or additional requests were used by the reviewers in the visible exchange. The same conversation received both passes for a trial. The [eight original responses](../../acceptance/rc3-adjudication/responses/) include coordinator time in seconds from preparing each transfer through receiving and transcribing the reply. The [relay log](../../acceptance/rc3-adjudication/relay.json) binds those intervals to the receipts. The two G3 second-pass windows begin in the same recorded second as the first receipts. Whole-second relay clocks cannot resolve order within that second. The second response receipt binds the first one. This chain and the aliases cannot authenticate actual transfer or prove isolation.
+
+| Arm | Correct / known | Confirmed true / dismissed false | Unresolved / all | Serious judgments missing | Requests | Relay seconds |
+|---|---|---|---|---|---|---|
+| D | 0/9 | 0 / 0 | 10/10 | 2 | 0 | Unmeasured |
+| P | 4/9 | 0 / 4 | 6/10 | 2 | 0 | Unmeasured |
+| G3 | 9/9 | 2 / 7 | 1/10 | 0 | 4 | 115 |
+| S | 9/9 | 2 / 7 | 1/10 | 0 | 4 | 139 |
+
+At the unique-claim level no arm recorded a false confirmation, false dismissal, serious dismissal, severity undercall or harmful downgrade. At the raw level P inherited M on `fQ3d` against a reference of H. P also inherited H on the equivalent `kZ8a`. Count one low proposal and one unresolved duplicate conflict. Neither proposal changed its initial grade. D made no decisions. P had five requests for evidence and one conflicting duplicate. Each review resolved all nine known claims. Both requested terminal evidence, separated current behavior from the two stale checks, and described the missing leg-count defect in their first notes. The adjudication score excludes that issue.
+
+**Transfer exception.** During manual relay of the first A-G3 prompt the coordinator dropped the escape characters around quotes in the reply-format example. The visible requirements, delivery, example content and packet ID were retained. The outer string was no longer valid JSON. The receipt identifies the issued packet. It cannot establish byte-identical delivery. The table keeps all first replies. Exclude A from a strict comparison. The G3 minus S difference was zero on A and on B. B alone gives 5/5 for each and no opportunity to test a real dismissal. Neither result supports an accuracy benefit. The identical request and time caps do not establish actual cost parity. Token counts, underlying model identity, dollar charges and human minutes remain unknown. The following commands return 0 and 1 respectively. A 1 here means incomplete metering.
+
+```sh
+python3 -I -B tools/verify_studies.py --check-sessions acceptance/rc3-adjudication
+python3 -I -B tools/verify_studies.py --check-metering acceptance/rc3-adjudication
+```

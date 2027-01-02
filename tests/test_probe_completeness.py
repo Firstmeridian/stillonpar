@@ -3,6 +3,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from stillonpar.probe import analysis, records, tasks
+from probe_rehearsal import Study, spec_for
 
 FIRST = {"expression": "json.dumps(dict(tags=list(dict.fromkeys(tags)),version=1))"}
 LATEST = {"expression": "json.dumps(dict(tags=tags,version=1))"}
@@ -30,7 +31,11 @@ class CompletionTests(unittest.TestCase):
     def test_missing_response_or_session_blocks_recheck_even_on_old_scores(self):
         for issue in ("first", "last", "legacy", "unknown", "whitespace", "valid"):
             with self.subTest(issue=issue), TemporaryDirectory() as root, records.ledger(root) as log:
-                before, after = [], []
+                periods = [f"day-{i}" for i in range(16)]
+                spec = spec_for(self.sample(0), periods)
+                if issue == "legacy":
+                    spec["grader"] = "checks-3"
+                study = Study(log, spec)
                 for i in range(16):
                     item = self.sample(i)
                     if issue == "legacy":
@@ -40,11 +45,10 @@ class CompletionTests(unittest.TestCase):
                     if i == 15 and issue in ("unknown", "whitespace"):
                         for turn in item["turns"]:
                             turn["session"] = "UNKNOWN" if issue == "unknown" else "day-3 "
-                    log.record(item)
-                    (before if i < 8 else after).append(item["period"])
+                    study.record(item)
                     if i < 8:
-                        log.append(dict(kind="baseline", period=item["period"], at=records.now()))
-                result = analysis.compare(log, before, after, None)
+                        study.freeze(item["period"])
+                result = study.compare()
                 if issue == "valid":
                     self.assertEqual([s["status"] for s in result["signals"]], ["RECHECK_DECLINE"] * 2)
                 else:
@@ -68,11 +72,12 @@ class CompletionTests(unittest.TestCase):
     def test_one_incomplete_case_preserves_errors_without_inference(self):
         for mode in ("missing-reading", "missing-decision", "missing-report", "claim-only", "valid"):
             with self.subTest(mode=mode), TemporaryDirectory() as root, records.ledger(root) as log:
-                before, after = [], []
-                for i in range(16):
-                    name = f"d-{i}"
-                    worker = mode in ("missing-report", "claim-only")
-                    task, role = ("P03", "worker") if worker else ("P01", "judge")
+                periods = [f"d-{i}" for i in range(16)]
+                worker = mode in ("missing-report", "claim-only")
+                task, role = ("P03", "worker") if worker else ("P01", "judge")
+                prototype = records.template(task, role, "plan", "model", "env", 30, "manual", "cli", "text")
+                study = Study(log, spec_for(prototype, periods))
+                for i, name in enumerate(periods):
                     item = records.template(task, role, name, "model", "env", 30, "manual", "cli", "text")
                     item.update(started=f"2026-03-{i + 1:02d}T12:00:00Z", status="complete", elapsed_ms=20)
                     if worker:
@@ -91,11 +96,10 @@ class CompletionTests(unittest.TestCase):
                                    dict(decisions=decisions)]
                     for turn, reply in zip(item["turns"], answers, strict=True):
                         turn.update(session=name, delivered=True, answer=reply)
-                    log.record(item)
-                    (before if i < 8 else after).append(name)
+                    study.record(item)
                     if i < 8:
-                        log.append(dict(kind="baseline", period=name, at=records.now()))
-                result = analysis.compare(log, before, after, None)
+                        study.freeze(name)
+                result = study.compare()
                 if not worker:
                     self.assertEqual(result["pairs"][5]["after"]["severe_dismissals"], 1)
                 expected = "RECHECK_DECLINE" if mode == "valid" else "INSUFFICIENT"

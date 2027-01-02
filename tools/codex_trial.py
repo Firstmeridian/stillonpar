@@ -88,7 +88,89 @@ def seed(home, repo, version):
     return path
 
 
-def exchange(proc, directory, version):
+def check_paged(request, directory, version, turns):
+    """Compare this fixed two-turn recording with its materialized App Server history."""
+    from stillonpar.history import load_histories
+
+    thread = turns[0]["thread"]
+    meta = request("thread/read", dict(threadId=thread, includeTurns=False))["result"]["thread"]
+    if (meta["id"] != thread or meta["source"] != "exec" or meta["historyMode"] != "paginated"
+            or meta["cliVersion"] != version.split()[-1] or meta["turns"] != []):
+        raise ValueError("unexpected metadata")
+
+    def pair(method, **options):
+        # Exactly two turns or two items, one per page. Never chase an extra cursor.
+        cursor = None
+        for n in range(2):
+            params = dict(threadId=thread, limit=1, cursor=cursor, **options)
+            page = request(method, params)["result"]
+            cursor = page["nextCursor"]
+            if (len(page["data"]) != 1 or (n == 0 and (not isinstance(cursor, str) or not cursor))
+                    or (n == 1 and cursor is not None)):
+                raise ValueError("unexpected pagination")
+            yield params, page
+
+    originals, projections = {}, {}
+
+    def save(name, value):
+        path = directory / name
+        originals[path] = json.dumps(value).encode()
+        with path.open("xb") as output:
+            output.write(originals[path])
+        return path
+
+    def messages(items):
+        fields = ("type", "id", "text", "phase", "started_at_ms", "completed_at_ms")
+        return [tuple(item.get(field) for field in fields) for item in items]
+
+    def project(view, entries):
+        index = dict(format="stillonpar-codex-pages-1", method="thread/turns/list",
+                     source=version, pages=entries)
+        history = load_histories([save(f"{view}.json", index)], include_text=True)
+        seen, gaps = history["turns"], history["gaps"]
+        expected = turns[-1:] if view == "missing_older" else turns
+        partial = view in ("summary", "notLoaded")
+        if len(seen) != len(expected) or bool(gaps) != (view != "full"):
+            raise ValueError("unexpected history coverage")
+        for source, actual in zip(expected, seen):
+            wanted = [] if view == "notLoaded" else source["items"]
+            if (actual["status"] != "completed" or actual["complete"] == partial
+                    or any(actual[k] != source[k] for k in ("thread", "id", "status", "started_at", "completed_at"))
+                    or messages(actual["items"]) != messages(wanted)):
+                raise ValueError("projected history differs from the recording")
+        projections[view] = dict(turns=len(seen), messages=sum(len(t["items"]) for t in seen),
+                                 incomplete_turns=sum(not t["complete"] for t in seen), gaps=len(gaps))
+
+    turn_pages = item_pages = 0
+    for view in ("full", "summary", "notLoaded"):
+        # Check the actual defaults as well as both explicitly selected views.
+        options = {} if view == "summary" else dict(itemsView=view, sortDirection="desc")
+        entries = []
+        for n, (params, page) in enumerate(pair("thread/turns/list", **options)):
+            turn_pages += 1
+            turn = page["data"][0]
+            if turn["itemsView"] != view or turn["id"] != turns[1 - n]["id"]:
+                raise ValueError("unexpected turn order or view")
+            path = save(f"{view}-{n}.json", page)
+            entries.append(dict(file=path.name, params=params))
+            if view == "full":
+                for i, (_, body) in enumerate(pair("thread/items/list", turnId=turn["id"],
+                                                   sortDirection="asc")):
+                    entry = body["data"][0]
+                    if (entry["turnId"] != turn["id"] or len(turn["items"]) != 2
+                            or entry["item"] != turn["items"][i]):
+                        raise ValueError("item page differs from full turn")
+                    item_pages += 1
+        project(view, entries)
+        if view == "full":
+            project("missing_older", entries[:1])
+    if any(path.read_bytes() != data for path, data in originals.items()):
+        raise ValueError("saved page or index changed")
+    return dict(metadata_turns=len(meta["turns"]), turn_pages=turn_pages, item_pages=item_pages,
+                page_bytes_unchanged=True, projections=projections)
+
+
+def exchange(proc, directory, version, paged_turns=None):
     counter = 0
 
     def request(method, params, notify=False):
@@ -110,6 +192,8 @@ def exchange(proc, directory, version):
     request("initialize", dict(clientInfo=dict(name="stillonpar_local_test", version="1.0.0"),
                                capabilities=dict(experimentalApi=True)))["result"]
     request("initialized", {}, notify=True)
+    if paged_turns is not None:
+        return check_paged(request, directory, version, paged_turns)
     scopes = request("skills/list", dict(cwds=[str(directory)], forceReload=True))["result"]["data"]
     found = [skill for scope in scopes for skill in scope["skills"]
              if skill["name"] == "stillonpar" and skill["enabled"]]
@@ -136,18 +220,22 @@ def exchange(proc, directory, version):
     return item.get("error", {}).get("code")
 
 
-def run_server(binary, env, directory, version):
+def run_server(binary, env, directory, version, *, paged_turns=None):
     def timeout(*args):
         raise TimeoutError
 
-    proc = subprocess.Popen([binary, "app-server", "--stdio", "-c", "analytics.enabled=false",
-                             "-c", "check_for_update_on_startup=false"],
+    command = [binary, "app-server", "--stdio", "-c", "analytics.enabled=false",
+               "-c", "check_for_update_on_startup=false"]
+    if paged_turns is not None:
+        # Match runner._flags, which places the database in the temporary root.
+        command.extend(("-c", "sqlite_home=" + json.dumps(env["HOME"])))
+    proc = subprocess.Popen(command,
                             env=env, cwd=directory, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, text=True, start_new_session=True)
     signal.signal(signal.SIGALRM, timeout)
     signal.alarm(30)
     try:
-        return exchange(proc, directory, version)
+        return exchange(proc, directory, version, paged_turns)
     finally:
         signal.alarm(0)
         proc.stdin.close()
@@ -159,7 +247,7 @@ def run_server(binary, env, directory, version):
         proc.stdout.close()
 
 
-def trial(root, binary):
+def trial(root, binary, *, installed=False):
     start = time.perf_counter()
     home, codex, local = (root / name for name in ("home", "codex", "work"))
     for path in (home, codex, local):
@@ -174,6 +262,8 @@ def trial(root, binary):
     version = call(binary, "--version").strip()
     if not re.fullmatch(r"codex-cli [0-9][A-Za-z0-9.+-]{0,60}", version):
         raise RuntimeError("Cannot identify the installed Codex version")
+    package = (call(sys.executable, "-I", "-B", "-m", "stillonpar", "--version").strip()
+               if installed else None)
     sample = root / "demo"
     call(sys.executable, "-I", ROOT / "acceptance/demo.py", sample)
     repo = sample / "repo"
@@ -184,6 +274,9 @@ def trial(root, binary):
     def cli(*args):
         nonlocal calls
         calls += 1
+        if installed:
+            return json.loads(call(sys.executable, "-I", "-B", "-m", "stillonpar",
+                                   *args, "--format", "json"))
         entry = ("import sys\nsys.path.insert(0, sys.argv.pop(1))\n"
                  "from stillonpar.cli import main\nraise SystemExit(main())")
         return json.loads(call(sys.executable, "-I", "-B", "-c", entry, ROOT / "src",
@@ -236,6 +329,7 @@ def trial(root, binary):
     if case["verdicts"] != {"D": "FAIL", "N": "PASS"} or case["action"] != "NOT_REPRODUCED":
         raise RuntimeError("Unexpected report")
     return {"mode": "local_codex_synthetic", "version": version, "network_guard": True,
+            "distribution": package, "execution": "installed" if installed else "checkout",
             "pages": 2, "turns": len(inventory["turns"]), "page_gaps": len(inventory["gaps"]),
             "rollout_gaps": len(raw["gaps"]), "items_list_error": items_error,
             "git_candidates": len(inventory["git_candidates"]), "clauses": len(rules),
@@ -247,10 +341,14 @@ def trial(root, binary):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--run", action="store_true", help="Start the local synthetic-only experiment")
-    if not parser.parse_args().run:
-        print(json.dumps(PREVIEW, indent=2))
+    parser.add_argument("--installed", action="store_true",
+                        help="Exercise the package installed in this interpreter, in isolated mode")
+    args = parser.parse_args()
+    if not args.run:
+        execution = "installed" if args.installed else "checkout"
+        print(json.dumps(dict(PREVIEW, execution=execution), indent=2))
         return 0
     binary = shutil.which("codex")
     if not binary:
@@ -261,7 +359,7 @@ def main():
         parser.error("Linux libseccomp.so.2 network guard unavailable. Codex was not started.")
     try:
         with tempfile.TemporaryDirectory(prefix="stillonpar-local-") as folder:
-            result = trial(Path(folder), str(Path(binary).absolute()))
+            result = trial(Path(folder), str(Path(binary).absolute()), installed=args.installed)
     except (OSError, ValueError, KeyError, StopIteration, subprocess.SubprocessError, RuntimeError) as exc:
         reason = str(exc) if type(exc) is RuntimeError else type(exc).__name__
         parser.error(f"local synthetic experiment failed ({reason})")

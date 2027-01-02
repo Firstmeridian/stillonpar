@@ -41,7 +41,7 @@ stillonpar review init "${selection[@]}" --input linked.json --store "$store"
 stillonpar review preview --store "$store" --role G1B --format json
 ```
 
-Initialization repeats the audit and checks all pinned turns, the approval, selected text, clause coverage and version against the private draft. The source binding identifies these inputs. The separate material ID covers the chosen public aliases and final wording. Edits to free-form wording require human verification. The local binding detects accidental changes. It cannot establish authorship, disclosure rights or the meaning of a sanitized sentence. Keep the draft private even after the round is frozen. Document G1A as absent if there are no authorized excerpts.
+Initialization repeats the audit and checks all pinned turns, the approval, selected text, clause coverage and version against the private draft. The source binding identifies these inputs. The separate material ID covers the chosen public aliases and final wording. For an excerpt or rewording, append a distinct limitation explaining the change. Repeating an old note with different case, spacing or final punctuation is insufficient. Check the meaning yourself. The local binding detects accidental changes. It cannot establish authorship, disclosure rights or the meaning of a sanitized sentence. Keep the draft private even after the round is frozen. Document G1A as absent if there are no authorized excerpts.
 
 ## Select the evidence manually
 
@@ -58,6 +58,8 @@ Make a new `review-case-1` JSON file using the sample as a template. The operato
 | `private_markers` | Optional list of distinctive synthetic exclusion strings kept in the local store. Case-insensitive matches block the common material, candidate restatements and blind replies. Record a contaminated review as an error and investigate. Never enter a real credential. |
 
 The delivery ID is supplied by the operator. The packet binds the declared version and the actual sanitized content. It cannot establish that a submitted excerpt came from that version. First verify the original file and keep a private source map. A changed clause, file, permission, rule or redaction requires a new round. Retain the old round for comparison.
+
+The coordinator screens common material, anonymous restatements and blind replies for copied process excerpts and exclusion markers. It also compares text after folding case, character width and whitespace. A short process excerpt may only be detected when it fills a whole field. Use distinctive synthetic markers and inspect the actual preview. Rewording, translating or copying part of an excerpt can evade these checks.
 
 ## Collect the first four responses separately
 
@@ -114,9 +116,13 @@ stillonpar review report --store "$store" --format json
 
 Each slot accepts one original response or one explicit absence. Choose `absent`, `declined`, `timeout`, `error` or `unparseable`. Malformed input fails validation. Record its status separately. Unfilled slots show `missing`. None of these statuses establishes approval. Use a new round for retries. The operator may inspect the private report at any stage. The text report includes G1A's process checks, reasons and cited events and G3's initial interpretations and observations.
 
+Even without a reference, `coverage` reports each slot’s `checked_pairs` and `total_pairs` across the common clauses and files. A missing or unavailable reply has null coverage. The `basis` is `complete` or `declared_pairs` when the reviewer supplied that scope. For partial replies without explicit pairs, count only distinct pairs with findings (`findings_only`) or substantive follow-up decisions (`decisions_only`). A request or conflict alone provides no inspection evidence. Read the four declared isolation dimensions alongside these counts.
+
 ## Challenge the findings
 
 Collect G1A, G1B and G2 responses or explicit absences and a complete G3 interpretation first. If there are no initial candidates, leave the follow-up unavailable and explain why. Keep G3's own initial findings separate. Process-only observations stay in G1A's process checks, outside the code-based candidate list.
+
+Check `followup.stage` in the private report. A `blocked` stage gives a reason. At `ready_for_slate`, draft the restatements. At `issued`, use the frozen follow-up in the original G3 session. At `recorded`, inspect `roles.G3-check` for the retained result or absence. `candidate_count` excludes the G3 findings counted under `independent_count`. A recorded response can still leave open questions.
 
 ```sh
 stillonpar review draft --store "$store" --kind slate --out "$work/slate.json"
@@ -184,7 +190,13 @@ When two files expose the same issue, both may be valid places to report it. Hav
 
 Use the same issue ID as the match for both supported findings. The grader checks that each cited file is in scope, under the same clause and outside clean controls. It does not infer equivalence. A match at any listed site counts as one hit for that reviewer. Without a hit, counting a miss requires inspection of **all** listed sites and no uncertain match there. Otherwise record the issue as uninspected or uncertain. Distinct IDs remain distinct even for a shared clause. If the link cannot be established, label it `unknown`. Adjudication still counts decisions per candidate. Keep reports under different references or graders separate.
 
+For a [local summary](configuration.md), run `review report --format html` with the same store and optional reference. Open the findings and compare original decisions with later changes. An item may match both the dispute and unresolved filters. The private JSON retains the explanations.
+
 ## Storage and limits
+
+An ordinary Linux user can inspect an owner-only, read-only review store (`ledger.jsonl` mode `0400` in a `0500` directory). Reports, previews, draft generation and G2 adapter checks open the ledger read-only under a shared lock. Give a draft its own new file in a writable location. Export, import, absence, notes and revocation require a writable ledger and an exclusive lock through the append. A read-only copy of the source checkout tests a different condition.
+
+If the ledger is empty, incomplete or fails validation, both readers and writers stop. Preserve the damaged copy and check a separate trusted backup before continuing. The commands do not change file modes or repair the ledger.
 
 The owner-only `ledger.jsonl` retains the case, event times, receipts, submitted replies, frozen slate and appended notes. Each record includes its predecessor digest. Save the latest `ledger_head` separately to detect a truncated suffix. Digests check content consistency. They provide no signer authentication or protection against a writer replacing the entire history. Protect or remove the store, exports and backups according to your retention policy. Losing evidence can prevent re-verification.
 
@@ -192,10 +204,16 @@ New rounds use protocol 6. Explain the evidence for a decision, even when a chec
 
 Versions 1–5 retain their original wording and packet IDs on replay. Version 5 added session, metadata and shared context instructions to version 4's inventory and duplicate instructions. A missing protocol field means version 1. A legacy round with an all-zero delivery ID retains the responses, flags `version_gap`, and leaves all findings unresolved. Scoring, new packets and new opinions require a fresh round with an exact version.
 
-A placeholder in earlier material, replies or the candidate slate produces `evidence_gaps`. Retain the original round, keep findings open and start a fresh round before scoring or sharing. A placeholder in a later note flags that finding in `legacy_gaps` and keeps dependent duplicates open. It leaves the first score intact.
+Leave the process list empty if no excerpts are authorized. Explain literal values in context, for example “The tool returned the literal N/A.” A list of omissions such as `N/A, TBD` cannot serve as counterevidence or a reference version. The check recognizes common forms. A person still needs to verify substance and independence.
 
-For earlier G3 follow-ups, keep the original session alias even if the old instructions ask for a unique one. Replay leaves the ledger unchanged. In `legacy_gaps`, a role identifies a missing or reused session alias. A candidate ID flags an exposed reviewer alias or an unsupported amendment such as a linked downgrade without counterevidence or a link outside the slate. Candidates listed here stay unresolved. A frozen slate that exposes a reviewer alias cannot be issued again. Start a fresh round for a blind review.
+An older record that passed its original checks can now show `evidence_gaps` for missing process evidence, an absence reason, material, replies or a candidate slate. Keep the record, leave findings open and start a fresh round before scoring or sharing. Invalid records that protocol 6 already rejected stay invalid. A placeholder or a detected copy of internal process text in a later G3 amendment is reported in `legacy_gaps`. The affected finding and dependent duplicates stay open. The first score is preserved.
+
+For earlier G3 follow-ups, keep the original session alias even if the old instructions ask for a unique one. Replay leaves the ledger unchanged. A missing or reused initial session alias appears in `legacy_gaps` and `evidence_gaps`. This gap or detected internal text in shared material or a blind reply keeps the findings open and blocks new sharing, adjudication and scoring. Preserve that round and open a fresh one.
+
+In `legacy_gaps`, a candidate ID flags an exposed reviewer role or alias, or an unsupported amendment such as a linked downgrade without counterevidence or a link outside the slate. These candidates remain open. The coordinator cannot reissue an identifying slate. If it disclosed a role or alias, the first reviews can still be scored against a valid reference, while `reliability.adjudication` remains null.
 
 The program rejects unknown fields and some private paths, credential assignments and Codex transcript fragments. Text screening cannot guarantee redaction, preserve paraphrase meaning or verify isolation. Only the reviewed G2 packet is intended for external transfer. Reports, raw replies and drafts remain private.
 
-An adapter can fetch the confirmed packet with `stillonpar.panel.group2_preview(store)`. Call `screen_group2(store, raw)` before replacing any reviewer metadata. A reported context must be `unknown` or `isolated`. Stop on a shared context or a session matching an earlier initial review. An omitted session can receive a local alias, which proves nothing about isolation. Run `validate_group2(store, result)` locally before manual import. Live provider behavior requires separate evidence.
+The external grant is limited to G2. Only the confirmed packet for an unfilled G2 slot can pass `stillonpar.panel.group2_preview(store)`. Use the [adapter boundary](integrations.md) to recheck the grant before dispatch. A preview or local export sends nothing. Never send the report, private store, G1A process material, G3 slate or reference.
+
+Call `screen_group2(store, raw)` before replacing any reviewer metadata. It rejects unknown metadata fields and malformed isolation declarations. A reported context must be `unknown` or `isolated`. Stop on a shared context or a session matching an earlier initial review. Preserve disclosures of shared permissions, model or tools. An omitted session can receive a local alias, which proves nothing about isolation. Run `validate_group2(store, result)` locally before manual import. Live provider behavior requires separate evidence.

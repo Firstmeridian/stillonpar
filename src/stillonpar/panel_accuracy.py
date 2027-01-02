@@ -1,6 +1,6 @@
 """Score fixed first reviews and adjudication against a separate local reference."""
 
-from .labels import unreported
+from .labels import missing_evidence
 from .panel_material import (INITIAL, SEVERITY, digest, fields, items, require,
                              require_explanation, slug, text)
 from .panel_results import inspected_pairs
@@ -47,7 +47,7 @@ def _reference(oracle, material, found):
             "wrong reference material or format")
     require(oracle["independent"] is True, "reference independence must be explicitly attested")
     text(oracle["version"], "reference version")
-    require(not unreported(oracle["version"]) and
+    require(not missing_evidence(oracle["version"]) and
             oracle["version"].strip().casefold() not in ("head", "latest"),
             "supply a fixed reference version")
     text(oracle["source"], "reference source")

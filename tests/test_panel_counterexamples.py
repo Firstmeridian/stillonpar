@@ -105,7 +105,7 @@ class PanelCounterexamples(unittest.TestCase):
     def test_explicit_no_tools_is_meaningful_but_other_placeholders_are_missing(self):
         left, right = (answer(self.export(role)) for role in ("G1B", "G2"))
         left["reviewer"].update(provider="local", model="none", tools="none")
-        for placeholder in ("N/A", "not-available", "Ｎ．Ａ．", "未知", "未提供"):
+        for placeholder in ("N/A", "not-available", "Ｎ．Ａ．", "未知", "未提供", "N/A, TBD", "未知、待定"):
             right["reviewer"].update(provider=placeholder, model="model", tools=" NONE ")
             with self.subTest(placeholder=placeholder):
                 pair, = panel.comparisons({"G1B": left, "G2": right})
@@ -119,7 +119,7 @@ class PanelCounterexamples(unittest.TestCase):
         self.record("import", answer(self.export("G1B")))
         result = answer(self.export("G2"))
         for session in ("N.A.", "none", "NULL", "not_available", "Un-known", "unavailable",
-                        "not_reported", "NIL", "not_collected"):
+                        "not_reported", "NIL", "not_collected", "TBD.NA", "NA-TBD"):
             result["reviewer"]["session"] = session
             with self.subTest(session=session), self.assertRaisesRegex(ValueError, "alias"):
                 panel.validate_group2(self.store, result)
@@ -655,6 +655,7 @@ class PanelCounterexamples(unittest.TestCase):
         for joined in ("N/A, TBD", "N/A / N/A", "未知，待定", "未报告、TBD", "N/A | TBD",
                        "N/A (not collected)", "N/A (not applicable)", "N/A or TBD",
                        "N/A: not collected", "未采集（待定）",
+                       "N/A — not available", "Not collected - N/A", "N/A + N/A",
                        "not collected; pending", "N/A\tTBD", "TBD\nN/A, N/A"):
             with self.subTest(joined=joined):
                 decision["counterevidence"] = [joined]
@@ -762,9 +763,11 @@ class PanelCounterexamples(unittest.TestCase):
             for section, key in [(ref, "source"), (ref, "version"), (ref["labels"][0], "basis"),
                                  (ref["clean"][0], "evidence"),
                                  (ref["issues"][0] if version == 1 else loc, "evidence")]:
-                original, section[key] = section[key], "not_collected"
-                with self.subTest(version=version, key=key), self.assertRaises(ValueError):
-                    self.report(ref)
+                original = section[key]
+                for value in ("not_collected", "N/A, TBD", "未知、待定", "N/A (not applicable)"):
+                    section[key] = value
+                    with self.subTest(version=version, key=key, value=value), self.assertRaises(ValueError):
+                        self.report(ref)
                 section[key] = original
 
     def test_previously_missing_evidence_is_retained_and_reopens_dependent_findings(self):

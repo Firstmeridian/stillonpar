@@ -56,9 +56,17 @@ def only_placeholders(value, *, observer=False):
         return True
     # Keep the slash in N/A from creating two apparent words. Split a
     # parenthesized gloss separately so multiword labels remain intact.
-    text = re.sub(r"(?<!\w)n\s*/\s*a(?!\w)", "na", text)
-    parts = re.split(r"[,;:、。|/()\[\]{}\n\r\t&]+|\b(?:and|or)\b|[或和与]", text)
-    return any(p.strip() for p in parts) and all(omitted(p) or all(omitted(w) for w in p.split()) for p in parts)
+    text = re.sub(r"(?<!\w)n\s*[/\.]\s*a(?!\w)", "na", text)
+    parts = re.split(r"[,;:、。|/()\[\]{}\n\r\t&+.‐‑‒–—―]+|(?<!\S)-+(?!\S)|\b(?:and|or)\b|[或和与]", text)
+    # Also cover short aliases joined by an identifier separator. A
+    # substantive suffix such as the number in "unknown-7" still counts.
+    return any(p.strip() for p in parts) and all(
+        omitted(p) or all(omitted(w) for w in re.split(r"[\s_-]+", p)) for p in parts)
+
+
+def missing_evidence(value):
+    """Apply current evidence requirements, independently of historical grading."""
+    return unreported(value) or only_placeholders(value)
 
 
 def missing_observer(value):

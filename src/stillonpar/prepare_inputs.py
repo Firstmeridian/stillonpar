@@ -6,12 +6,12 @@ import re
 import stat
 
 from .evaluate import loads
-from .labels import missing_observer, unreported
+from .labels import missing_observer, missing_evidence
 from .timeline import label
 
 
 def reported(value, field):
-    if unreported(label(value, field)):
+    if missing_evidence(label(value, field)):
         raise ValueError(f"provide the actual {field}")
     return value
 

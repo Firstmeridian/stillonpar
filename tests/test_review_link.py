@@ -459,7 +459,9 @@ class LinkedReview(unittest.TestCase):
             else:
                 args = (*args, "--reword", "C1")
                 draft["case"]["clauses"][0]["text"] = "The integer version must be 1."
-            for i, note in enumerate(("N/A", "未知，待定", duplicate, "  ".join(duplicate.upper().split()))):
+            for i, note in enumerate(("N/A", "未知，待定", duplicate, "  ".join(duplicate.upper().split()),
+                                      duplicate.rstrip("."), duplicate.rstrip(".") + "。",
+                                      "N/A — not available", "Not collected - N/A", "N/A + N/A")):
                 edited = deepcopy(draft)
                 edited["case"]["limitations"].append(note)
                 with self.subTest(change=change, note=i):

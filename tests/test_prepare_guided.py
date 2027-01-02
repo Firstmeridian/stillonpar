@@ -167,7 +167,7 @@ class GuidedPreparation(unittest.TestCase):
         for args in (("--expect", "U1", "x", '{"x":1,"x":1}'), ("--expect", "U1", "x", "1e-999"),
                      ("--expect", "U3", "x", "null"), ("--expect", "U1..U1", "x", "1"),
                      ("--manual", "U2..U3", "x"), ("--suggest", "--manual", "U1", "x"),
-                     ("--missing", "D", "N/A")):
+                     ("--missing", "D", "N/A"), ("--missing", "D", "N/A + TBD")):
             with self.subTest(args=args):
                 self.prepare("draft", *options, *args, error=True)
                 self.assertFalse((self.root / "bad.json").exists())
@@ -250,7 +250,7 @@ class GuidedPreparation(unittest.TestCase):
         self.assertEqual(row["corrections"][0]["ref"], {"kind": "unknown", "reason": "lost edits"})
         self.assertNotEqual(row["approval"], read(self.root / "first.json")["entries"][0]["approval"])
         for file, value, reason in (("approved", self.n, "wrong checkout"), ("draft", "HEAD", "mistake"),
-                                    ("draft", "unknown", "not_provided")):
+                                    ("draft", "unknown", "not_provided"), ("draft", "unknown", "未提供、待定")):
             with self.subTest(file=file, value=value):
                 self.prepare("correct", "--input", file + ".json", "--map", "D=" + value,
                              "--reason", reason, "--out", "bad.json", error=True)

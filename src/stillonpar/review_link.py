@@ -155,8 +155,12 @@ def verify(args, draft):
                 changed = True
     limits = original["limitations"]
     require(case["limitations"][:len(limits)] == limits, "retain the original limitations")
-    existing = {_normalized(item) for item in limits}
-    require(not changed or any(_normalized(note) not in existing and not only_placeholders(note)
+
+    def limitation_key(note):
+        return _normalized(note).rstrip(" .。!?！？")
+
+    existing = {limitation_key(item) for item in limits}
+    require(not changed or any(limitation_key(note) not in existing and not only_placeholders(note)
                                for note in case["limitations"][len(limits):]),
             "append a limitation explaining the reworded criteria or selected excerpts")
     return case, expected["source"]["binding"]

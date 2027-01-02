@@ -74,6 +74,7 @@ class EvaluationTests(unittest.TestCase):
         for stage in ("D", "N"):
             original = self.snapshots[stage]["commit"]
             for value in ("unknown", "not-available", "未记录", "not_collected", "0" * 40,
+                          "N/A, TBD", "未知、待定", "TBD.NA", "NA-TBD",
                           "sha256:" + "0" * 64, "\u2800"):
                 with self.subTest(stage=stage, value=value):
                     self.snapshots[stage]["commit"] = value

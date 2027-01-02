@@ -53,38 +53,52 @@ def _lookup(link, history):
 
 @dataclass(frozen=True)
 class _Response:
-    """Keep a last reply distinct from bounds on an unidentified last reply."""
+    """Keep the last reply's identity separate from its possible completion times."""
     source: dict | None
     reply: dict | None = None
     span: tuple[int | None, int | None] | None = None
 
     def requires_order(self, origin):
-        # A waiver can be linked to an open source without proof of overlap.
-        # This exception never establishes the order of a separate demand
-        # from that session. Keep earlier independent instructions usable.
-        if (self.source and self.source is not origin
-                and bounds(self.source, "completed_at")[1] is None):
+        # A closed turn is only an upper bound. A damaged reply or partial
+        # export cannot use the legacy fallback for wholly undated items.
+        if self.span is not None:
             return True
-        return self.span is not None or bool(
-            self.reply and not self.reply.get("time_conflict")
-            and any(bounds(self.reply, k)[0] is not None for k in ("started_at", "completed_at")))
+        return bool(self.source and self.source is not origin and (
+            not self.source["complete"] or bounds(self.source, "completed_at")[1] is None
+            or (self.reply and not self.reply["complete"])))
 
     def follows(self, event):
-        if self.reply and not self.reply.get("time_conflict"):
-            return precedes(event, (self.source, self.reply))
         if not self.source or not consistent_turn(self.source) or event[1].get("time_conflict"):
             return None
         if self.span is not None:
             first, last = self.span
+        elif self.reply:
+            return precedes(event, (self.source, self.reply))
         else:
-            # A missing or contradictory reply cannot precede its own turn.
+            # A missing reply cannot precede its own turn.
             first, last = bounds(self.source, "started_at")[0], None
         low, high = event_span(*event)
         if high is not None and first is not None and high < first:
             return True
         if low is not None and last is not None and last < low:
             return False
+        if self.reply and event[0] is self.source:
+            return event[1]["position"] < self.reply["position"]
         return None
+
+
+def _last_span(source, replies, last):
+    """The last answer cannot predate any reliably timed answer in this turn."""
+    if not any(bounds(r, k)[0] is not None for r in replies for k in ("started_at", "completed_at")):
+        return None
+    # A clock conflict supplies only the independent bounds of its turn.
+    spans = [event_span(source, {} if r.get("time_conflict") else r) for r in replies]
+    first = max((lo for lo, _ in spans if lo is not None), default=None)
+    if last and not last.get("time_conflict"):
+        return first, event_span(source, last)[1]
+    # When no last message is identifiable, keep the full possible range.
+    ends = [hi for _, hi in spans]
+    return first, None if None in ends else max(ends)
 
 
 def _delivery_response(source, gaps):
@@ -100,23 +114,14 @@ def _delivery_response(source, gaps):
             for reply in replies[1:]:
                 if precedes((source, last), (source, reply)) is True:
                     last = reply
-            if all(precedes((source, item), (source, last)) is True
-                   for item in replies if item is not last):
-                # A visibly dated response in a partial export still limits
-                # later demands, even if the last reply cannot be certified.
-                if not source["complete"]:
-                    gaps.append("incomplete source, visible response used for timing only")
-                    return _Response(source, dict(last, complete=False))
-                return _Response(source, last)
-            gaps.append("cannot establish the last delivery response")
-            if not any(item.get("time_conflict") for item in replies):
-                # With a cycle, local position cannot select a final message.
-                # The time of the last response is still the maximum of
-                # the response times. An open upper bound stays open.
-                spans = [event_span(source, item) for item in replies]
-                first = max((lo for lo, _ in spans if lo is not None), default=None)
-                ends = [hi for _, hi in spans]
-                return _Response(source, span=(first, None if None in ends else max(ends)))
+            if not all(precedes((source, item), (source, last)) is True
+                       for item in replies if item is not last):
+                gaps.append("cannot establish the last delivery response")
+                last = None
+            elif not source["complete"]:
+                gaps.append("incomplete source, visible response used for timing only")
+                last = dict(last, complete=False)
+            return _Response(source, last, _last_span(source, replies, last))
     return _Response(source)
 
 

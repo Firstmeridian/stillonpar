@@ -726,3 +726,210 @@ class ResponseCutoff(unittest.TestCase):
                 self.assertFalse(case["delivery_confirmed"])
                 self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "FAIL"})
                 self.assertEqual(case["active"], ["items"])
+
+    def cross_turn_request(self, when=5500, *, end=6000, conflict=True):
+        self.entry["at"] = "1970-01-01T00:00:06Z"
+        self.entry["requirements"] = [
+            {"id": "items", "from": "B", "approved": True, "field": "items",
+             "check": "integer_equals", "value": 3}]
+        self.page("B", "items=3", when, end=when + 100)
+        self.page("A", "size=1", 3500, answer=4800, end=end)
+        self.modify_turn("A", lambda t: t.update(startedAtMs=3000))
+        if conflict:
+            self.modify_turn("A", lambda t: t["items"][-1].update(completedAt=3))
+
+    def test_contradictory_reply_cannot_promote_a_later_demand_on_turn_close(self):
+        for end in (None, 6000):
+            for conflict in (False, True):
+                with self.subTest(end=end, conflict=conflict):
+                    self.cross_turn_request(end=end, conflict=conflict)
+                    case = self.audit()
+                    self.assertEqual(case["delivery_confirmed"], not conflict)
+                    self.assertEqual((case["active"], case["pending"], case["verdicts"], case["action"]),
+                                     ([], ["items"], dict.fromkeys("DN", "UNKNOWN"), "RECOVER"))
+                    self.assertFalse(case["checks"])
+                    self.assertIn("cannot be ordered" if conflict else "after the delivery response",
+                                  " ".join(case["gaps"]))
+
+    def test_turn_start_remains_a_bound_even_with_multiple_inconsistent_replies(self):
+        for extra in (False, True):
+            for when in (2400, 2999, 3000, 3600, 3750, 5500, 6001):
+                with self.subTest(extra=extra, when=when):
+                    self.cross_turn_request(when)
+                    if extra:
+                        self.modify_turn("A", lambda t: t["items"].append(
+                            dict(id="revision", type="agentMessage", text="Done", completedAtMs=3600)))
+                    case = self.audit()
+                    # A second, reliably dated answer also supplies a lower
+                    # bound for the last reply, even if its identity is lost.
+                    earlier = when < (3600 if extra else 3000)
+                    self.assertFalse(case["delivery_confirmed"])
+                    self.assertEqual(case["active"], ["items"] if earlier else [])
+                    self.assertEqual(case["pending"], [] if earlier else ["items"])
+                    self.assertEqual(case["verdicts"], {"D": "UNKNOWN", "N": "FAIL" if earlier else "UNKNOWN"})
+                    self.assertEqual(case["action"], "FIX" if earlier else "RECOVER")
+
+    def test_pending_demand_does_not_mask_a_real_failure_or_reverse_a_waiver(self):
+        self.cross_turn_request()
+        self.modify_turn("A", lambda t: t["items"][0]["content"][0].update(text="size=2 old=1"))
+        self.modify_turn("B", lambda t: t["items"][0]["content"][0].update(text="withdraw old. items=3"))
+        self.entry["requirements"] += [
+            {"id": "actual", "from": "A", "field": "size", "approved": True,
+             "check": "integer_equals", "value": 2},
+            {"id": "old", "from": "A", "until": "B", "field": "old", "approved": True,
+             "check": "integer_equals", "value": 1}]
+        observations = self.entry["observations"]
+        for stages in ("DN", "N", "D", ""):
+            with self.subTest(stages=stages):
+                self.entry["observations"] = {s: observations[s] for s in stages}
+                row = self.audit()
+                self.assertEqual(row["action"], "FIX" if "N" in stages else "RECOVER")
+                self.assertEqual(row["verdicts"], {"D": "UNKNOWN", "N": "FAIL" if "N" in stages else "UNCHECKED"})
+                self.assertEqual(row["active"], ["actual"])
+                self.assertEqual(row["pending"], ["items"])
+                self.assertEqual([w["id"] for w in row["withdrawn"]], ["old"])
+                self.assertEqual({c["requirement"] for c in row["checks"]}, {"actual"})
+
+    def test_unordered_demand_blocks_preview_and_confirmation(self):
+        self.cross_turn_request()
+        common = ("--repo", "repo", "--index", "A.json", "--index", "B.json")
+        listing = invoke(self.root, "prepare", "list", *common, "--format", "json")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        support, source = json.loads(listing.stdout)["turns"]
+        oid = self.entry["versions"]["D"]["id"]
+        draft = invoke(self.root, "prepare", "draft", *common, "--turn", support["token"],
+                       "--turn", source["token"], "--expect", "U1", "items", "3",
+                       "--map", "D=" + oid, "--map", "N=" + oid, "--out", "draft.json")
+        self.assertEqual(draft.returncode, 0, draft.stderr)
+        path = self.root / "draft.json"
+        before = path.read_bytes()
+        self.assertFalse(json.loads(before)["entries"][0]["requirements"][0]["approved"])
+        approve = ("prepare", "approve", *common, "--input", path)
+        preview = invoke(self.root, *approve, "--format", "json")
+        receipt = json.loads(preview.stdout)["confirmation"] if preview.returncode == 0 else "stale"
+        confirm = invoke(self.root, *approve, "--confirm", receipt, "--out", "approved.json")
+        for stage, result in (("preview", preview), ("confirm", confirm)):
+            with self.subTest(stage=stage):
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("clause 1 needs review", result.stderr)
+                self.assertNotIn("items=3", result.stderr)
+                self.assertFalse(result.stdout)
+        self.assertFalse((self.root / "approved.json").exists())
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_incomplete_or_inconsistent_source_end_is_not_a_reply_time(self):
+        for damage in ("end", "turn", "answer", "page"):
+            with self.subTest(damage=damage):
+                self.cross_turn_request(conflict=False)
+                if damage == "end":
+                    self.modify_turn("A", lambda t: t.update(completedAt=4))
+                elif damage == "answer":
+                    self.modify_turn("A", lambda t: t["items"][-1].update(
+                        truncated=True, completedAtMs=None))
+                else:
+                    self.modify_turn("A", lambda t: t["items"].pop())
+                    path = self.root / "A-page.json"
+                    page = json.loads(path.read_text())
+                    target = page if damage == "page" else page["data"][0]
+                    target["truncated"] = True
+                    path.write_text(json.dumps(page))
+                row = self.audit()
+                self.assertFalse(row["delivery_confirmed"])
+                self.assertEqual(row["pending"], ["items"])
+                self.assertEqual(row["action"], "RECOVER")
+
+    def test_last_reply_cannot_precede_an_independently_dated_answer(self):
+        for last in ({"completedAt": 5}, {"startedAtMs": 5100}, {}):
+            for when in (5500, 5800, 5900):
+                with self.subTest(last=last, when=when):
+                    self.cross_turn_request(when, conflict=False)
+                    def answers(t):
+                        t["items"][-1]["completedAtMs"] = 5800
+                        t["items"].append(dict(id="last", type="agentMessage", text="Finished", **last))
+                    self.modify_turn("A", answers)
+                    case = self.audit()
+                    self.assertTrue(case["delivery_confirmed"])
+                    self.assertEqual(case["pending"], [] if when < 5800 else ["items"])
+                    self.assertEqual(case["verdicts"], dict.fromkeys("DN", "FAIL" if when < 5800 else "UNKNOWN"))
+
+    def test_later_local_message_cannot_become_an_instruction_when_reply_clock_breaks(self):
+        self.cross_turn_request()
+        self.entry["requirements"][0]["from"] = "A"
+        def move_request(turn):
+            turn["items"].reverse()
+            turn["items"][1].update(completedAtMs=5500, content=[dict(type="text", text="items=3")])
+        self.modify_turn("A", move_request)
+        row = self.audit()
+        self.assertEqual(row["pending"], ["items"])
+        self.assertEqual(row["verdicts"], dict.fromkeys("DN", "UNKNOWN"))
+
+    def test_old_approval_and_imports_cannot_restore_a_late_rule(self):
+        # Recreate the old prepared envelope. The new preview must refuse
+        # this clause, but existing receipts must still be readable.
+        from stillonpar.prepare_bindings import PREPARED, approval, digest
+        self.cross_turn_request()
+        manual = self.audit()
+        for ref, actual in zip(self.entry["turns"], manual["turns"]):
+            ref.update(revision=actual["revision"], branch=actual["branch"],
+                       source_version="codex-cli 0.172.0-alpha.2")
+        self.entry["observations"] = {}
+        self.entry["approval"] = approval(self.entry)
+        original = dict(format="review-1", preparation=PREPARED, entries=[self.entry])
+        path = self.root / "legacy.json"
+        path.write_text(json.dumps(original))
+        before = digest(original)
+        common = ("--repo", "repo", "--input", path)
+        p = invoke(self.root, "prepare", "template", *common, "--out", "requests.json")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        batch = []
+        for stage in "DN":
+            raw = self.root / (stage + ".json")
+            raw.write_text('{"items":2}')
+            batch.extend(("--result", self.entry["id"], stage, self.entry["versions"][stage]["id"], raw))
+        p = invoke(self.root, "prepare", "observe", *common, "--observations", "requests.json",
+                   *batch, "--checker", "fixture-1", "--environment", "offline", "--out", "ready.json")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        scope = ("--repo", "repo", "--index", "A.json", "--index", "B.json")
+        args = ("audit", *scope, "--input", "ready.json")
+        report = invoke(self.root, *args, "--format", "json")
+        self.assertEqual(report.returncode, 0, report.stderr)
+        case, = json.loads(report.stdout)["cases"]
+        for key in ("verdicts", "action", "active", "pending", "delivery_confirmed"):
+            self.assertEqual(case[key], manual[key])
+        self.assertEqual(case["action"], "RECOVER")
+        self.assertEqual(case["pending"], ["items"])
+        self.assertIn("N", case["observations"])
+        self.assertNotIn("D", case["observations"])
+        self.assertIn("RECOVER  delivery  D=UNKNOWN  N=UNKNOWN", invoke(self.root, *args).stdout)
+        html = invoke(self.root, *args, "--format", "html")
+        for key in ('data-result="RECOVER"', 'data-d="UNKNOWN"', 'data-n="UNKNOWN"'):
+            self.assertIn(key, html.stdout)
+        link = invoke(self.root, "review", "prepare", *scope, "--audit", "ready.json",
+                      "--entry", self.entry["id"], "--file", "sample.txt", "--out", "link.json")
+        self.assertEqual(link.returncode, 2)
+        self.assertIn("confirmed delivery response", link.stderr)
+        self.assertFalse((self.root / "link.json").exists())
+        self.assertEqual(digest(json.loads(path.read_text())), before)
+
+    def test_bad_rollout_clock_cannot_promote_a_cross_session_demand(self):
+        self.cross_turn_request()
+        def rollout(thread, times):
+            rows = [dict(type="session_meta", payload=dict(id=thread, cli_version="0.180.0"))]
+            for time, event in times:
+                row = dict(type="event_msg", timestamp=f"1970-01-01T00:00:{time}", payload=event)
+                rows.append(row)
+            (self.root / f"{thread}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        rollout("B", [("02Z", dict(type="task_started", turn_id="one")),
+                      ("05.500001Z", dict(type="user_message", message="items=3")),
+                      ("05.601Z", dict(type="task_complete", turn_id="one"))])
+        for stamp in ("04.800001Z", "04.8000001Z", "04.800+00:60", "05.500001Z", "05.500002Z"):
+            with self.subTest(stamp=stamp):
+                rollout("A", [("03Z", dict(type="task_started", turn_id="one")),
+                              ("03.5Z", dict(type="user_message", message="Count items.")),
+                              (stamp, dict(type="agent_message", message="Done", phase="final_answer")),
+                              ("06Z", dict(type="task_complete", turn_id="one"))])
+                case = self.audit("jsonl")
+                before = stamp == "05.500002Z"
+                self.assertEqual(case["delivery_confirmed"], stamp not in ("04.8000001Z", "04.800+00:60"))
+                self.assertEqual(case["action"], "FIX" if before else "RECOVER")
+                self.assertEqual(case["pending"], [] if before else ["items"])

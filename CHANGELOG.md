@@ -14,7 +14,7 @@
 - [Three groups](docs/panel.md) retain process scope, independent findings, anonymous dispositions and dissent. Edits to blind material need a new limitation. Missing evidence or reused internal text can reopen a finding. Read reports under a shared lock, including owner-only 0400 ledgers in 0500 directories. Local client trials check pagination, explicit Skill inclusion and controlled exchange. Live inference remains unverified.
 - Write a bilingual [offline HTML report](docs/configuration.md) from Audit, review or Probe. New [guides and diagrams](docs/architecture.md) cover the CLI and evidence flow. CI checks installation, upgrades, browser interaction and diagram rendering.
 - [Methods draft v1.5](docs/research/paper.md) documents timing and selection counterexamples. Two small adjudication pilots tied on known claims. The public comparison showed no speed advantage. Synthetic follow-up cannot establish real-world savings or predict rework.
-- Both [field formats](docs/prepare.md) reject impossible combinations of missing versions and verdicts while allowing shared conflicts. Check individual results before relying on the totals. The [README](README.md) illustrates F02 and all four review roles. The [build guide](docs/workflow.md) records the archive and wheel permission controls.
+- Both [field formats](docs/prepare.md) reject impossible combinations of missing versions and verdicts while allowing shared conflicts. Check individual results before relying on the totals. The [README](README.md) shows two paths into a local audit, maps JSON IDs to the HTML report and illustrates how reviewer errors affect alert counts. The [build guide](docs/workflow.md) records the archive and wheel permission controls.
 
 ### 0.1.0rc2 · 2026-12-30 UTC
 

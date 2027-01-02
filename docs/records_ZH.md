@@ -363,3 +363,11 @@ Linux 安装版试验使用合成数据，八个 D/N 映射中缺一个。两次
 在 [`ac8f4cc`](https://github.com/Firstmeridian/stillonpar/commit/ac8f4cc6066c55a21426ac8461006159f07e423d)，两条 Linux 路径和 Python 3.13 源码 ZIP 各通过 654 项，[六项 CI](https://github.com/Firstmeridian/stillonpar/actions/runs/53286263395) 通过。交付复核指出一处表述歧义。两项不可能计数的例子都以**单次**交付为前提。我们将相同的缺失与不确定计数分配到两次交付，实际生成了两份可行报告，已在[论文](research/paper_ZH.md)澄清。计算和测试均未改变。
 
 此轮代码验收后还有文档提交。请在 [PR #4](https://github.com/Firstmeridian/stillonpar/pull/4) 核对最终提交、基于该提交构建的摘要和对应的 Actions 运行。若有新提交，须重新验证。版本仍为 `0.1.0rc3`，上方历史摘要仅标识早期构建。
+
+### 阅读 RC3 审计报告
+
+**2027-01-02** · 为[图解入门](../README_ZH.md)独立核验了 [4967978](https://github.com/Firstmeridian/stillonpar/commit/49679781e26f03d59c1ef1b71d86db0523b19043)。289 份文件及整个 Git 目录树与候选提交一致。在 Linux、Python 3.12.16、Node 24 下禁用软件包索引，普通副本和只读副本执行 `python3 -I -B tools/verify.py` 各通过 654 项测试。只读副本的内容和权限保持不变。两次均检查了 40 对文档，回放了关联审查与留存实验。使用保留的历史快照代替完整历史检出，沿用原摘要校验，四条升级路径均通过。[六个 CI 任务](https://github.com/Firstmeridian/stillonpar/actions/runs/53287631935)涵盖完整历史升级和浏览器测试。本地 Chromium 启动器缺少可执行文件。
+
+通过 setuptools 后端构建，时间戳取 1798887389，权限掩码为 077。直接构建和从源码包重建的 wheel 均匹配候选 SHA-256 `6ba95c4b03e7e0fda28976f7a28cb714cb5d7d61c04ab7f0c0c8f3d5ec0a34f2`。新环境安装后通过 `pip check`。独立复跑[两项原始反例](#rc3-独立复核)确认修正有效。答复时间冲突时，晚到要求保留待确认。将要求提前到 2.4 秒，仍能判定 N 失败。两份单次交付不可能产生的汇总均返回 2。共用判据冲突的合法对照仍可接受。这些均为 Linux 合成检查，人工投入、原生 WSL 和独立在线服务商仍待实测。
+
+此前的指南缺少两种入口的对照、HTML 编号说明和审查者误报示例。新增图示区分现成证据与核准导入流程，并对照实际终端、JSON 和 HTML 输出。安装后的 CLI 依次给出 F01、F03、F02、F04。双语报告均将 F02 编为 03、R3 编为 C2，交付版失败、当前版通过。报警图采用[论文第 4.1 节](research/paper_ZH.md)的假设条件。已用 Inkscape 渲染六张新增 SVG。示例或报告变化后须复核编号和图示。

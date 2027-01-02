@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="278" viewBox="0 0 1000 278" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+<title id="title">缺陷数不变，报警也能增加</title>
+<desc id="desc">假设每期各有 100 份交付，20 份有缺陷，其中 16 份被检出。误报从 4 次升至 12 次，总报警从 20 次升至 28 次。</desc>
+<rect x="1" y="1" width="998" height="276" rx="17" fill="#f7faff" stroke="#d6e1f0" stroke-width="2" />
+<text x="32" y="42" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="start" font-size="23" font-weight="700" fill="#132640">每 100 份交付中的报警数</text>
+<text x="970" y="42" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="end" font-size="18" font-weight="400" fill="#405875">假设示例  /  论文 §4.1</text>
+<text x="32" y="108" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="start" font-size="20" font-weight="700" fill="#132640">第一期</text>
+<rect x="166" y="77" width="384" height="46" rx="0" fill="#2157cf" stroke="none" stroke-width="1" />
+<rect x="550" y="77" width="96" height="46" rx="0" fill="#a34914" stroke="none" stroke-width="1" />
+<text x="358" y="108" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="22" font-weight="700" fill="white">16</text>
+<text x="598" y="108" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="22" font-weight="700" fill="white">4</text>
+<text x="664" y="108" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="start" font-size="21" font-weight="700" fill="#132640">20 次</text>
+<text x="32" y="179" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="start" font-size="20" font-weight="700" fill="#132640">第二期</text>
+<rect x="166" y="148" width="384" height="46" rx="0" fill="#2157cf" stroke="none" stroke-width="1" />
+<rect x="550" y="148" width="288" height="46" rx="0" fill="#a34914" stroke="none" stroke-width="1" />
+<text x="358" y="179" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="22" font-weight="700" fill="white">16</text>
+<text x="694" y="179" font-family="ui-monospace,Consolas,Liberation Mono,monospace" text-anchor="middle" font-size="22" font-weight="700" fill="white">12</text>
+<text x="856" y="179" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="start" font-size="21" font-weight="700" fill="#132640">28 次</text>
+<rect x="166" y="228" width="17" height="17" rx="3" fill="#2157cf" stroke="none" stroke-width="1" />
+<text x="193" y="243" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="start" font-size="18" font-weight="500" fill="#405875">命中（每期 20 份有缺陷）</text>
+<rect x="550" y="228" width="17" height="17" rx="3" fill="#a34914" stroke="none" stroke-width="1" />
+<text x="577" y="243" font-family="Arial,Helvetica,Noto Sans CJK SC,Microsoft YaHei,sans-serif" text-anchor="start" font-size="18" font-weight="500" fill="#405875">误报（每期 80 份无缺陷）</text>
+</svg>

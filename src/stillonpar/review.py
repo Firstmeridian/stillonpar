@@ -61,6 +61,7 @@ class _Response:
     reply: dict | None = None
     span: tuple[int | None, int | None] | None = None
     alternatives: tuple[dict, ...] = ()
+    candidate_end: int | None = None
 
     def candidates(self):
         return (self.reply,) if self.reply else self.alternatives
@@ -76,8 +77,7 @@ class _Response:
             return True
         # A legacy handoff may use only a turn already closed at that
         # declaration, even when the export contains no final message.
-        end = turn_end_us(self.source)
-        return end is None or end > cutoff
+        return self.candidate_end is None or self.candidate_end > cutoff
 
     def follows(self, event):
         if event[1].get("time_conflict") or (not self.source and self.span is None):
@@ -159,6 +159,9 @@ def _delivery_response(source, gaps, *, original):
                         for field in ("started_at", "completed_at") for lo, _ in readings(record, field))
         return _Response(source, span=(first, None))
     if source:
+        # Use the same candidate end as listing and item availability.
+        # A filtered-out item can still narrow the turn's last second.
+        end = turn_end_us(original)
         replies = [item for item in source["items"] if item["type"] == "agentMessage"
                    and item.get("phase") in (None, "final_answer")]
         if replies:
@@ -179,8 +182,9 @@ def _delivery_response(source, gaps, *, original):
             if not source["complete"]:
                 gaps.append("incomplete source, visible response used for timing only")
                 last = dict(last, complete=False)
-            return _Response(source, last, _last_span(source, replies, last))
-    return _Response(source)
+            return _Response(source, last, _last_span(source, replies, last), candidate_end=end)
+        return _Response(source, candidate_end=end)
+    return _Response(None)
 
 
 def _ambiguous_response(ref, history, cutoff):

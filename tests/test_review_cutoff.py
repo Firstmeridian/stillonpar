@@ -1007,6 +1007,29 @@ class ResponseCutoff(unittest.TestCase):
                 self.assertEqual(row["pending"], [] if stamp == 6000 else ["items"])
                 self.assertEqual(row["action"], "FIX" if stamp == 6000 else "RECOVER")
 
+    def test_removing_future_content_cannot_move_the_candidate_turn_end(self):
+        # Listing and approval see the same turn. Omitting the later payload
+        # at D must not erase its subsecond constraint on a coarse turn end.
+        for item in (dict(type="agentMessage", phase="final_answer", text="Done"),
+                     dict(type="agentMessage", phase="commentary", text="Note"),
+                     dict(type="fileChange", changes=[dict(path="sample")], status="completed"),
+                     dict(type="commandExecution", command="recorded", status="completed", exitCode=0)):
+            for when in (2400, 5500):
+                with self.subTest(item=item, when=when):
+                    self.cross_turn_request(when, end=None, conflict=False)
+
+                    def coarse(turn):
+                        turn["completedAt"] = 6
+                        turn["items"][-1] = dict(item, id="later", completedAtMs=6500)
+
+                    self.modify_turn("A", coarse)
+                    row = self.audit()
+                    self.assertFalse(row["delivery_confirmed"])
+                    self.assertEqual(row["turns"][-1]["excluded_positions"], [2])
+                    self.assertEqual(row["pending"], [] if when < 3000 else ["items"])
+                    self.assertEqual(row["action"], "FIX" if when < 3000 else "RECOVER")
+                    self.assertNotIn("relies on the turn end", " ".join(row["gaps"]))
+
     def test_incomplete_or_inconsistent_source_end_is_not_a_reply_time(self):
         for damage in ("end", "turn", "answer", "page"):
             with self.subTest(damage=damage):

@@ -27,6 +27,37 @@
 
 从完整检出的指定提交和[复验环境](handoff_ZH.md)开始，使用普通账户。[工作流](../.github/workflows/offline.yml)包含五个 Python 任务和一个负责升级、安装后试验及浏览器检查的任务。核对六个任务是否都对应待审的准确提交。对比两次结果时，还要逐项核对归档输入和工具版本。
 
+### 复现 wheel
+
+激活构建环境后，在干净检出目录中用 Bash 运行。**解包前设置权限掩码，两次构建均保持这一设置。** 时间基准取选定提交的秒级时间戳。记录当次运行的实际制品摘要。
+
+~~~bash
+set -euo pipefail
+umask 077
+revision="$(git rev-parse HEAD)"
+SOURCE_DATE_EPOCH="$(git show -s --format=%ct "$revision")"
+export SOURCE_DATE_EPOCH PIP_NO_INDEX=1
+out="$(mktemp -d)"
+mkdir "$out/source" "$out/direct" "$out/rebuilt"
+git archive "$revision" | tar -C "$out/source" -xf -
+git rev-parse "$revision" "$revision^{tree}" "$revision:src" "$revision:tests"
+python3 -VV
+python3 -I -m pip freeze --all
+printf 'epoch=%s umask=%s\n' "$SOURCE_DATE_EPOCH" "$(umask)"
+(
+  cd "$out/source"
+  python3 -I -m build --no-isolation --wheel --sdist --outdir "$out/direct"
+)
+python3 -I -m pip wheel --no-index --no-deps --no-cache-dir --no-build-isolation \
+  --wheel-dir "$out/rebuilt" "$out/direct/"*.tar.gz
+cmp "$out/direct/"*.whl "$out/rebuilt/"*.whl
+sha256sum "$out/direct/"* "$out/rebuilt/"*.whl
+~~~
+
+`b65b2e8` 的时间基准为 `1798822674`。Linux 上使用 Python 3.12.14、pip 26.3.1、build 1.6.1、setuptools 84.2.1 和 wheel 0.48.0，两个环节都用 `077`，复现出 `efde89588bc6df96f74ac3ddd850979f8994248ca9528388a761920ec8f863ce`。均改用 `022` 时，43 个 ZIP 条目的权限由 0600 变为 0644，全部 45 个条目内容相同。只改解包时影响 3 项，只改构建时影响 40 项。四组对照见[记录](records_ZH.md)。
+
+摘要不同时，先对照条目名称、解压后的字节和外部属性。这一步比较两个 wheel。重建时源码压缩包的时间戳可能不同。保留证据和工作目录的严格权限。仅凭版本号无法定位同一次构建。
+
 ### 只读源码
 
 使用临时归档以外的 Python 环境。从检出目录用 Bash 运行下列命令。清理前仅对**本次临时归档**恢复属主写权限。另行测试只读[证据账本](panel_ZH.md)。

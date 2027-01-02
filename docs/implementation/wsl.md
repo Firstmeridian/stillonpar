@@ -73,6 +73,8 @@ umask 077
 field="$(mktemp -d)" &&
 mkdir "$field/source" &&
 revision="$(git rev-parse HEAD)" &&
+SOURCE_DATE_EPOCH="$(git show -s --format=%ct "$revision")" &&
+export SOURCE_DATE_EPOCH &&
 git archive "$revision" -o "$field/source.tar" &&
 tar -xf "$field/source.tar" -C "$field/source" &&
 python3 -m pip wheel --no-index --no-deps --no-build-isolation --no-cache-dir \
@@ -86,12 +88,14 @@ python3 -m pip --python "$field/venv" install --no-index --no-deps --no-cache-di
 
 Check `runtime=installed`, the product version, `wsl_detected=true` and the same synthetic counts. The helper checks Python files against local wheel metadata. If it fails, keep the first diagnostic and confirm the environment and artifact before retrying. The optional rehearsal below compares two ways of preparing identical synthetic inputs. Review its preview before using `--run`.
 
+For a selected return, run `python3 -I tools/wsl_trial.py --check aggregate.json` locally. Compare the counts with [the D/N rules](../prepare.md). `validation=schema_only` includes arithmetic and necessary paired-verdict checks. A successful check does not attest to WSL or a person's measurements. Use the [rebuild recipe](../workflow.md) to compare artifact hashes.
+
 ```bash
 "$field/venv/bin/python" -I "$field/source/tools/prepare_trial.py"
 "$field/venv/bin/python" -I "$field/source/tools/prepare_trial.py" --run
 ```
 
-For [selected files](../prepare.md), use the interpreter above or activate `source "$field/venv/bin/activate"` in a separate terminal with the same `field` value. Keep private inputs out of Codex and run the commands in WSL Bash yourself. Use `--preview` before reading approved copies. Review `aggregate.json` locally and run `python3 -I tools/wsl_trial.py --check aggregate.json` with its actual path before any authorized return. Validation checks structure and arithmetic only.
+For [selected files](../prepare.md), use the interpreter above or activate `source "$field/venv/bin/activate"` in a separate terminal with the same `field` value. Keep private inputs out of Codex and run the commands in WSL Bash yourself. Use `--preview` before reading approved copies. Review the aggregate locally before any authorized return.
 
 ## 4. Inspect the reports in a development install
 

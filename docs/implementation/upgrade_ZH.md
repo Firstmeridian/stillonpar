@@ -39,6 +39,10 @@ PIP_NO_INDEX=1 python3 -I -B tools/upgrade_trial.py
 
 干净检出的 `3f6d989` 直接声明 `0.1.0rc3`。[升级试验](../../tools/upgrade_trial.py)报告候选输入 SHA-256 为 `a4eed19565872884b6fcaa9f8be7e3ba395b02be7d36f2acf5fff7a6d98c2509`。同样的 13 次安装、计数与回执检查均通过。RC1 和 RC2 的 Skill 文本现在都与候选版**不同**。两者的 `--upgrade` 和 `--force-reinstall` 均保留已安装的 Skill，并拒绝替换改过的内容。请预览新版，再安装到新位置。构建原始 RC1 归档时仍会出现当时的 setuptools 包发现警告。
 
+### 已装较早 RC3 构建时如何重装 · 2027-01-02 UTC
+
+[证据修正](../records_ZH.md#rc3-证据修正)沿用 `0.1.0rc3`。请在安装前核对提交和 [wheel 摘要](../workflow_ZH.md#复现-wheel)。同版本升级可能仍保留先前代码。请新建环境或将 `wheel` 设为已核对的本地文件，运行 `python -m pip install --no-index --no-deps --force-reinstall "$wheel"`。保留既有账本与 Skill 文件的备份。若当时的处置依据包含时间冲突或观察缺失，请重新核查。
+
 ## 升级至 0.1.0rc2 · 2026-12-29、30 UTC
 
 较早使用协议 4 复验时，构建输入摘要为 `6cd2f0debe0fbc10e5e50c3254a8189550b88a1e3493f91b3245255f9d839d84`。在 `0aad639` 再次复验，构建输入摘要为 `0b80a9e7d9816a706b70800c6deda650027cab912b5f4f914f15f1fc2edbc02f`。在 `e12de67` 复验时，构建输入摘要为 `a918f154e3f218a224b2b830005a4ef240f8f150651a1f2b6f684033140a12e7`。在 `555036f` 复验时，摘要为 `11474658cc8e123f997e6ee4cfd1e3b34fc6e8b5a9b15b3d1de82ff6398cbdd6`。独立复验后修正时间边界和适配器，在 `1ddcdd3` 按三条路径升级时构建输入摘要为 `4eb7c03424fd6a56e166ca5f4ac52d5fbf213e035bc64f2b13363d268c7c34a4`。各摘要分别标识对应的源码输入。不同构建的归档元数据可能有差异。

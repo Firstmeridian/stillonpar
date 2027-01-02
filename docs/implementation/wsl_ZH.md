@@ -73,6 +73,8 @@ umask 077
 field="$(mktemp -d)" &&
 mkdir "$field/source" &&
 revision="$(git rev-parse HEAD)" &&
+SOURCE_DATE_EPOCH="$(git show -s --format=%ct "$revision")" &&
+export SOURCE_DATE_EPOCH &&
 git archive "$revision" -o "$field/source.tar" &&
 tar -xf "$field/source.tar" -C "$field/source" &&
 python3 -m pip wheel --no-index --no-deps --no-build-isolation --no-cache-dir \
@@ -86,12 +88,14 @@ python3 -m pip --python "$field/venv" install --no-index --no-deps --no-cache-di
 
 核对 `runtime=installed`、产品版本、`wsl_detected=true` 和相同的合成计数。工具按本机 wheel 的元数据校验 Python 文件。若失败，保留首次诊断，核实环境和安装产物后再重试。下面的可选演练使用相同合成输入对照两种准备流程。请先检查预览，再使用 `--run`。
 
+对选定的回传文件，在本机运行 `python3 -I tools/wsl_trial.py --check aggregate.json`，按 [D/N 规则](../prepare_ZH.md)核对计数。`validation=schema_only` 包括算术和成对判定的必要约束，校验通过无法证明实际使用了 WSL 或真人测量属实。比较制品摘要请按[复现步骤](../workflow_ZH.md)操作。
+
 ```bash
 "$field/venv/bin/python" -I "$field/source/tools/prepare_trial.py"
 "$field/venv/bin/python" -I "$field/source/tools/prepare_trial.py" --run
 ```
 
-对于[选定文件](../prepare_ZH.md)，可使用上面的解释器，也可在另一终端设置相同的 `field` 值并用 `source "$field/venv/bin/activate"` 激活环境。私人输入请留在 Codex 之外，由本人在 WSL Bash 中运行命令。读取获准副本前先用 `--preview`。在本机审阅 `aggregate.json`，按实际路径执行 `python3 -I tools/wsl_trial.py --check aggregate.json`，再考虑获准回传。此校验只检查结构和计算关系。
+对于[选定文件](../prepare_ZH.md)，可使用上面的解释器，也可在另一终端设置相同的 `field` 值并用 `source "$field/venv/bin/activate"` 激活环境。私人输入请留在 Codex 之外，由本人在 WSL Bash 中运行命令。读取获准副本前先用 `--preview`。在本机审阅汇总后，再考虑获准回传。
 
 ## 4. 在开发环境中查看报告
 

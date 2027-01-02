@@ -39,6 +39,10 @@ The first focused run had nine failures and four errors. Further negative contro
 
 The clean `3f6d989` checkout declares `0.1.0rc3` directly. The [upgrade trial](../../tools/upgrade_trial.py) reported candidate input SHA-256 `a4eed19565872884b6fcaa9f8be7e3ba395b02be7d36f2acf5fff7a6d98c2509`. The same 13 installs, count and receipt checks passed. Both RC1 and RC2 now carry **different** Skill text from this candidate. In both cases `--upgrade` and `--force-reinstall` preserved the existing installation and rejected replacing a changed Skill. Preview the new Skill and install into a fresh destination. The original RC1 setuptools discovery warning still appears while building that archived source.
 
+### Reinstall an earlier RC3 build · 2027-01-02 UTC
+
+The [evidence fixes](../records.md#rc3-evidence-fixes) retain `0.1.0rc3`. Verify the commit and [wheel digest](../workflow.md#reproduce-a-wheel) before installing. With the same version, an upgrade can leave the earlier code installed. Use a fresh environment or run `python -m pip install --no-index --no-deps --force-reinstall "$wheel"` with `wheel` set to the verified local file. Keep backups of existing ledgers and Skill files. Recheck any decision that relied on a disputed clock or a missing observation.
+
 ## Upgrade to 0.1.0rc2 · 2026-12-29 and 30 UTC
 
 An earlier repeat with protocol 4 used build input digest `6cd2f0debe0fbc10e5e50c3254a8189550b88a1e3493f91b3245255f9d839d84`. The repeat at `0aad639` used `0b80a9e7d9816a706b70800c6deda650027cab912b5f4f914f15f1fc2edbc02f`. At `e12de67` the input digest was `a918f154e3f218a224b2b830005a4ef240f8f150651a1f2b6f684033140a12e7`. At `555036f` the digest was `11474658cc8e123f997e6ee4cfd1e3b34fc6e8b5a9b15b3d1de82ff6398cbdd6`. The independent timing and adapter corrections at `1ddcdd3` gave `4eb7c03424fd6a56e166ca5f4ac52d5fbf213e035bc64f2b13363d268c7c34a4` on all three upgrade paths. These identify the source inputs. Archive metadata can vary between builds.

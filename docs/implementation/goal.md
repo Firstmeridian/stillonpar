@@ -32,9 +32,9 @@ Use the full [acceptance plan](plan.md#t01) and [T01 brief](first-task.md). Veri
 | [T02 history import](plan.md#t02) | Newest page first, missing older page or summaries only | Restore event order and source from [synthetic pages](../../acceptance/README.md). Surface incomplete evidence. |
 | [T03 version reconstruction](plan.md#t03) | Delivery includes lost uncommitted edits on a known commit | Keep delivery unknown and check the current version independently. Verify ranges, corrections, snapshot preview and unchanged source files and Git index. |
 | [T04 historical review](plan.md#t04) | An edit after a passing test breaks delivery. A later fix passes. Also check an all-correct batch. | Both languages show the same actions for current defects, later fixes, missing evidence, undelivered work and passes. A clean batch has no invented fix. |
-| [S02 preparation](../prepare.md) | Overlapping turns and a withdrawal mentioning another field | Explicit handoff and independent event order determine scope. Ambiguity needs review. |
-| [T05 probes](../probe.md) | A failed first attempt followed by a pass or a missing second answer | Original scores survive regrading. Incomplete attempts cannot trigger alarms. |
-| [T06 review](../panel.md) | A partial review and a serious dismissal later overturned | Retain the actual scope, original and amended decision. |
+| [S02 preparation](../prepare.md) | Conflicting reply times, a later demand, an earlier waiver or impossible D/N totals | Require independent order where clocks disagree. Check withdrawals at handoff. Accept reachable shared conflicts. |
+| [T05 probes](../probe.md) | A failed first attempt followed by a pass, a retry with an unreadable clock or a missing session | Keep original grades. Exclude affected comparisons from formal signals and sampling. |
+| [T06 review](../panel.md) | A partial review, a serious dismissal later overturned or evidence copied from private notes | Retain actual scope and both decisions. Reopen affected findings without exposing the notes. |
 | [T07 trials](../research/results.md) | All-correct controls and unrecoverable evidence | No invented alarms. Report eligibility separately from usefulness. |
 
 ## How to hand off

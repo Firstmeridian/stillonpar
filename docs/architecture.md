@@ -36,7 +36,7 @@ flowchart LR
   Y --> R
 ```
 
-This is one possible sequence. B, T, D and N can coincide, differ or be unknown. A test at T may only check a version string. The final response and explicit handoff are separate events. [The declaration rule](decisions/0003-cutoff.md) preserves a historical failure if the withdrawal is proven later. A proven earlier waiver can retire the clause, including between response and handoff. Unclear order needs evidence. New demands after the response require review. Compare both versions against the same historical terms. Save any different current policy separately.
+This is one possible sequence. B, T, D and N can coincide, differ or be unknown. A test at T may only check a version string. The final response and explicit handoff are separate events. [The declaration rule](decisions/0003-cutoff.md) preserves a historical failure if the withdrawal is proven later. A proven earlier waiver can retire the clause, including between response and handoff. A closed turn alone cannot resolve a contradictory reply clock. A later demand stays pending even when another, earlier clause already fails. Compare both versions against the same historical terms. Save any different current policy separately.
 
 ## Three groups and four responsibilities
 

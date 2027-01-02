@@ -41,7 +41,7 @@ stillonpar review init "${selection[@]}" --input linked.json --store "$store"
 stillonpar review preview --store "$store" --role G1B --format json
 ```
 
-Initialization repeats the audit and checks all pinned turns, the approval, selected text, clause coverage and version against the private draft. The source binding identifies these inputs. The separate material ID covers the chosen public aliases and final wording. Edits to free-form wording require human verification. The local binding detects accidental changes. It cannot establish authorship, disclosure rights or the meaning of a sanitized sentence. Keep the draft private even after the round is frozen. Document G1A as absent if there are no authorized excerpts.
+Initialization repeats the audit and checks all pinned turns, the approval, selected text, clause coverage and version against the private draft. The source binding identifies these inputs. The separate material ID covers the chosen public aliases and final wording. For an excerpt or rewording, append a distinct limitation explaining the change. Repeating an old note with different case, spacing or final punctuation is insufficient. Check the meaning yourself. The local binding detects accidental changes. It cannot establish authorship, disclosure rights or the meaning of a sanitized sentence. Keep the draft private even after the round is frozen. Document G1A as absent if there are no authorized excerpts.
 
 ## Select the evidence manually
 
@@ -204,7 +204,9 @@ New rounds use protocol 6. Explain the evidence for a decision, even when a chec
 
 Versions 1–5 retain their original wording and packet IDs on replay. Version 5 added session, metadata and shared context instructions to version 4's inventory and duplicate instructions. A missing protocol field means version 1. A legacy round with an all-zero delivery ID retains the responses, flags `version_gap`, and leaves all findings unresolved. Scoring, new packets and new opinions require a fresh round with an exact version.
 
-Use an empty process list when no approved excerpts are available. An internal excerpt or absence reason needs context. For example, write “The tool returned the literal N/A.” A placeholder alone is rejected. On replay, including earlier protocol 6 records, a placeholder in process evidence, an absence reason, material, replies or the candidate slate produces `evidence_gaps`. Retain the original round, keep findings open and start a fresh round before scoring or sharing. A placeholder in a later note flags that finding in `legacy_gaps` and keeps dependent duplicates open. It leaves the first score intact.
+Leave the process list empty if no excerpts are authorized. Explain literal values in context, for example “The tool returned the literal N/A.” A list of omissions such as `N/A, TBD` cannot serve as counterevidence or a reference version. The check recognizes common forms. A person still needs to verify substance and independence.
+
+An older record that passed its original checks can now show `evidence_gaps` for missing process evidence, an absence reason, material, replies or a candidate slate. Keep the record, leave findings open and start a fresh round before scoring or sharing. Invalid records that protocol 6 already rejected stay invalid. A placeholder or a detected copy of internal process text in a later G3 amendment is reported in `legacy_gaps`. The affected finding and dependent duplicates stay open. The first score is preserved.
 
 For earlier G3 follow-ups, keep the original session alias even if the old instructions ask for a unique one. Replay leaves the ledger unchanged. A missing or reused initial session alias appears in `legacy_gaps` and `evidence_gaps`. This gap or detected internal text in shared material or a blind reply keeps the findings open and blocks new sharing, adjudication and scoring. Preserve that round and open a fresh one.
 

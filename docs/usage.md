@@ -58,7 +58,7 @@ The generated `review.json` is the complete editable example. Its top level is `
 | `test` | Optional `{source, item, assertion}` identifies one historical command and its claimed scope. The exit code cannot replace an independent check. |
 | `versions` | Map B, T, D and N separately. Each declared reference follows the version rules below. |
 | `corrections` | Append `{stage, ref, at, reason}` to correct a mapping in chronological order. The report retains both mappings. Keep the original file for provenance. |
-| `observations` | D and N each take `{version, checker, environment, output_json}`. Use a versioned checker description, the observed environment and the raw JSON output as a string. The version must exactly match the effective reference. A placeholder checker or environment leaves that stage unknown. In a prepared template, leave all three result fields null until these details are known. |
+| `observations` | D and N each take `{version, checker, environment, output_json}`. Use a versioned checker description, the observed environment and the raw JSON output as a string. The version must exactly match the effective reference. A placeholder checker or environment such as `not_run` supplies no observation for that stage. A separate clause conflict can still be visible. In a prepared template, leave all three result fields null until these details are known. |
 
 A confirmed clause looks like this.
 
@@ -107,6 +107,8 @@ A capture includes selected paths, base blob IDs, index bytes and working bytes.
 Reports may include compared values, IDs, file names and supplied reasons. Inspect them before sharing. There is no service-wide quality estimate or model-routing inference. Run [fixed trials](probe.md) or organize [independent review](panel.md) separately.
 
 A declared handoff must have a complete agent response (final or without a phase) available at the declaration. Commentary alone cannot anchor D. An explicit completion time can be coarse. Its latest possible instant must be at or before the handoff. For an item without a completion stamp, verify the [listed turn end](prepare.md) against the handoff. If that end is missing, inconsistent or later, supply better evidence. The full timeline stays visible. JSON decimals that would silently change value during parsing are unsupported.
+
+For a disputed cross-session request, read `active`, `pending` and `delivery_confirmed` together. A bad answer clock can prevent attribution to D. An approved instruction proven earlier than the source turn can still fail at N. If the turn has several matching revisions, inspect `timing_candidates` and pin the actual branch and revision. Those alternatives constrain time only. They cannot supply D, a self-check or an approved text. Keep an old approval for comparison and [prepare](prepare.md) a new one after correcting the evidence.
 
 ## Compare scoped observations without a conversation
 

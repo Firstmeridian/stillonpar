@@ -125,6 +125,8 @@ An eligible test needs the entire declared roster and at least eight matched pai
 
 A decision timestamp must not precede an earlier dated receipt anywhere in the same ledger, including retries and other registrations. New backdated registrations, checkpoints and submissions are rejected before appending. A conflicting receipt in an existing comparison prevents a formal test. A later conflict affecting only confirmation keeps the original lead but blocks corroboration. Preserve the old ledger. Never fix a clock by editing prior events.
 
+When a selected retry has no readable start, import or finish receipt time, inspect the original record and the clock. Affected comparisons show `INSUFFICIENT`. If only the repeat is affected, the original lead remains visible without confirmation. A list of placeholders such as `N/A, TBD` cannot identify a session. Supply distinct, stable aliases. `tools=none` is meaningful when no tools were available. Old scores and receipts remain visible even if they no longer qualify for [sampling](sampling.md).
+
 ### Confirm a lead
 
 `RECHECK_DECLINE` and `RECHECK_IMPROVEMENT` request investigation. They start with `confirmation=PENDING`. For an eligible recheck, seal the comparison **before** independent inspection and before the new trial. Save the template locally.

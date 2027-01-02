@@ -58,7 +58,7 @@ stillonpar audit --repo repo --index codex/index.json --input review.json \
 | `test` | 可选的 `{source, item, assertion}` 标明历史命令与声明的覆盖范围。退出码无法替代独立检查。 |
 | `versions` | 分别标注 B、T、D、N。各版本按下节方式填写。 |
 | `corrections` | 按时间追加 `{stage, ref, at, reason}` 更正映射。报告保留前后映射。保留原文件以便溯源。 |
-| `observations` | D、N 各自接受 `{version, checker, environment, output_json}`。填写带版本的检查器说明、实际运行环境和字符串形式的原始 JSON 输出。版本必须与生效映射完全一致。用占位值代替检查器或环境时，该阶段保持未知。填准备好的模板时，若信息不全，先将三个结果字段都保留为 null。 |
+| `observations` | D、N 各自接受 `{version, checker, environment, output_json}`。填写带版本的检查器说明、实际运行环境和字符串形式的原始 JSON 输出。版本必须与生效映射完全一致。用 `not_run` 等占位值代替检查器或环境时，该阶段没有可用观察。独立存在的条款冲突仍可显示。填准备好的模板时，若信息不全，先将三个结果字段都保留为 null。 |
 
 以下是一条已核准的要求。
 
@@ -107,6 +107,8 @@ stillonpar versions --repo repo --input review.json --snapshot capture.json
 报告可能包含参与比较的值、标识符、文件名和填写的理由。分享前请检查。不估计服务级质量或推断模型路由。[固定复测](probe_ZH.md)与[独立审查](panel_ZH.md)需单独运行。
 
 已声明的交付在声明时须有可用的完整答复（最终答复或未标阶段），仅有进度说明无法定位 D。若完成时间只精确到秒，最晚可能完成的时刻也不能晚于交付。对缺少完成时间的条目，请结合实际交付核实[列出的回合终点](prepare_ZH.md)。终点缺失、矛盾或晚于交付时需补证。完整时间线仍保留。不支持解析时数值会悄然改变的 JSON 小数。
+
+跨会话要求有争议时，一起核对 `active`、`pending` 和 `delivery_confirmed`。答复时间不可信时，D 可能无法归属，但已核准且能证明早于来源轮的要求仍可在 N 判为失败。若同一轮匹配多份修订，查看 `timing_candidates`，查明实际分支和修订后再固定。候选副本只提供共同的时间约束，不能提供 D 的归属、自测或核准文本。保留旧核准供对照，修正证据后[重新准备](prepare_ZH.md)。
 
 ## 无会话记录时比较指定观测
 

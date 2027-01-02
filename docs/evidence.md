@@ -32,6 +32,8 @@ In the [synthetic example](../acceptance/README.md), the self-test at T (`T_self
 
 Show facts and recommendations in separate columns. Judge one requirement against one version with one check. Distinguish a pass, a failure, an omitted check, insufficient evidence, an inapplicable requirement and a rule conflict. The example uses `UNKNOWN` for insufficient evidence. Explain the gap in the report. One valid independent counterexample can establish failure within its scope. Keep unchecked areas visible. A majority vote cannot outweigh a reproducible counterexample.
 
+A declaration specifies when to assess the contract. An answer limits which new instructions it can address. Compare D and N against the same supported clauses. Unknown order on one clause cannot erase an independent failure on another. [ADR-0003](decisions/0003-cutoff.md) covers overlapping sessions. A correction or retry supplies another record. Keep the original evidence, even if the current reader can no longer use it to support a claim.
+
 ## Implemented modules and data flow
 
 Paths below are relative to [the installed package source](../src/stillonpar/). [ADR-0002](decisions/0002-candidate.md) records the choice of a local CLI and separately versioned judgments.

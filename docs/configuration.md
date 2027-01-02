@@ -30,6 +30,7 @@ flowchart TD
 | Select | `--index FILE`, `--session HANDLE`, `--context` on `prepare list` | Repeat file and session options as needed. Context retains other turns. Supply no home directories. |
 | Time | `--since YYYY-MM-DD --until YYYY-MM-DD --timezone Asia/Taipei` | Start inclusive, end exclusive. Default UTC. Listing uses candidate ends, audit uses declared handoffs. |
 | Map | `--repo PATH`, `--map D=FULL_ID` on `prepare draft`, optional `--snapshot FILE` | Select exact objects. A suggestion never authorizes a mapping. [Record missing versions](prepare.md) explicitly. |
+| Observe | `prepare observe --observations TEMPLATE --result ENTRY STAGE VERSION FILE --checker NAME --environment NAME` | Use one separate output per check and the exact version from the request. Keep selected snapshot files out of the results. |
 | Compare | `probe design`, `register`, `baseline`, `compare --plan RECEIPT` | Register before the first observation. Lock every baseline before the split. Period lists support exploration only. |
 | Store | `--store DIR` on review and probe operations | Separate directories, owner only. Keep copies of the original ledger and receipts. Read-only reports need no write access to evidence. |
 | Disclose | `review preview` then `review export --confirm ID` | Initial case approval and G2 disclosure are separate. Check each exact packet. Export saves a local file. |

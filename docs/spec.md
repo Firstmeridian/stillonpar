@@ -8,7 +8,7 @@ The Linux CLI can audit selected Codex history with independent observations, or
 
 ## Who will use StillOnPar?
 
-The first users are individual developers who regularly deliver software using Codex and Git locally. A short report leads with recommended actions. Maintainers can inspect the basis for each judgment. Researchers can export structured results for repeatable analysis. All three views use the same evidence. The [holdout report](research/results.md) covers public ListCove artifacts and ten public ignore templates. ListCove runtime behavior remains unverified.
+The first users are individual developers who regularly deliver software using Codex and Git locally. A short report leads with recommended actions. Maintainers can inspect the basis for each judgment. Researchers can export structured results for repeatable analysis. All three views use the same evidence. The [holdout report](research/results.md) covers public ListCove artifacts and two revisions of each of five public ignore templates. ListCove runtime behavior remains unverified.
 
 | ID | User story | Acceptance criteria | Tasks |
 |---|---|---|---|

@@ -30,6 +30,7 @@ flowchart TD
 | 选择 | `prepare list` 的 `--index FILE`、`--session HANDLE`、`--context` | 文件和会话可以重复指定。上下文选项保留其他轮次。不要传入主目录。 |
 | 时间 | `--since YYYY-MM-DD --until YYYY-MM-DD --timezone Asia/Taipei` | 含首日，不含末日。默认 UTC。列表按候选结束时间筛选，审计按声明的交付时点筛选。 |
 | 映射 | `--repo PATH`、`prepare draft` 的 `--map D=FULL_ID`，可选 `--snapshot FILE` | 选择精确对象。候选提示不能核准映射。应明确[记录缺失版本](prepare_ZH.md)。 |
+| 观察 | `prepare observe --observations TEMPLATE --result ENTRY STAGE VERSION FILE --checker NAME --environment NAME` | 按请求核对准确版本，每次检查使用独立的输出文件。选定的快照文件不能兼作检查结果。 |
 | 比较 | `probe design`、`register`、`baseline`、`compare --plan RECEIPT` | 首次观测前登记。在分界前锁定每个基线时段。传入时段列表仅供探索。 |
 | 存储 | 审查和探针操作的 `--store DIR` | 分目录保存，仅属主可用。另存原始账本和回执。只读报告无需获得证据写权限。 |
 | 披露 | `review preview` 后执行 `review export --confirm ID` | 核准初始案例和授权 G2 披露分别处理。逐份检查实际包。导出仅写本地文件。 |

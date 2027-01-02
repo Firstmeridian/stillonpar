@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -16,17 +17,10 @@ TOOLS = Path(__file__).resolve().parent
 DATA = TOOLS.parent / "acceptance"
 HELD = DATA / "holdout"
 PILOT = ("A-G3", "A-S", "B-G3", "B-S")
-# This verifier can run in a different Python environment from the installed CLI.
-# Session aliases are ASCII, while models and settings can also use localized labels.
-PLACEHOLDERS = {
-    "unknown", "missing", "none", "null", "na", "nan", "unavailable", "unspecified",
-    "notavailable", "notapplicable", "notknown", "notprovided", "notrecorded",
-    "notspecified", "notset", "undisclosed", "unrecorded", "pending", "tbd",
-    "nil", "tba", "tbc", "unassigned", "notcollected", "notreported", "notdisclosed",
-    "unverified",
-    "未知", "缺失", "不详", "不可用", "未提供", "未记录", "未指定", "不适用",
-    "未采集", "未报告", "未填写", "待定", "不明",
-}
+# A caller running this file with -I may not have the package installed.
+# Use the same standalone evidence predicates as the CLI without altering
+# sys.path or importing the package from another environment.
+missing_evidence = runpy.run_path(str(TOOLS.parent / "src/stillonpar/labels.py"))["missing_evidence"]
 
 
 def same(expected, observed, context):
@@ -40,8 +34,8 @@ def missing_label(value):
         return True
     value = unicodedata.normalize("NFKC", value.strip()).casefold()
     label = re.sub(r"[\W_\u115f\u1160]", "", value)
-    return (not value.isprintable() or not label or label in PLACEHOLDERS or
-            bool(re.fullmatch(r"(?:urnuuid)?0{32}|(?:sha1)?0{40}|(?:sha256)?0{64}", label)))
+    # The pilot also requires at least one visible letter or number.
+    return not label or missing_evidence(value)
 
 
 def check_sessions(rows):

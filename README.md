@@ -76,6 +76,6 @@ printf '%s\n' "$work/audit.html"
 
 All three methods found the same three current issues in the [public comparison](docs/research/results.md). Direct queries were faster. The [two small adjudication studies](docs/research/adjudication.md) found no accuracy advantage over a single review. Human time savings, native WSL use and independent live providers still need field evidence.
 
-Read the [methods paper](docs/research/paper.md) and the [RC3 review notes](docs/records.md#independent-rc3-review) before relying on a disputed timestamp or a field summary.
+If a later request seems to contradict an earlier answer, [check the timeline](docs/decisions/0003-cutoff.md) before acting. A conflicting clock can leave a requirement pending. A [field summary](docs/prepare.md) can have consistent counts even when the underlying observations are wrong. See the [review and fixes](docs/records.md#independent-rc3-review) and [methods paper](docs/research/paper.md).
 
 [Contributing](AGENTS.md) · [Verification](docs/workflow.md) · [WSL](docs/implementation/wsl.md) · [Upgrades](docs/implementation/upgrade.md) · [Handoff](docs/handoff.md) · [Changelog](CHANGELOG.md) · [Fixture credits](acceptance/holdout/README.md) · [Apache-2.0](LICENSE)

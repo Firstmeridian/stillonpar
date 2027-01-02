@@ -2,13 +2,13 @@
 
 [English](page.md) · [项目 Page](https://chatgpt.com/space/page_76b8517fa3c48191b135264d9f16df7d)
 
-## 供 Page 维护者选用的 RC3 增补稿 · 2027-01-01 UTC
+## 供 Page 维护者选用的 RC3 增补稿 · 2027-01-02 UTC
 
 [StillOnPar](https://github.com/Firstmeridian/stillonpar/tree/main) 用于持续评估和回溯审计 AI 编程智能体。[0.1.0rc2 基线](https://github.com/Firstmeridian/stillonpar/blob/main/README_ZH.md) 位于 `main`。[0.1.0rc3](https://github.com/Firstmeridian/stillonpar/tree/dev/rc3-evidence-reliability) 是单独提请复核的 Linux 候选版，见 [PR #4](https://github.com/Firstmeridian/stillonpar/pull/4)。两者均未在 PyPI 发布。
 
 智能体的测试通过了，交付的导出器却有问题。你后来撤回了一条要求。交付时究竟满足当时有效的约定吗？
 
-- [Audit](usage_ZH.md) 分开核对自测版本、声明交付和当前证据。经证实发生在交付后的撤回不会抹掉历史失败。
+- [Audit](usage_ZH.md) 分开核对自测版本、声明交付和当前证据。经证实发生在交付后的撤回不会抹掉历史失败。若答复时间冲突，另一会话的新增要求须有独立证据证明在先。
 - [Probe](probe_ZH.md) 跟踪固定任务。采集前登记比较方案，另行冻结基线。事后挑选的比较只用于探索。
 - [三组审查](architecture_ZH.md) 区分内部过程核查、内外独立盲审和裁决。G3 先保存独立判断，再在原会话接收匿名意见和反证。原始意见和更正都保留。
 

@@ -2,13 +2,13 @@
 
 [简体中文](page_ZH.md) · [Project Page](https://chatgpt.com/space/page_76b8517fa3c48191b135264d9f16df7d)
 
-## Optional RC3 update for the Page owner · 2027-01-01 UTC
+## Optional RC3 update for the Page owner · 2027-01-02 UTC
 
 [StillOnPar](https://github.com/Firstmeridian/stillonpar/tree/main) is a tool for continuous evaluation and retrospective auditing of AI coding agents. The [0.1.0rc2 baseline](https://github.com/Firstmeridian/stillonpar/blob/main/README.md) is on `main`. [0.1.0rc3](https://github.com/Firstmeridian/stillonpar/tree/dev/rc3-evidence-reliability) is a separate Linux candidate under review in [PR #4](https://github.com/Firstmeridian/stillonpar/pull/4). Neither version has been published to PyPI.
 
 The agent passed a test and delivered a broken exporter. You later waived one requirement. Did the delivery meet the terms in force at the time?
 
-- [Audit](usage.md) checks the version tested, declared delivery and current evidence separately. A proven later withdrawal preserves a historical failure.
+- [Audit](usage.md) checks the version tested, declared delivery and current evidence separately. A proven later withdrawal preserves a historical failure. If the answer has conflicting times, a new request from another session needs independent evidence that it came first.
 - [Probe](probe.md) follows a fixed task. Register the comparison before collection and freeze the baseline separately. After-the-fact comparisons remain exploratory.
 - [Three review groups](architecture.md) separate internal process review, internal and external blind readings, and adjudication. The same G3 session records an independent reading before seeing anonymous claims and counterevidence. Originals and corrections remain visible.
 

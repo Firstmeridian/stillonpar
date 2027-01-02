@@ -78,6 +78,6 @@ printf '%s\n' "$work/audit.html"
 
 [公开样本对照](docs/research/results_ZH.md)中，三种方法都找到了相同的三个当前问题，直接查询更快。[两次小规模裁决试验](docs/research/adjudication_ZH.md)中，分阶段裁决与单次审查的准确率打平。人工节时、真实 WSL 使用和跨服务商独立审查仍待验证。
 
-遇到时间戳冲突或需要采信现场汇总时，请先看[方法论文](docs/research/paper_ZH.md)和 [RC3 独立复核记录](docs/records_ZH.md#rc3-独立复核)。
+如果一条新要求似乎和早先的答复相矛盾，先[核对时间线](docs/decisions/0003-cutoff_ZH.md)。时间戳冲突时，要求可能仍待确认。[现场汇总](docs/prepare_ZH.md)的计数即使自洽，原始观察也可能有误。详见[独立复核与修正记录](docs/records_ZH.md#rc3-独立复核)和[方法论文](docs/research/paper_ZH.md)。
 
 [贡献指南](AGENTS_ZH.md) · [验证流程](docs/workflow_ZH.md) · [WSL](docs/implementation/wsl_ZH.md) · [升级](docs/implementation/upgrade_ZH.md) · [交接](docs/handoff_ZH.md) · [更新日志](CHANGELOG_ZH.md) · [样例来源](acceptance/holdout/README_ZH.md) · [Apache-2.0](LICENSE)

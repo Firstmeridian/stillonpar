@@ -113,7 +113,11 @@ class _Response:
 
 def _last_span(source, replies, last):
     """Only an answer known to be available by D can advance a prior cutoff."""
-    if not any(bounds(r, k)[0] is not None for r in replies for k in ("started_at", "completed_at")):
+    # A wholly undated legacy reply can use the operator's turn end only
+    # when it is complete and uniquely identified. Otherwise keep the
+    # turn bounds and require agreement across possible local positions.
+    if (last and last["complete"]
+            and not any(bounds(r, k)[0] is not None for r in replies for k in ("started_at", "completed_at"))):
         return None
     # A clock conflict supplies only the independent bounds of its turn.
     spans = [event_span(source, {} if r.get("time_conflict") else r) for r in replies]

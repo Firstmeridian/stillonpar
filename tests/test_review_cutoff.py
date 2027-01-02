@@ -990,6 +990,30 @@ class ResponseCutoff(unittest.TestCase):
         self.assertEqual(row["pending"], ["items"])
         self.assertEqual(row["action"], "RECOVER")
 
+    def test_undated_replies_spanning_handoff_cannot_ignore_local_order(self):
+        for count in (1, 2, 3):
+            for position in range(count + 1):
+                for end in (None, 6000, 7000):
+                    with self.subTest(count=count, position=position, end=end):
+                        self.cross_turn_request(end=end, conflict=False)
+                        self.entry["requirements"][0]["from"] = "A"
+
+                        def place_request(turn):
+                            prompt = turn["items"][0]
+                            prompt.update(completedAtMs=5500, content=[dict(type="text", text="items=3")])
+                            turn["items"] = [dict(id=f"reply-{n}", type="agentMessage", text="Done")
+                                             for n in range(count)]
+                            turn["items"].insert(position, prompt)
+
+                        self.modify_turn("A", place_request)
+                        row = self.audit()
+                        # A closed, intact turn identifies the last reply.
+                        # Otherwise the request must precede every candidate.
+                        applies = position < count if end == 6000 else position == 0
+                        self.assertEqual(row["delivery_confirmed"], end == 6000)
+                        self.assertEqual(row["pending"], [] if applies else ["items"])
+                        self.assertEqual(row["action"], "FIX" if applies else "RECOVER")
+
     def test_legacy_turn_end_uses_known_fractions_within_a_coarse_second(self):
         for stamp in (6000, 6001):
             with self.subTest(stamp=stamp):

@@ -37,3 +37,25 @@ def unreported(value):
         return True
     key = unicodedata.normalize("NFKC", value).casefold()
     return "".join(c for c in key if c.isalnum()) in _UNREPORTED
+
+
+def only_placeholders(value):
+    """A list of omissions is still an omission. Preserve literal mentions in prose."""
+    text = unicodedata.normalize("NFKC", value).casefold()
+    if unreported(" ".join(text.split())):
+        return True
+    # Keep the slash in N/A from creating two apparent words.
+    text = re.sub(r"(?<!\w)n\s*/\s*a(?!\w)", "na", text)
+    parts = re.split(r"[,;、|/\n\r\t]+", text)
+    return all(unreported(" ".join(p.split())) or all(unreported(w) for w in p.split()) for p in parts)
+
+
+def missing_observer(value):
+    """An explicit non-execution marker cannot identify a checker or environment."""
+    if unreported(value) or only_placeholders(value):
+        return True
+    key = unicodedata.normalize("NFKC", value).casefold()
+    return "".join(c for c in key if c.isalnum()) in {
+        "notrun", "nottested", "notperformed", "notchecked", "notexecuted",
+        "未运行", "未执行", "未测试", "未检查", "未核验",
+    }

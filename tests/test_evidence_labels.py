@@ -3,6 +3,14 @@ import unittest
 
 
 class EvidenceLabels(unittest.TestCase):
+    def test_observer_markers_are_scoped_to_observation_provenance(self):
+        from stillonpar.labels import missing_observer, unreported
+        for alias in ("not_run", "未执行", "not tested"):
+            self.assertTrue(missing_observer(alias))
+            self.assertFalse(unreported(alias))
+        for alias in ("not-runner-2", "fixture-1", "none/host-2", "TBD checker v3", "未检查项-5"):
+            self.assertFalse(missing_observer(alias))
+
     def test_missing_and_invisible_values(self):
         from stillonpar.labels import missing_label
         for alias in (None, 3, "", "?", " n/A ", "Ｎ．Ａ．", "None", "null", "UNKNOWN",

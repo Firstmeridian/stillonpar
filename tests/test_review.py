@@ -48,7 +48,8 @@ class EvidenceBoundaries(unittest.TestCase):
         for field in ("checker", "environment"):
             evidence = self.good["observations"]["D"]
             original = evidence[field]
-            for value in ("N/A", "unknown", "未采集", "not-reported", "TBD", "\u2800"):
+            for value in ("N/A", "unknown", "未采集", "not-reported", "TBD", "\u2800",
+                          "not_run", "NOT TESTED", "not-performed", "未运行", "未检查", "未知，待定"):
                 with self.subTest(field=field, value=value):
                     evidence[field] = value
                     case, = self.run_review(self.good)["cases"]

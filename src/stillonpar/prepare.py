@@ -9,11 +9,10 @@ from zoneinfo import ZoneInfo
 
 from .evaluate import CHECKS, loads, valid_expected
 from .history import load_histories
-from .labels import unreported
 from .mappings import mappings, snapshot_paths
 from .prepare_bindings import PREPARED, OBSERVATIONS, approval, binding, digest, validate
 from .prepare_candidates import candidate_time, commits, describe, proposals, session, token
-from .prepare_inputs import fill_results, mapping_args, raw_results, reported, transcribe
+from .prepare_inputs import check_observer, fill_results, mapping_args, raw_results, reported, transcribe
 from .report import safe, withdrawal_notes
 from .review import review
 from .timeline import label, records, select, strict_instant, window
@@ -349,8 +348,7 @@ def _observation_rows(args):
         if key[1] in observations:
             raise ValueError("duplicate observation for the same entry and stage")
         for field in ("checker", "environment"):
-            if unreported(label(row[field], field)):
-                raise ValueError(f"provide the actual {field} or leave the observation unfilled")
+            check_observer(row[field], field)
         # Validate both import routes before sealing. Keep literal whitespace
         # and leave existing receipts readable under their original bindings.
         raw = row["output_json"]

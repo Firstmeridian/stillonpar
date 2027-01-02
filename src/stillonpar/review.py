@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from .evaluate import evaluate
 from .history import load_histories
-from .labels import unreported
+from .labels import missing_observer
 from .mappings import mappings, snapshot_paths
 from .order import (bounds, consistent_turn, edit_after, epoch_us, event_span,
                     ordered_instructions, precedes, readings)
@@ -294,7 +294,7 @@ def _snapshots(entry, versions, gaps):
             gaps.append(f"{stage} observation version mismatch")
             continue
         metadata = {k: evidence.get(k) for k in ("checker", "environment")}
-        if any(unreported(v) for v in metadata.values()):
+        if any(missing_observer(v) for v in metadata.values()):
             gaps.append(f"{stage} missing checker or environment")
             continue
         if "approval" in entry:

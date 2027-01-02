@@ -6,7 +6,7 @@ import re
 import stat
 
 from .evaluate import loads
-from .labels import unreported
+from .labels import missing_observer, unreported
 from .timeline import label
 
 
@@ -14,6 +14,11 @@ def reported(value, field):
     if unreported(label(value, field)):
         raise ValueError(f"provide the actual {field}")
     return value
+
+
+def check_observer(value, field):
+    if missing_observer(label(value, field)):
+        raise ValueError(f"provide the actual {field} or leave the observation unfilled")
 
 
 def mapping_args(pairs, missing=(), *, reason=None):
@@ -82,8 +87,8 @@ def raw_results(args):
         return {}
     if len(args.observations) != 1:
         raise ValueError("use one unfilled template with --result")
-    reported(args.checker, "checker")
-    reported(args.environment, "environment")
+    check_observer(args.checker, "checker")
+    check_observer(args.environment, "environment")
     chosen, paths = {}, set(_inputs(args))
     for entry, stage, version, filename in args.result:
         if not all(value.strip() for value in (entry, stage, version, filename)):

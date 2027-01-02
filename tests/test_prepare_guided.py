@@ -269,6 +269,25 @@ class GuidedPreparation(unittest.TestCase):
         return ("observe", "--input", "approved.json", "--observations", "checks.json",
                 "--checker", "fixture-1", "--environment", "lab")
 
+    def test_unperformed_check_cannot_supply_provenance_on_either_import_route(self):
+        options = self.raw_inputs()
+        before = (self.root / "approved.json").read_bytes()
+        for key, value in (("checker", "not_run"), ("environment", "未检查"), ("checker", "N/A, TBD")):
+            template = read(self.root / "checks.json")
+            receipt = template["records"][0]
+            receipt.update(checker="fixture-1", environment="lab", output_json='{"version":1}')
+            receipt[key] = value
+            write(self.root / "edited.json", template)
+            raw = [*options, "--result", "one", "D", self.d, "D.json"]
+            raw[raw.index("--" + key) + 1] = value
+            for route, args in (("direct", raw), ("editable", ("observe", "--input", "approved.json",
+                                                               "--observations", "edited.json"))):
+                with self.subTest(route=route, key=key, value=value):
+                    name = route + key + value.replace("/", "") + ".json"
+                    self.prepare(*args, "--out", name, error=True)
+                    self.assertFalse((self.root / name).exists())
+        self.assertEqual((self.root / "approved.json").read_bytes(), before)
+
     def test_raw_outputs_keep_bytes_and_do_not_infer_missing_stages(self):
         options = self.raw_inputs()
         template = (self.root / "checks.json").read_bytes()

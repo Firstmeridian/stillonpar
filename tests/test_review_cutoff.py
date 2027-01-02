@@ -933,3 +933,52 @@ class ResponseCutoff(unittest.TestCase):
                 self.assertEqual(case["delivery_confirmed"], stamp not in ("04.8000001Z", "04.800+00:60"))
                 self.assertEqual(case["action"], "FIX" if before else "RECOVER")
                 self.assertEqual(case["pending"], [] if before else ["items"])
+
+    def test_a_disputed_source_start_cannot_erase_a_visible_cutoff(self):
+        import hashlib
+        for copy in ("full", "summary", "truncated"):
+            for start in (1000, 6000, 6001):
+                with self.subTest(copy=copy, start=start):
+                    self.cross_turn_request(end=4900, conflict=False)
+                    self.modify_turn("B", lambda t: t.update(startedAtMs=0))
+                    self.modify_turn("A", lambda t: t.update(startedAt=1, startedAtMs=start))
+                    page = self.root / "A-page.json"
+                    raw = json.loads(page.read_text())
+                    payload = json.dumps(raw["data"][0], sort_keys=True, separators=(",", ":"))
+                    self.entry["turns"][-1].update(revision=hashlib.sha256(payload.encode()).hexdigest(),
+                                                   source_version="codex-cli 0.172.0-alpha.2", branch=None)
+                    if copy == "summary":
+                        path = self.root / "A.json"
+                        index = json.loads(path.read_text())
+                        index["pages"][0]["params"]["itemsView"] = "summary"
+                        path.write_text(json.dumps(index))
+                    elif copy == "truncated":
+                        page.write_text(json.dumps(dict(raw, truncated=True)))
+                    row = self.audit()
+                    self.assertEqual(row["delivery_confirmed"], copy == "full" and start == 1000)
+                    self.assertEqual(row["pending"], ["items"])
+                    self.assertEqual(row["verdicts"], dict.fromkeys("DN", "UNKNOWN"))
+                    self.assertEqual(row["action"], "RECOVER")
+
+    def test_broken_end_retains_only_independently_earlier_instructions(self):
+        for end in ({"completedAt": 5}, {"completedAtMs": 2700}):
+            for when in (2400, 5500):
+                with self.subTest(end=end, when=when):
+                    self.cross_turn_request(when, conflict=False)
+                    self.modify_turn("A", lambda t: t.update(end))
+                    row = self.audit()
+                    self.assertFalse(row["delivery_confirmed"])
+                    self.assertEqual(row["active"], ["items"] if when == 2400 else [])
+                    self.assertEqual(row["verdicts"], {"D": "UNKNOWN", "N": "FAIL" if when == 2400 else "UNKNOWN"})
+
+    def test_local_order_cannot_override_contrary_completion_times(self):
+        for conflict in (True, False):
+            for when in (3500, 5500):
+                with self.subTest(conflict=conflict, when=when):
+                    self.cross_turn_request(conflict=conflict)
+                    self.entry["requirements"][0]["from"] = "A"
+                    self.modify_turn("A", lambda t: t["items"][0].update(
+                        completedAtMs=when, content=[dict(type="text", text="items=3")]))
+                    row = self.audit()
+                    self.assertEqual(row["pending"], ["items"] if when > 4800 else [])
+                    self.assertEqual(row["action"], "RECOVER" if when > 4800 else "FIX")

@@ -6,7 +6,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .evaluate import loads
 from .history import full_sources, load_histories
-from .order import bounds, edit_after, epoch_us, event_span, latest_start_us, turn_end_us
+from .order import (bounds, consistent_turn, edit_after, epoch_us, event_span,
+                    latest_start_us, turn_end_us)
 from .report import safe
 
 
@@ -62,7 +63,7 @@ def window(since=None, until=None, timezone="UTC"):
 
 def _available(turn, item, cutoff, end_us):
     """Require a completed event by D. A whole second can span the cutoff."""
-    if item.get("time_conflict"):
+    if item.get("time_conflict") or not consistent_turn(turn):
         return False
     done = (end_us if bounds(item, "completed_at")[0] is None
             else event_span(turn, item)[1])
@@ -125,7 +126,9 @@ def bind(entry, by_turn):
         key, version, choices, partial = _choices(ref, by_turn)
         found = choices[0] if len(choices) == 1 else None
         excluded = []
-        when, latest = bounds(found, "started_at") if found else (None, None)
+        # An inconsistent turn cannot prove that its response lies entirely
+        # in the future. Keep the gap, without admitting any of its events.
+        when, latest = bounds(found, "started_at") if found and consistent_turn(found) else (None, None)
         # A named withdrawal has its own effective time. Requiring overlap
         # would discard a waiver between a dated reply and the handoff when
         # the source end is absent. The clause checks still require the actual
@@ -185,7 +188,7 @@ def bind(entry, by_turn):
         # complete selected source, even when another client has a full copy.
         if partial and alias == entry.get("source"):
             start = bounds(partial, "started_at")[0]
-            if start is None or start <= cutoff:
+            if start is None or start <= cutoff or not consistent_turn(partial):
                 bound["timing_only"] = {k: partial[k] for k in ("revision", "branch")}
                 end = turn_end_us(partial)
                 excluded.extend(item["position"] for item in partial["items"]

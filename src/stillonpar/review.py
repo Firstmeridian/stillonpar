@@ -7,7 +7,7 @@ from .history import load_histories
 from .labels import unreported
 from .mappings import mappings, snapshot_paths
 from .order import (bounds, consistent_turn, edit_after, epoch_us, event_span,
-                    ordered_instructions, precedes)
+                    ordered_instructions, precedes, readings)
 from .prepare_bindings import WITHDRAWAL_CUTOFF, validate
 from .report import report
 from .timeline import label, records, select, strict_instant
@@ -68,7 +68,7 @@ class _Response:
             or (self.reply and not self.reply["complete"])))
 
     def follows(self, event):
-        if not self.source or not consistent_turn(self.source) or event[1].get("time_conflict"):
+        if not self.source or event[1].get("time_conflict"):
             return None
         if self.span is not None:
             first, last = self.span
@@ -83,6 +83,11 @@ class _Response:
         if low is not None and last is not None and last < low:
             return False
         if self.reply and event[0] is self.source:
+            # Position can settle a tie, but cannot turn a contradictory
+            # completion clock into proof that the user spoke first.
+            if (self.reply.get("time_conflict") and low is not None
+                    and any(end < low for _, end in readings(self.reply, "completed_at"))):
+                return None
             return event[1]["position"] < self.reply["position"]
         return None
 
@@ -103,7 +108,16 @@ def _last_span(source, replies, last):
 
 def _delivery_response(source, gaps):
     """A truncated reply may still give a reliable cutoff, never proof of D."""
-    if source and consistent_turn(source):
+    if source and not consistent_turn(source):
+        # A broken end need not erase an earlier, independent instruction.
+        # Require it to precede every competing reading, including a
+        # reversed turn boundary. No item here can establish delivery.
+        first = bounds(source, "started_at")[0]
+        if first is not None:
+            first = min(lo for record in (source, *source["items"])
+                        for field in ("started_at", "completed_at") for lo, _ in readings(record, field))
+        return _Response(source, span=(first, None))
+    if source:
         replies = [item for item in source["items"] if item["type"] == "agentMessage"
                    and item.get("phase") in (None, "final_answer")]
         if replies:

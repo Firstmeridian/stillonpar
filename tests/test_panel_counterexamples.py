@@ -398,6 +398,41 @@ class PanelCounterexamples(unittest.TestCase):
                          "confirm")
         self.assertFalse(self.report()["legacy_gaps"])
 
+    def test_historical_amendment_cannot_close_a_request_with_internal_material(self):
+        excerpt = "A previous draft required a single copy."
+        ledger = self.legacy_round(protocol=6, process=excerpt)
+        self.defer_both(["A"])
+        correction = self.amend(self.first, "dismiss", counterevidence=[excerpt.upper()])
+        with self.assertRaisesRegex(ValueError, "internal process"):
+            self.record("append", correction)
+        self.legacy_record(ledger, "append", correction)
+        before = ledger.read_bytes()
+        report = self.report()
+        self.assertEqual(report["roles"]["G3-check"]["result"], self.reply)
+        self.assertEqual(report["latest_adjudication"][self.first]["decision"], correction["decision"])
+        self.assertIn(self.first, report["unresolved"])
+        self.assertIn("internal process", report["legacy_gaps"][self.first])
+        self.assertEqual(ledger.read_bytes(), before)
+
+    def test_copy_in_a_historical_confirmation_reopens_dependent_duplicates(self):
+        excerpt = "A previous draft required a single copy."
+        ledger = self.legacy_round(protocol=6, process=excerpt)
+        self.defer_both(["A"])
+        copied = self.amend(self.first, "confirm", severity="high", evidence=excerpt.replace(" ", "  "))
+        self.legacy_record(ledger, "append", copied)
+        link = self.amend(self.second, "duplicate", duplicate_of=self.first)
+        pending = ledger.read_bytes()
+        with self.assertRaisesRegex(ValueError, "unresolved evidence"):
+            self.record("append", link)
+        self.assertEqual(ledger.read_bytes(), pending)
+        self.legacy_record(ledger, "append", link)
+        before = ledger.read_bytes()
+        report = self.report()
+        self.assertEqual(set(report["unresolved"]), {self.first, self.second})
+        self.assertNotIn("evidence_gaps", report)
+        self.assertEqual(report["roles"]["G3-check"]["result"], self.reply)
+        self.assertEqual(ledger.read_bytes(), before)
+
     def test_answered_g3_request_is_history_until_a_real_dispute(self):
         self.defer_both(["A"])
         original = self.report()

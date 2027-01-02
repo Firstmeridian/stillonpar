@@ -270,6 +270,11 @@ class _Round:
                 require(replay, gap)
                 self.legacy_gaps.setdefault(d["id"], gap)
             screen_process(self.case, data, strict=not replay)
+            # Earlier writers screened exact copies. Retain a normalized
+            # leak in a G3 amendment as an unresolved note, without changing
+            # what was inspected or scored at the first reading.
+            if replay and (warning := process_gap(self.case, data)):
+                self.note_gaps.setdefault(d["id"], warning)
             self.latest[d["id"]] = dict(at=at, decision=d, digest=digest(data))
         self.notes.append(dict(at=at, note=data, digest=digest(data)))
 

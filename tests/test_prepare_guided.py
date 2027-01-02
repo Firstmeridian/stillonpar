@@ -191,6 +191,37 @@ class GuidedPreparation(unittest.TestCase):
                              "--out", file + ".result", error=True)
                 self.assertFalse((self.root / (file + ".result")).exists())
 
+    def test_selected_snapshot_is_not_an_independent_result_even_via_a_hard_link(self):
+        (self.root / "repo/fixture.txt").write_text("changed\n")
+        command = ("snapshot", *self.repo, "--file", "fixture.txt")
+        version = self.cli(*command)["id"]
+        self.cli(*command, "--confirm", version, "--out", "capture.json")
+        capture = self.root / "capture.json"
+        original = capture.read_bytes()
+        (self.root / "alias.json").hardlink_to(capture)
+        snapshots = ("--snapshot", "capture.json")
+        self.prepare("draft", *self.files, "--all-turns", "--id", "one", *snapshots,
+                     "--map", "D=" + self.d, "--map", "N=" + version,
+                     "--expect", "U1", "version", "1", "--out", "draft.json")
+        approval = ("approve", *self.files, "--input", "draft.json", *snapshots)
+        code = self.prepare(*approval)["confirmation"]
+        self.prepare(*approval, "--confirm", code, "--out", "approved.json")
+        common = ("--input", "approved.json", *snapshots)
+        self.prepare("template", *common, "--out", "checks.json")
+        for stage in "DN":
+            write(self.root / (stage + ".json"), {"version": 1})
+        options = ("observe", *common, "--observations", "checks.json",
+                   "--checker", "fixture-1", "--environment", "lab",
+                   "--result", "one", "D", self.d, "D.json", "--result", "one", "N", version)
+        for file in ("capture.json", "alias.json"):
+            with self.subTest(file=file):
+                self.prepare(*options, file, "--out", file + ".result", error=True)
+                self.assertFalse((self.root / (file + ".result")).exists())
+        self.prepare(*options, "N.json", "--out", "ready.json")
+        case, = self.cli("audit", *self.repo, *self.files, *snapshots, "--input", "ready.json")["cases"]
+        self.assertEqual(case["verdicts"], dict.fromkeys("DN", "PASS"))
+        self.assertEqual(capture.read_bytes(), original)
+
     def test_corrections_retain_provenance_invalidate_approval_and_can_restore_a_map(self):
         draft = ("draft", *self.files, "--all-turns", "--expect", "U1", "version", "1",
                  "--map", "D=" + self.d, "--map", "N=" + self.n, "--out", "draft.json")

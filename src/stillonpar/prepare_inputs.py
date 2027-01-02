@@ -69,6 +69,11 @@ def transcribe(clauses):
     return rules
 
 
+def _inputs(args):
+    """No selected input file can also be an independent result."""
+    return (args.input, *args.observations, *(args.snapshot or ()))
+
+
 def raw_results(args):
     """Validate all selectors before reading any template or independent result."""
     if not args.result:
@@ -79,7 +84,7 @@ def raw_results(args):
         raise ValueError("use one unfilled template with --result")
     reported(args.checker, "checker")
     reported(args.environment, "environment")
-    chosen, paths = {}, {args.input, *args.observations}
+    chosen, paths = {}, set(_inputs(args))
     for entry, stage, version, filename in args.result:
         if not all(value.strip() for value in (entry, stage, version, filename)):
             raise ValueError("empty --result field, supply an entry, stage, version and file")
@@ -133,7 +138,7 @@ def fill_results(records, requests, chosen, args):
     if any(key not in rows or rows[key]["version"] != version
            for key, (version, _) in chosen.items()):
         raise ValueError("check the entry, stage and independent version against the template")
-    seen = {(info.st_dev, info.st_ino) for info in (args.input.stat(), args.observations[0].stat())}
+    seen = {(info.st_dev, info.st_ino) for info in (path.stat() for path in _inputs(args))}
     for key, (_, path) in chosen.items():
         rows[key].update(checker=args.checker, environment=args.environment,
                          output_json=_raw_output(path, seen))

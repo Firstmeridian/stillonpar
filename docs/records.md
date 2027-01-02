@@ -2,7 +2,7 @@
 
 [简体中文](records_ZH.md) · [Document map](index.md) · [Workflow](workflow.md)
 
-See the [current handoff](handoff.md) for the candidate, reproduction commands and outstanding checks. The original status table below is historical. The [paper](research/paper.md) separates the original holdout from the RC3 checks. The owner has updated the external Page. Access from this environment was unavailable. The [optional supplement](page.md) is local.
+See the [current handoff](handoff.md) for the candidate, reproduction commands and outstanding checks. The original status table below is historical. The [paper](research/paper.md) separates the original holdout from the RC3 checks. See the [Page supplement](page.md) for the candidate summary.
 
 ## Original handoff · 2026-12-30
 
@@ -299,3 +299,23 @@ The first integrated runs progressed from 515 tests at `7abbc3e` to 559 at `3cc9
 [All six jobs](https://github.com/Firstmeridian/stillonpar/actions/runs/53168362755) passed at `bbbaaaa`. A separate reviewer recorded the initial assessment before inspecting tests, installed both wheel builds, checked 23 focused tests and added missing-evidence controls. The guide now distinguishes an unavailable checkpoint from a successful comparison. Reviewers used separate contexts on a shared host. This cannot establish model or permission independence. The reviewed source tree is `a8899c395147a070cd9d5a652eda74dc4c5ad31a` and the test tree is `e6e20b8d9a169207d0669b59559ef3e72fa8b8bb`.
 
 Check [PR #4](https://github.com/Firstmeridian/stillonpar/pull/4) for the final commit, clean verification and Actions run. Reproduce using the [handoff](handoff.md) at that revision. A scoped offline trial is appropriate. Further field evidence and a separate release decision are required.
+
+### Independent RC3 review
+
+**2027-01-02 · [b65b2e8](https://github.com/Firstmeridian/stillonpar/commit/b65b2e87d0d5aaf78bb4659183406180f01c77c2)** · Two additional cases below need attention. The existing suite passes on this revision. The README update changes no runtime behavior.
+
+The 285 files retrieved from GitHub reproduced tree `0a8c11416651aa3e790abdb11b0d81bce500b477`. On Linux with Python 3.12.16, `PIP_NO_INDEX=1 python3 -I -B tools/verify.py` passed 609 tests in each of a writable checkout and a read-only archive, including the installed CLI checks. The archive retained its bytes and modes. All 40 document pairs, the four isolated audit cases, linked review and study replays passed. [CI](https://github.com/Firstmeridian/stillonpar/actions/runs/53169555357) passed all six jobs. For the local upgrade replay we supplied four saved snapshots in place of historical Git archives. All four matched the pinned input digests and passed the upgrade and reinstall checks.
+
+The installed Linux trial used synthetic material. One of eight D/N mappings was missing. Both adjudication studies returned the expected exit 1 for `--check-metering`. Native WSL, private histories, human cost and live providers remain unverified.
+
+#### A conflicting clock can activate a later request
+
+Use [ResponseCutoff](../tests/test_review_cutoff.py) with handoff at 6 s. Source A starts at 3 s, receives a request at 3.5 s, answers at 4.8 s and ends at 6 s. Session B starts at 2 s, requests `items=3` at 5.5 s and ends at 5.6 s. Keep only the approved `items` rule from B with no withdrawal. Both observations contain 2.
+
+- With `completedAtMs=4800` on A's reply, the request stays pending. D and N are unknown. The action is `RECOVER`.
+- Add `completedAt=3` to that reply without changing anything else. The audit warns that the source is unconfirmed, yet activates the requirement, marks N as failed and recommends `FIX`. Removing A's end restores the pending state.
+- Check [response ordering](../src/stillonpar/review.py) against [ADR-0003](decisions/0003-cutoff.md). Keep the new request pending when its order cannot be established. Keep the earlier control at 2.4 s usable for N. Until corrected, verify the original reply time before acting on this recommendation.
+
+#### A field summary can pass with incompatible counts
+
+Start with the [installed synthetic trial](getting-started.md). Keep one delivery, one available action, a missing D and a mapped N without an observation. Set `mode=selected`, `mapping_corrections=0`, `missing_version_fraction=0.5`, `missing_observations=1` and `missing_observation_fraction=1.0`. With one unchecked verdict, [the field validator](../tools/wsl_trial.py) accepts both zero and one unknown verdict. In this case N is unchecked, so D must be unknown. A shared criterion conflict would affect both. Treat `schema_only` as a structural check and compare aggregates with the individual results.

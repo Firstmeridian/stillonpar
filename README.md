@@ -4,20 +4,36 @@
 
 StillOnPar is a tool for continuous evaluation and retrospective auditing of AI coding agents.
 
-[简体中文](README_ZH.md) · [First run](docs/getting-started.md) · [Examples](docs/examples.md) · [Configuration](docs/configuration.md) · [Architecture](docs/architecture.md) · [Docs](docs/index.md)
+[简体中文](README_ZH.md) · [Quickstart](#run-a-local-audit) · [Examples](docs/examples.md) · [Architecture](docs/architecture.md) · [Configuration](docs/configuration.md) · [Docs](docs/index.md)
 
-**0.1.0rc3 · Evidence Reliability & Field Validation**
-[PR #4](https://github.com/Firstmeridian/stillonpar/pull/4) tracks the Linux candidate on `dev/rc3-evidence-reliability`. The starting point on `main` is [0.1.0rc2 at 2207f08](https://github.com/Firstmeridian/stillonpar/commit/2207f08693554f1297b8aa446c8047422c365ae9). Unreleased.
+**Linux candidate · 0.1.0rc3** is under review in [PR #4](https://github.com/Firstmeridian/stillonpar/pull/4). The instructions below use the candidate branch. Its base on `main` is [0.1.0rc2](https://github.com/Firstmeridian/stillonpar/commit/2207f08693554f1297b8aa446c8047422c365ae9). Neither version has been released.
 
-An agent says the tests passed. The exporter still drops a duplicate tag. Which version did it test? Did the delivery fail? Does it still fail today?
+An agent reports a passing test. A user says their export lost a tag. You try the export today and it works. **What did the user actually receive?**
 
-- **[Audit](docs/usage.md)** connects a requirement to the approved conversation, test, delivery and current observations. It can also compare a small transcribed contract offline.
-- **[Probe](docs/probe.md)** repeats one fixed task for a worker, reviewer or adjudicator. Register comparisons in advance. Recheck a specific change without inferring a hidden model identity.
-- **[Three review groups](docs/panel.md)** let you examine a disputed delivery. G1A checks the process. G1B and G2 independently inspect the same approved delivery without prior opinions. G3 records a first reading before checking anonymous claims and counterevidence. You can trace an objection through every correction. Each mode also works without a panel.
+![Synthetic case F02. The test checked only the version. The delivered export lost the second a. The current export keeps both.](docs/images/audit-f02.svg)
 
-## Get a local report
+In [case F02](acceptance/synthetic/evidence.json), the agent tested the version number, then edited the exporter. The delivered code turned `["a", "a", "B"]` into `["a", "B"]`. A later revision fixed it. StillOnPar keeps the failure on record and recommends a regression test.
 
-Use a new directory, Linux, Bash, Git and Python 3.11+ with venv. Stop on a failed command. Cloning and installing build tools may need a network connection. The CLI has no third-party runtime dependencies. This example needs no account, personal history or model.
+## One evidence core, two ways to use it
+
+- **[Audit a delivery](docs/usage.md)** when you need to decide what to fix. Use [Prepare](docs/prepare.md) to select Codex turns, approve the requirements in force at handoff and identify the Git snapshots. Check the delivery **D** and the current revision **N** separately. A missing delivery stays unknown even if today's check passes.
+- **[Probe a change](docs/probe.md)** when you suspect a decline. Give a worker the same task, a reviewer the same saved code, or an adjudicator the same disputed claims. Register the comparison before collecting results and lock the baseline before the next period. Keep the first attempt even if a retry succeeds.
+
+Both modes use local evidence and versioned checks. You can run either on its own. A change in performance cannot tell you which model handled a request.
+
+## Three review groups, four roles
+
+For a disputed delivery, choose what the reviewers can see. Each starts with the same approved requirements and excerpts from the starting version **B** and delivery **D**.
+
+![G1A also gets process notes. G1B and G2 review blind. G3 saves an independent reading before checking anonymous claims and counterevidence in the same session.](docs/images/review-groups.svg)
+
+In the exporter example, **G1A** can see what the test covered. **G1B** and **G2** can spot the missing tag in the code without seeing the agent’s explanation. Only the **G2** packet may be shared externally, after separate approval.
+
+**G3** records a first reading before seeing any reports. Once the initial reviews or absences are recorded, the operator checks the anonymous claims and counterevidence. **G3-check** returns to the same session for a decision on each claim. The [review record](docs/panel.md) keeps original findings, objections and corrections. Three reports of the same bug can become one confirmed issue and two duplicate links.
+
+## Run a local audit
+
+Start in an empty directory on Linux with Bash, Git and Python 3.11+ with `venv`. Stop if any command fails. Cloning and installing build tools may need network access. The CLI has no third-party runtime dependencies. This example needs no account, model or personal history.
 
 ~~~bash
 git clone https://github.com/Firstmeridian/stillonpar.git
@@ -31,7 +47,18 @@ stillonpar --version
 stillonpar audit --input acceptance/synthetic/evidence.json
 ~~~
 
-You should see `0.1.0rc3` and four cases. `FIX` points to a current failure. `RECOVER` calls for missing evidence. `NOT_REPRODUCED` preserves a historical failure after a passing recheck. `PASS` covers the tested scope. Exit 0 means the report ran.
+Check for `0.1.0rc3` and four cases. Exit code 0 means the audit ran successfully. Read the action at the start of each result to decide what needs attention.
+
+| Case | Delivered D | Current N | Action | Next step |
+|---|---|---|---|---|
+| F01 | FAIL | FAIL | `FIX` | Restore duplicate tags in order. |
+| F03 | UNKNOWN | PASS | `RECOVER` | Find the missing delivery or confirm its mapping. |
+| F02 | FAIL | PASS | `NOT_REPRODUCED` | Add a test for the original failure. |
+| F04 | PASS | PASS | `PASS` | Accept the formatting change within the checked scope. |
+
+### Open the report offline
+
+In the same shell, save a bilingual summary. Open the printed path in a browser, filter by `NOT_REPRODUCED` and expand the result. The HTML uses aliases by default. Keep reports private and retain the original inputs and JSON for verification.
 
 ~~~bash
 work=$(mktemp -d)
@@ -39,21 +66,16 @@ stillonpar audit --input acceptance/synthetic/evidence.json --format html > "$wo
 printf '%s\n' "$work/audit.html"
 ~~~
 
-Open the printed file in a browser. Filter by action, expand a case and compare D with N. The file works offline and uses local aliases by default. Treat all reports as private. Use a checkout for the examples. The wheel contains the CLI and bilingual [Codex Skill](docs/integrations.md).
+### Try the review and the probes
 
-## Pick a task
+- **[Replay the four reviews](acceptance/linked/README.md)** with `python -I -B acceptance/linked/replay.py` in the same shell. The replay checks saved responses. A local session filled the external seat.
+- **[Compare two periods](docs/examples.md)** with the bundled trials. The second period, `pilot02`, is empty. Expect `INSUFFICIENT`. A missing attempt tells you nothing about the agent’s ability.
+- **[Use your own evidence](docs/getting-started.md)** with the CLI or the [Codex Skill](docs/integrations.md). Store approved copies outside the project. Audit reads the selected inputs without running the project or replaying transcript commands.
 
-| Goal | Start here |
-|---|---|
-| Inspect an existing delivery | [Choose sessions, approve clauses and import observations](docs/prepare.md) |
-| Follow a disagreement through G3 | [Replay a case](acceptance/linked/README.md) · [Review protocol](docs/panel.md) |
-| Track changes or subsequent corrections | [Fixed trials](docs/probe.md) · [Sample recent work](docs/sampling.md) |
-| Verify a build | [WSL and Linux](docs/implementation/wsl.md) · [Upgrade](docs/implementation/upgrade.md) · [Handoff](docs/handoff.md) |
+## What the trials show
 
-Keep evidence outside the target repository. Audit never runs transcript commands or the target. Live Codex and Copilot adapters are experimental. Only an explicitly approved G2 packet is eligible for external review. True WSL use, human time savings and live provider accuracy remain unverified.
+All three methods found the same three current issues in the [public comparison](docs/research/results.md). Direct queries were faster. The [two small adjudication studies](docs/research/adjudication.md) found no accuracy advantage over a single review. Human time savings, native WSL use and independent live providers still need field evidence.
 
-## What have we learned?
+Read the [methods paper](docs/research/paper.md) and the [RC3 review notes](docs/records.md#independent-rc3-review) before relying on a disputed timestamp or a field summary.
 
-All three methods found the three known current issues in the [public holdout](docs/research/results.md). Direct queries were faster. The small [adjudication exercises](docs/research/adjudication.md) found no accuracy advantage over a single review. The [paper](docs/research/paper.md) separates observed results from proposals.
-
-For development, read [AGENTS.md](AGENTS.md) and [the workflow](docs/workflow.md). Run `python3 tools/verify.py` with compatible pip 23+, setuptools 77+, wheel, Git, time zone data and Node.js. See [verification history](docs/records.md), [changes](CHANGELOG.md), [license](LICENSE) and [fixture attribution](acceptance/holdout/README.md).
+[Contributing](AGENTS.md) · [Verification](docs/workflow.md) · [WSL](docs/implementation/wsl.md) · [Upgrades](docs/implementation/upgrade.md) · [Handoff](docs/handoff.md) · [Changelog](CHANGELOG.md) · [Fixture credits](acceptance/holdout/README.md) · [Apache-2.0](LICENSE)

@@ -2,7 +2,7 @@
 
 [English](records.md) · [文档地图](index_ZH.md) · [工作流](workflow_ZH.md)
 
-当前候选版、复现命令和待验证事项见[本轮交接](handoff_ZH.md)。下表保留初始状态。[论文](research/paper_ZH.md)分开记录原始留出和 RC3 复核。项目所有者已更新外部 Page。当前环境无法访问该页面，仓库提供[可选补充稿](page_ZH.md)。
+当前候选版、复现命令和待验证事项见[本轮交接](handoff_ZH.md)。下表保留初始状态。[论文](research/paper_ZH.md)分开记录原始留出和 RC3 复核。候选版摘要见 [Page 补充稿](page_ZH.md)。
 
 ## 初始交接 · 2026-12-30
 
@@ -299,3 +299,23 @@ S00 集成 `python3 tools/verify.py` · 72 项通过、16 对文档、四个隔�
 `bbbaaaa` 的[六个任务](https://github.com/Firstmeridian/stillonpar/actions/runs/53168362755)全部通过。独立审查者在查看测试之前记录初判，安装两条路径构建的 wheel，核查 23 项专项测试并补充缺失证据对照。指南现已区分封存不可用与比较成功。各审查者在同一主机上使用独立上下文，无法证明模型或权限独立。所审源码树为 `a8899c395147a070cd9d5a652eda74dc4c5ad31a`，测试树为 `e6e20b8d9a169207d0669b59559ef3e72fa8b8bb`。
 
 最终提交、干净复验与 Actions 运行见 [PR #4](https://github.com/Firstmeridian/stillonpar/pull/4)。按该版本的[交接记录](handoff_ZH.md)复验。适合限定范围的离线试用，仍需补齐实地证据，另行决定是否稳定发布。
+
+### RC3 独立复核
+
+**2027-01-02 · [b65b2e8](https://github.com/Firstmeridian/stillonpar/commit/b65b2e87d0d5aaf78bb4659183406180f01c77c2)** · 这个版本通过了现有测试，另有以下两个反例需要处理。本次 README 更新不改变程序行为。
+
+从 GitHub 取回的 285 个文件还原出相同的目录树 `0a8c11416651aa3e790abdb11b0d81bce500b477`。在 Linux、Python 3.12.16 下，分别在可写目录与只读归档运行 `PIP_NO_INDEX=1 python3 -I -B tools/verify.py`，各通过 609 项测试，覆盖已安装的 CLI。只读归档的内容与权限均保持不变。40 对文档、四个隔离审计案例、关联审查和研究回放均通过。[CI](https://github.com/Firstmeridian/stillonpar/actions/runs/53169555357) 的六个任务全部通过。本地升级复验用四份留存快照代替历史 Git 归档，逐一匹配固定的输入摘要后，升级和重装均通过。
+
+Linux 安装版试验使用合成数据，八个 D/N 映射中缺一个。两次裁决研究的 `--check-metering` 均按预期返回 1。真实 WSL、私人历史、人工成本和在线服务商仍待验证。
+
+#### 回复时间冲突会使晚到的要求进入验收
+
+用 [ResponseCutoff](../tests/test_review_cutoff.py) 构造一次第 6 秒声明的交付。来源轮 A 在第 3 秒开始，3.5 秒收到要求，4.8 秒回复，6 秒结束。会话 B 在第 2 秒开始，5.5 秒提出 `items=3`，5.6 秒结束。只保留来自 B、已核准且未撤回的 `items` 条款，两次观察都得到 2。
+
+- A 的回复只含 `completedAtMs=4800` 时，新增要求待确认，D 和 N 均未知，建议 `RECOVER`。
+- 仅给同一条回复增加 `completedAt=3`。审计提示交付来源未确认，却将该要求列为生效，判 N 失败，建议 `FIX`。去掉 A 的结束时间后，要求又回到待确认状态。
+- 请对照 [ADR-0003](decisions/0003-cutoff_ZH.md) 核对[回复排序](../src/stillonpar/review.py)。无法确定先后时，新增要求应留待确认。另保留第 2.4 秒提出要求的对照，该要求明确早于来源轮，仍可用于核对 N。修正前请先核实原始回复时间，再决定是否修复代码。
+
+#### 现场汇总可以通过校验却与逐项结果矛盾
+
+从[安装版合成试验](getting-started_ZH.md)出发，设为一次交付、一项可用操作、缺少 D、N 已映射但没有观察。设 `mode=selected`、`mapping_corrections=0`、`missing_version_fraction=0.5`、`missing_observations=1` 和 `missing_observation_fraction=1.0`。在未检查项为 1 时，[现场校验器](../tools/wsl_trial.py)对未知项为 0 和 1 都放行。这个例子中，N 未检查，D 就应为未知。如果是共用判据冲突，两端都会受影响。`schema_only` 仅表示结构检查通过，采信汇总前仍要对照逐项结果。

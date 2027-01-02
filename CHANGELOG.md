@@ -8,12 +8,13 @@
 
 [PR #4](https://github.com/Firstmeridian/stillonpar/pull/4) proposes a Linux candidate based on `0.1.0rc2` at `2207f08`. Keep your original ledgers and customized Skill before trying the [upgrade](docs/implementation/upgrade.md).
 
-- [Audit](docs/usage.md) preserves clauses withdrawn after handoff. A waiver before handoff can retire an obligation. New demands after the answer stay pending. Mixed precision, conflicting reply order and partial exports retain uncertainty.
+- [Audit](docs/usage.md) preserves clauses withdrawn after handoff. A waiver before handoff can retire an obligation. See the [independent review](docs/records.md#independent-rc3-review) for a case where conflicting reply times can activate a later cross-session requirement.
 - [Prepare](docs/prepare.md) filters and links selected sessions, proposes editable checks and supports CLI corrections and bound result files. Malformed new observations stop the batch. Field returns distinguish scripted time, operator reports and independent controls.
 - [Probe](docs/probe.md) adds prospective registration, separate baseline locks and confirmation. `matched-9` reports retrospective and unknown chronology without a formal alarm. [Follow-up](docs/sampling.md) can derive a blinded sample from the registered ledger.
 - [Three groups](docs/panel.md) retain process scope, independent findings, anonymous dispositions and dissent. Read reports under a shared lock, including owner-only 0400 ledgers in 0500 directories. Local client trials check pagination, explicit Skill inclusion and controlled exchange. Live inference remains unverified.
 - Write a bilingual [offline HTML report](docs/configuration.md) from Audit, review or Probe. New [guides and diagrams](docs/architecture.md) cover the CLI and evidence flow. CI checks installation, upgrades, browser interaction and diagram rendering.
 - [Methods draft v1.4](docs/research/paper.md) documents timing and selection counterexamples. Two small adjudication pilots tied on known claims. The public comparison showed no speed advantage. Synthetic follow-up cannot establish real-world savings or predict rework.
+- The [README](README.md) illustrates F02 and all four review roles. Field summaries still need to be checked against individual results.
 
 ### 0.1.0rc2 · 2026-12-30 UTC
 
